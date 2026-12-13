@@ -744,7 +744,7 @@ class Engine:
     def action_open(self, node_id: NodeId) -> apps.OpenFolderResult:
         """Show the node's folder in the system file manager."""
         node_id, folder = self._resolve_action_target(node_id, NodeAction.OPEN)
-        result = apps.open_folder(folder)
+        result = apps.open_folder(folder, self._darkroom())
         _log_direct_result("open", node_id, result)
         return result
 
@@ -763,7 +763,9 @@ class Engine:
         command = self._user_config.get_valid(config_key)
         if command is None:
             raise ActionRefusedError(f"{config_key} is not configured")
-        result = apps.open_external_app(command, folder)
+        result = apps.open_external_app(
+            command, folder, self._darkroom(), editing=config_key == "edit_command"
+        )
         _log_direct_result(str(action), node_id, result)
         return result
 
