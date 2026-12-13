@@ -1,22 +1,20 @@
-"""Turn darkroom paths and typed ids into ids with the on-disk folder names."""
+"""Turn darkroom paths and typed ids into ids with the on-disk folder names.
+
+The rules are ``domain.darkroom.Darkroom.id_of`` and the same-name rule of
+``filesystem.names``; this module speaks the engine's string ids.
+"""
 
 from __future__ import annotations
 
-import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from photo_darkroom_manager.core.domain.darkroom import Darkroom, OutsideDarkroom
 from photo_darkroom_manager.core.filesystem.names import find_same_name
 from photo_darkroom_manager.core.library.tree import NodeId
 
-
-class PathOutsideDarkroomError(ValueError):
-    """A path given as a darkroom node is not inside the darkroom."""
-
-    def __init__(self, path: Path, root: Path) -> None:
-        super().__init__(f"path is outside the darkroom {root}: {path}")
-        self.path = path
-        self.root = root
+PathOutsideDarkroomError = OutsideDarkroom
+"""A path given as a darkroom node is not inside the darkroom."""
 
 
 def on_disk_name(names: Iterable[str], part: str) -> str:
@@ -29,11 +27,9 @@ def on_disk_name(names: Iterable[str], part: str) -> str:
     return find_same_name(names, part) or part
 
 
-def _folder_names(folder: Path) -> list[str]:
-    try:
-        return [p.name for p in folder.iterdir() if p.is_dir()]
-    except OSError:
-        return []
+def _node_id(darkroom: Darkroom, path: Path) -> NodeId:
+    parts = darkroom.id_of(path).parts
+    return "/".join(parts)
 
 
 def canonical_id(root: Path, node_id: NodeId) -> NodeId:
@@ -43,13 +39,7 @@ def canonical_id(root: Path, node_id: NodeId) -> NodeId:
     """
     if not node_id:
         return ""
-    folder = root
-    parts: list[str] = []
-    for part in node_id.split("/"):
-        name = on_disk_name(_folder_names(folder), part)
-        parts.append(name)
-        folder = folder / name
-    return "/".join(parts)
+    return _node_id(Darkroom(root), root.joinpath(*node_id.split("/")))
 
 
 def resolve_path(root: Path, path: Path) -> NodeId:
@@ -59,11 +49,4 @@ def resolve_path(root: Path, path: Path) -> NodeId:
     without following symlinks, and compared with *root* ignoring case where
     the platform does.
     """
-    root_parts = Path(os.path.normpath(os.path.abspath(root))).parts
-    path_parts = Path(os.path.normpath(os.path.abspath(path))).parts
-    head = path_parts[: len(root_parts)]
-    if len(head) < len(root_parts) or [os.path.normcase(p) for p in head] != [
-        os.path.normcase(p) for p in root_parts
-    ]:
-        raise PathOutsideDarkroomError(path, root)
-    return canonical_id(root, "/".join(path_parts[len(root_parts) :]))
+    return _node_id(Darkroom(root), path)

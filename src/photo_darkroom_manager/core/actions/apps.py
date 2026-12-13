@@ -14,7 +14,13 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from photo_darkroom_manager.core.library import ALL_IMAGE_EXTENSIONS
+from photo_darkroom_manager.core.domain.command_template import (
+    FIRST_IMAGE,
+    FOLDER,
+    CommandTemplate,
+    TemplateBroken,
+)
+from photo_darkroom_manager.core.domain.media import is_image
 
 from ._base import ActionRefusedError, ActionResult
 
@@ -81,36 +87,10 @@ def open_folder(folder: Path) -> OpenFolderResult:
 def _first_image(folder: Path) -> Path | None:
     """The first image directly in *folder*, by name."""
     try:
-        files = [
-            f
-            for f in folder.iterdir()
-            if f.is_file() and f.suffix.lower().lstrip(".") in ALL_IMAGE_EXTENSIONS
-        ]
+        files = [f for f in folder.iterdir() if f.is_file() and is_image(f)]
     except PermissionError:
         return None
     return min(files, key=lambda p: p.name) if files else None
-
-
-class _NoImageFound(Exception):
-    pass
-
-
-class _CommandPlaceholders(dict[str, str]):
-    """``{folder}`` and ``{first_image_in_folder}`` for one folder."""
-
-    def __init__(self, folder: Path) -> None:
-        super().__init__()
-        self._folder = folder.resolve()
-
-    def __missing__(self, key: str) -> str:
-        if key == "folder":
-            return str(self._folder)
-        if key == "first_image_in_folder":
-            first = _first_image(self._folder)
-            if first is None:
-                raise _NoImageFound
-            return str(first.resolve())
-        raise KeyError(key)
 
 
 def _strip_outer_shell_quotes(part: str) -> str:
@@ -132,20 +112,22 @@ def _resolve_command(template: str, folder: Path) -> tuple[str, ...]:
         ActionRefusedError: The command is empty, has an unknown placeholder
             or bad quoting, or needs a first image the folder lacks.
     """
-    if not template.strip():
-        raise ActionRefusedError("Command is empty")
+    command = CommandTemplate(template)
     try:
-        resolved = template.format_map(_CommandPlaceholders(folder))
-    except _NoImageFound:
-        raise ActionRefusedError(
-            "No image found in folder",
-            "{first_image_in_folder} requires an image file as a direct child of "
-            "the folder (not inside subfolders such as PHOTOS/).",
-        ) from None
-    except KeyError as error:
-        raise ActionRefusedError("Unknown placeholder in command", str(error)) from None
-    except ValueError as error:
-        raise ActionRefusedError("Invalid command template", str(error)) from None
+        tokens = command.tokens
+    except TemplateBroken as error:
+        raise ActionRefusedError(error.message, error.detail) from None
+    values = {FOLDER: folder.resolve()}
+    if FIRST_IMAGE in tokens:
+        first = _first_image(values[FOLDER])
+        if first is None:
+            raise ActionRefusedError(
+                "No image found in folder",
+                "{first_image_in_folder} requires an image file as a direct "
+                "child of the folder (not inside subfolders such as PHOTOS/).",
+            )
+        values[FIRST_IMAGE] = first.resolve()
+    resolved = command.render(values)
     try:
         parts = shlex.split(resolved, posix=False)
     except ValueError as error:

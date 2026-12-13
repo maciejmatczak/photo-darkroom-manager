@@ -10,7 +10,6 @@ from photo_darkroom_manager.core.library._resolve import (
 )
 from photo_darkroom_manager.core.library._scan import scan_chain, scan_subtree
 from photo_darkroom_manager.core.library.layout import (
-    BATCH_PATTERN,
     PHOTOS_FOLDER,
     PUBLISH_FOLDER,
     VIDEOS_FOLDER,
@@ -49,7 +48,6 @@ from photo_darkroom_manager.core.library.tree import (
 
 __all__ = [
     "ALL_IMAGE_EXTENSIONS",
-    "BATCH_PATTERN",
     "PHOTOS_FOLDER",
     "PHOTO_EXTENSIONS",
     "PUBLISH_FOLDER",

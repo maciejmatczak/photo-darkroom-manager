@@ -5,12 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from photo_darkroom_manager.core.domain.media import MediaKind, kind_of
 from photo_darkroom_manager.core.library.layout import NodeKind, child_kind, node_kind
-from photo_darkroom_manager.core.library.media import (
-    PHOTO_EXTENSIONS,
-    VIDEO_EXTENSIONS,
-    is_untidy,
-)
+from photo_darkroom_manager.core.library.media import is_untidy
 from photo_darkroom_manager.core.library.tree import (
     FileCounts,
     NodeFacts,
@@ -32,10 +29,10 @@ def _count_files(directory: Path) -> FileCounts:
         for item in directory.iterdir():
             if not item.is_file():
                 continue
-            ext = item.suffix.lstrip(".").lower()
-            if ext in PHOTO_EXTENSIONS:
+            kind = kind_of(item)
+            if kind is MediaKind.PHOTO:
                 images += 1
-            elif ext in VIDEO_EXTENSIONS:
+            elif kind is MediaKind.VIDEO:
                 videos += 1
             else:
                 others += 1

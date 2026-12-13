@@ -1,4 +1,8 @@
-"""Darkroom layout: folder names, node kinds and batch naming rules."""
+"""Darkroom layout: folder names, node kinds and batch naming rules.
+
+The folder names, the kinds and the reserved device names are
+``domain.darkroom``; this module maps them to the engine's node kinds.
+"""
 
 from __future__ import annotations
 
@@ -9,16 +13,67 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError, field_validator
 from pydantic_core import InitErrorDetails
 
-from photo_darkroom_manager.core.filesystem.names import is_safe_name, same_name
+from photo_darkroom_manager.core.domain.darkroom import (
+    PHOTOS_FOLDER,
+    PUBLISH_FOLDER,
+    VIDEOS_FOLDER,
+    folder_kind,
+    is_reserved_name,
+    kind_of_child,
+)
+from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
+from photo_darkroom_manager.core.domain.folder_view import FolderKind
+from photo_darkroom_manager.core.filesystem.names import is_safe_name
 
-# Well-known folder names used throughout the darkroom workflow.
-PUBLISH_FOLDER = "PUBLISH"
-PHOTOS_FOLDER = "PHOTOS"
-VIDEOS_FOLDER = "VIDEOS"
+__all__ = [
+    "PHOTOS_FOLDER",
+    "PUBLISH_FOLDER",
+    "VIDEOS_FOLDER",
+    "BatchFolderName",
+    "DarkroomBatch",
+    "NodeKind",
+    "child_kind",
+    "folder_kind_of",
+    "format_validation_error",
+    "is_well_formed_id",
+    "node_kind",
+    "node_kind_of",
+    "recognize_darkroom_batch",
+    "validate_device_name",
+]
 
 NodeKind = Literal["root", "device", "year", "batch", "publish", "subfolder"]
 
-BATCH_PATTERN = re.compile(r"^\d{4}-\d{2}")
+
+_NODE_KINDS: dict[FolderKind, NodeKind] = {
+    FolderKind.DARKROOM: "root",
+    FolderKind.DEVICE: "device",
+    FolderKind.YEAR: "year",
+    FolderKind.BATCH: "batch",
+    FolderKind.PUBLISH: "publish",
+    FolderKind.BUCKET: "subfolder",
+    FolderKind.SUBFOLDER: "subfolder",
+}
+"""The engine's kinds; an unrecognised folder is not in its tree."""
+
+_FOLDER_KINDS: dict[NodeKind, FolderKind] = {
+    "root": FolderKind.DARKROOM,
+    "device": FolderKind.DEVICE,
+    "year": FolderKind.YEAR,
+    "batch": FolderKind.BATCH,
+    "publish": FolderKind.PUBLISH,
+    "subfolder": FolderKind.SUBFOLDER,
+}
+
+
+def node_kind_of(kind: FolderKind) -> NodeKind | None:
+    """The engine's kind for the domain's *kind*; ``None``: not in the tree."""
+    return _NODE_KINDS.get(kind)
+
+
+def folder_kind_of(kind: NodeKind) -> FolderKind:
+    """The domain's kind for the engine's *kind*; ``subfolder`` covers buckets."""
+    return _FOLDER_KINDS[kind]
 
 
 def child_kind(parent_kind: NodeKind, name: str) -> NodeKind | None:
@@ -27,15 +82,7 @@ def child_kind(parent_kind: NodeKind, name: str) -> NodeKind | None:
     ``None`` means the folder is not part of the tree (e.g. a year folder
     whose name has no date prefix).
     """
-    if parent_kind == "root":
-        return "device"
-    if parent_kind == "device":
-        return "year" if name.isdigit() and len(name) == 4 else None
-    if parent_kind == "year":
-        return "batch" if BATCH_PATTERN.match(name) else None
-    if parent_kind == "batch" and name == PUBLISH_FOLDER:
-        return "publish"
-    return "subfolder"
+    return node_kind_of(kind_of_child(folder_kind_of(parent_kind), name))
 
 
 def is_well_formed_id(node_id: str) -> bool:
@@ -43,12 +90,11 @@ def is_well_formed_id(node_id: str) -> bool:
 
     Empty, ``.`` and ``..`` parts, backslashes and drives are malformed.
     """
-    if not node_id:
-        return True
-    return all(
-        part not in ("", ".", "..") and "\\" not in part and ":" not in part
-        for part in node_id.split("/")
-    )
+    try:
+        darkroom_path(node_id)
+    except ValueError:
+        return False
+    return True
 
 
 def node_kind(node_id: str) -> NodeKind | None:
@@ -57,17 +103,11 @@ def node_kind(node_id: str) -> NodeKind | None:
     ``None`` means the id names no library node: a folder outside the layout,
     or a malformed id (see ``is_well_formed_id``). Nothing is read from disk.
     """
-    kind: NodeKind = "root"
-    if not is_well_formed_id(node_id):
+    try:
+        path = darkroom_path(node_id)
+    except ValueError:
         return None
-    if not node_id:
-        return kind
-    for part in node_id.split("/"):
-        sub_kind = child_kind(kind, part)
-        if sub_kind is None:
-            return None
-        kind = sub_kind
-    return kind
+    return node_kind_of(folder_kind(path))
 
 
 def format_validation_error(e: ValidationError) -> str:
@@ -207,10 +247,7 @@ def validate_device_name(value: str) -> str:
     folder names, which a device may not take.
     """
     name = value.strip()
-    if not is_safe_name(name) or any(
-        same_name(name, folder)
-        for folder in (PUBLISH_FOLDER, PHOTOS_FOLDER, VIDEOS_FOLDER)
-    ):
+    if not is_safe_name(name) or is_reserved_name(name):
         raise ValueError(
             "Device must be a valid folder name, not a path or reserved name"
         )

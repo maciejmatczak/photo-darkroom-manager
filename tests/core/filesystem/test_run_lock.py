@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from photo_darkroom_manager.core.filesystem.run_lock import RunInProgress, RunLock
+from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
 
 _HOLDER = textwrap.dedent(
     """
@@ -24,8 +24,8 @@ _HOLDER = textwrap.dedent(
 )
 
 
-def _refusal_of_a_second_run(folder: Path) -> RunInProgress:
-    with pytest.raises(RunInProgress) as refused, RunLock(folder).held("tidy"):
+def _refusal_of_a_second_run(folder: Path) -> LockHeld:
+    with pytest.raises(LockHeld) as refused, RunLock(folder).held("tidy"):
         raise AssertionError("the second run must not start")
     return refused.value
 
@@ -64,13 +64,13 @@ def test_the_lock_is_free_after_a_failed_run(tmp_path: Path) -> None:
 
 
 def test_another_thread_is_refused(tmp_path: Path) -> None:
-    refused: list[RunInProgress] = []
+    refused: list[LockHeld] = []
 
     def second_run() -> None:
         try:
             with RunLock(tmp_path).held("tidy"):
                 pass
-        except RunInProgress as error:
+        except LockHeld as error:
             refused.append(error)
 
     with RunLock(tmp_path).held("publish"):

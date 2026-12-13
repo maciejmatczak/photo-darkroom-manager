@@ -5,16 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import ValidationError
-
+from photo_darkroom_manager.core.domain.batch import Batch, BatchDate
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.jobs import Job
-from photo_darkroom_manager.core.library import (
-    PUBLISH_FOLDER,
-    BatchFolderName,
-    format_validation_error,
-    validate_device_name,
-)
+from photo_darkroom_manager.core.library import validate_device_name
 
 from ._base import ActionPlan, ActionRefusedError, ActionResult, Answers
 from ._library import require_available_roots
@@ -71,16 +66,14 @@ def prepare(
             outside the darkroom, or it exists.
     """
     require_available_roots(darkroom=darkroom_root)
+    darkroom = Darkroom(darkroom_root)
     try:
-        device_name = validate_device_name(device)
-        name = BatchFolderName.from_date(date, title)
-    except ValidationError as error:
-        raise ActionRefusedError(format_validation_error(error)) from None
-    except ValueError as error:
+        batch = Batch.new(validate_device_name(device), BatchDate.parse(date), title)
+        batch_folder, publish_folder = darkroom.new_batch_folders(batch)
+    except ValueError as error:  # InvalidName included
         raise ActionRefusedError(str(error)) from None
-    device_folder = darkroom_root / device_name
-    year_folder = device_folder / name.year
-    batch_folder = year_folder / name.folder_name
+    year_folder = batch_folder.parent
+    device_folder = year_folder.parent
     for folder in (device_folder, year_folder):
         if folder.exists() and not folder.is_dir():
             raise ActionRefusedError(f"Not a folder: {folder}")
@@ -92,7 +85,7 @@ def prepare(
         device_folder,
         year_folder,
         batch_folder,
-        batch_folder / PUBLISH_FOLDER,
+        publish_folder,
     )
     return NewBatchPlan(
         darkroom_root,

@@ -1,10 +1,18 @@
-"""Library checks several actions share: roots, batches."""
+"""Library checks several actions share: roots, batches.
+
+Batches are read by ``domain.darkroom``.
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from photo_darkroom_manager.core.library import DarkroomBatch, recognize_darkroom_batch
+from photo_darkroom_manager.core.domain.darkroom import (
+    BatchFolder,
+    Darkroom,
+    NotABatch,
+    OutsideDarkroom,
+)
 
 from ._base import ActionRefusedError
 
@@ -28,12 +36,18 @@ def require_available_roots(**roots: Path) -> None:
             )
 
 
-def recognize_batch(darkroom_root: Path, path: Path) -> DarkroomBatch | None:
-    """The batch *path* is in, or ``None`` when it is not in a valid batch."""
+def batch_folder_at(darkroom_root: Path, path: Path, refusal: str) -> BatchFolder:
+    """The batch folder at *path*, read by ``domain.darkroom``.
+
+    Raises:
+        ActionRefusedError: *path* is not a batch or a folder in one; the
+            message is *refusal*.
+    """
+    darkroom = Darkroom(darkroom_root)
     try:
-        return recognize_darkroom_batch(darkroom_root, path)
-    except ValueError:
-        return None
+        return darkroom.folder_at(darkroom.id_of(path))
+    except (NotABatch, OutsideDarkroom):
+        raise ActionRefusedError(refusal) from None
 
 
 def is_batch_folder(darkroom_root: Path, path: Path) -> bool:

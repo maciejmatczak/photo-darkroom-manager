@@ -5,11 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import ValidationError
-
+from photo_darkroom_manager.core.domain.batch import (
+    Batch,
+    BatchDate,
+    InvalidName,
+    NameChange,
+)
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.jobs import Job
-from photo_darkroom_manager.core.library import BatchFolderName, format_validation_error
 
 from ._base import ActionPlan, ActionRefusedError, ActionResult, Answers
 from ._library import is_batch_folder, require_available_roots
@@ -60,37 +63,33 @@ def _same_folder(a: Path, b: Path) -> bool:
         return False
 
 
+_ANY_DEVICE = "device"
+"""Stands in for the device: only the batch's name is renamed here."""
+
+
 def _new_name(
     old_name: str, date: str | None, title: str | None, clear_title: bool
 ) -> str:
+    """The batch's new folder name; the name format is ``domain.batch``."""
     try:
-        current: BatchFolderName | None = BatchFolderName.from_str(old_name)
-    except ValidationError:
+        current: Batch | None = Batch.named(_ANY_DEVICE, old_name)
+    except InvalidName:
         current = None
     if date is None and current is None:
         raise ActionRefusedError(
             f"Cannot read the date of '{old_name}'; give a new date"
         )
-    if clear_title:
-        new_title = None
-    elif title is not None:
-        new_title = title
-    else:
-        new_title = current.name if current is not None else None
     try:
-        if date is not None:
-            new = BatchFolderName.from_date(date, new_title)
-        else:
-            assert current is not None
-            new = BatchFolderName(
-                year=current.year,
-                month=current.month,
-                day=current.day,
-                name=new_title,
-            )
-    except ValidationError as error:
-        raise ActionRefusedError(format_validation_error(error)) from None
-    return new.folder_name
+        new_date = BatchDate.parse(date) if date is not None else None
+        change = NameChange(
+            new_date, None if clear_title else title, drop_title=clear_title
+        )
+        if current is None:
+            assert new_date is not None
+            current = Batch(_ANY_DEVICE, new_date)
+        return current.renamed(change).name
+    except InvalidName as error:
+        raise ActionRefusedError(str(error)) from None
 
 
 def prepare(

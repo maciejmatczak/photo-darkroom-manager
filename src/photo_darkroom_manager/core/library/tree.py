@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from enum import StrEnum
 from pathlib import Path
 from typing import Literal
 
-from photo_darkroom_manager.core.library.layout import NodeKind
+from photo_darkroom_manager.core.domain.folder_view import Action
+from photo_darkroom_manager.core.library.layout import NodeKind, folder_kind_of
 
 NodeId = str
 """Darkroom-relative POSIX path of a node; ``""`` is the root."""
@@ -16,35 +16,17 @@ NodeId = str
 NodeIssue = Literal["untidy"]
 
 
-class NodeAction(StrEnum):
-    """Operations the library allows on a folder of a given kind."""
-
-    OPEN = "open"
-    NEW_BATCH = "new_batch"
-    RENAME = "rename"
-    TIDY = "tidy"
-    CULL = "cull"
-    EDIT = "edit"
-    PUBLISH = "publish"
-    ARCHIVE = "archive"
-
-
-_A = NodeAction
-_ACTIONS: dict[NodeKind, frozenset[NodeAction]] = {
-    "root": frozenset({_A.OPEN}),
-    "device": frozenset({_A.OPEN, _A.NEW_BATCH}),
-    "year": frozenset({_A.OPEN}),
-    "batch": frozenset(
-        {_A.OPEN, _A.RENAME, _A.TIDY, _A.CULL, _A.EDIT, _A.PUBLISH, _A.ARCHIVE}
-    ),
-    "publish": frozenset({_A.OPEN}),
-    "subfolder": frozenset({_A.OPEN, _A.TIDY, _A.CULL, _A.EDIT, _A.ARCHIVE}),
-}
+NodeAction = Action
+"""Operations the library allows on a folder of a given kind:
+``domain.folder_view.Action``."""
 
 
 def node_actions(kind: NodeKind) -> frozenset[NodeAction]:
-    """Actions that apply to a node of *kind*, regardless of state or settings."""
-    return _ACTIONS[kind]
+    """Actions that apply to a node of *kind*, regardless of state or settings.
+
+    The table is ``FolderKind.actions``.
+    """
+    return folder_kind_of(kind).actions
 
 
 def parent_id(node_id: NodeId) -> NodeId:

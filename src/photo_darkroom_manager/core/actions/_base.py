@@ -8,21 +8,20 @@ action: each action has its own functions and the engine its own calls.
 from __future__ import annotations
 
 import dataclasses
-import hashlib
-import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Literal
+
+from photo_darkroom_manager.core.domain.fingerprint import (
+    fingerprint as domain_fingerprint,
+)
 
 Outcome = Literal["ok", "failed", "cancelled"]
 """How an attempted action ended; a refusal raises instead."""
 
 Answers = Mapping[str, str]
 """Posted form data: question name to the chosen answer."""
-
-_FINGERPRINT_LENGTH = 12
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -94,34 +93,16 @@ class ActionRefusedError(Exception):
         self.details = details
 
 
-def _plain(value: object) -> object:
-    """*value* as JSON data: paths as POSIX text, dataclasses as dicts."""
-    if isinstance(value, Path):
-        return value.as_posix()
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return {
-            f.name: _plain(getattr(value, f.name)) for f in dataclasses.fields(value)
-        }
-    if isinstance(value, Mapping):
-        return {str(k): _plain(v) for k, v in value.items()}
-    if isinstance(value, set | frozenset):
-        return sorted((_plain(v) for v in value), key=json.dumps)
-    if isinstance(value, list | tuple):
-        return [_plain(v) for v in value]
-    if value is None or isinstance(value, bool | int | float | str):
-        return value
-    return str(value)
-
-
 def fingerprint(*parts: object) -> str:
     """Short digest of *parts*; equal parts give equal fingerprints in any process.
+
+    The rule is ``domain.fingerprint``.
 
     Args:
         parts: Values to hash: paths, dataclasses, mappings, sequences or
             plain values.
     """
-    text = json.dumps(_plain(parts), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:_FINGERPRINT_LENGTH]
+    return domain_fingerprint(*parts)
 
 
 def require_unchanged_plan(plan: ActionPlan, fresh_plan: ActionPlan) -> None:

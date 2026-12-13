@@ -2,7 +2,7 @@
 
 Promises: while one ``RunLock.held`` block runs, any other attempt on the
 same folder, from this process or another, is refused at once with
-``RunInProgress``, which names the holder's action and start when they can
+``LockHeld``, which names the holder's action and start when they can
 be read; nothing waits. The lock is the OS's (``msvcrt.locking`` on
 Windows, ``flock`` elsewhere), so the OS releases it when the holding
 process dies: a crash never leaves a stale lock behind.
@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
-__all__ = ["LOCK_FILE_NAME", "RunInProgress", "RunLock"]
+__all__ = ["LOCK_FILE_NAME", "LockHeld", "RunLock"]
 
 LOCK_FILE_NAME = "run.lock"
 
@@ -25,8 +25,8 @@ _LOCKED_BYTE = 1 << 30
 """Where Windows locks one byte: past the holder's note, which stays readable."""
 
 
-class RunInProgress(Exception):
-    """Another run holds the lock.
+class LockHeld(Exception):
+    """Another run holds the lock; the domain refuses with ``RunInProgress``.
 
     Args:
         action: What the holder is doing, e.g. ``"archive"``; ``None`` if
@@ -56,7 +56,7 @@ class RunLock:
         """Hold the lock for *action* while the block runs.
 
         Raises:
-            RunInProgress: Another run holds it.
+            LockHeld: Another run holds it.
             OSError: The lock file cannot be created or opened.
         """
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -81,14 +81,14 @@ def _write_note(fd: int, action: str | None, since: datetime | None) -> None:
         os.write(fd, f"{action}\n{since.isoformat()}\n".encode())
 
 
-def _refusal(fd: int) -> RunInProgress:
+def _refusal(fd: int) -> LockHeld:
     try:
         os.lseek(fd, 0, os.SEEK_SET)
         action, since, *_ = os.read(fd, 4096).decode().splitlines()
-        return RunInProgress(action, datetime.fromisoformat(since))
+        return LockHeld(action, datetime.fromisoformat(since))
     except (OSError, UnicodeDecodeError, ValueError):
         # The holder has not written its note yet, or is clearing it.
-        return RunInProgress(None, None)
+        return LockHeld(None, None)
 
 
 if sys.platform == "win32":

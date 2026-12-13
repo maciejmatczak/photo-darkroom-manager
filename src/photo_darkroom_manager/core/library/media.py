@@ -1,39 +1,41 @@
-"""Media file kinds and the untidy check."""
+"""Media file kinds and the untidy check.
+
+The kinds are ``domain.media``; the untidy check stays here until tidy
+moves to ``domain.tidy_recipe`` (its sidecar fix lands on ``dev`` first).
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
+from photo_darkroom_manager.core.domain.media import (
+    IMAGE_EXTENSIONS,
+    PHOTO_EXTENSIONS,
+    RAW_IMAGE_EXTENSIONS,
+    VIDEO_EXTENSIONS,
+    is_photo,
+    is_video,
+)
 from photo_darkroom_manager.core.library.layout import (
     PHOTOS_FOLDER,
     PUBLISH_FOLDER,
     VIDEOS_FOLDER,
 )
 
-PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "heic", "heif", "tif", "tiff"}
-VIDEO_EXTENSIONS = {"mp4", "mov", "avi", "mkv", "webm"}
+__all__ = [
+    "ALL_IMAGE_EXTENSIONS",
+    "PHOTO_EXTENSIONS",
+    "RAW_IMAGE_EXTENSIONS",
+    "VIDEO_EXTENSIONS",
+    "collect_files_to_tidy",
+    "is_file_a_photo",
+    "is_file_a_video",
+    "is_untidy",
+]
 
-RAW_IMAGE_EXTENSIONS = {
-    "arw",
-    "cr2",
-    "cr3",
-    "nef",
-    "orf",
-    "dng",
-    "raf",
-    "rw2",
-    "pef",
-}
-
-ALL_IMAGE_EXTENSIONS = PHOTO_EXTENSIONS | RAW_IMAGE_EXTENSIONS
-
-
-def is_file_a_photo(suffixes: list[str]) -> bool:
-    return any(suffix.lower() in PHOTO_EXTENSIONS for suffix in suffixes)
-
-
-def is_file_a_video(suffixes: list[str]) -> bool:
-    return any(suffix.lower() in VIDEO_EXTENSIONS for suffix in suffixes)
+ALL_IMAGE_EXTENSIONS = IMAGE_EXTENSIONS
+is_file_a_photo = is_photo
+is_file_a_video = is_video
 
 
 def _collect_files_to_tidy(folder: Path) -> tuple[list[Path], list[Path]]:

@@ -5,16 +5,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.file_utils import (
     collect_leaf_paths,
     preview_merge_into_archive,
     prune_empty_dirs,
 )
 from photo_darkroom_manager.core.jobs import Job, JobCancelled
-from photo_darkroom_manager.core.paths import translate_path
 
 from ._base import ActionPlan, ActionRefusedError, ActionResult, Answers, Question
-from ._library import recognize_batch, require_available_roots
+from ._library import batch_folder_at, require_available_roots
 from ._moves import CONFLICT_EXISTS, FileMove, MoveReport, moves_message, run_moves
 
 EXISTING_QUESTION = "existing"
@@ -79,15 +79,10 @@ def prepare(source: Path, darkroom_root: Path, archive_root: Path) -> ArchivePla
             batch, or it is not a folder.
     """
     require_available_roots(darkroom=darkroom_root, archive=archive_root)
-    if recognize_batch(darkroom_root, source) is None:
-        raise ActionRefusedError("Could not recognize batch for this path")
-    target = translate_path(
-        source,
-        from_area="darkroom",
-        from_root=darkroom_root,
-        to_area="archive",
-        to_root=archive_root,
+    folder = batch_folder_at(
+        darkroom_root, source, "Could not recognize batch for this path"
     )
+    target = Archive(archive_root).path_for(folder)
     try:
         leaves, duplicates = preview_merge_into_archive(source, target)
     except ValueError as error:

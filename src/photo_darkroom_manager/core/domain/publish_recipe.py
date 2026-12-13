@@ -1,0 +1,125 @@
+"""The publish recipe: which of a batch's files go to the showroom, and how.
+
+The files directly in the batch's ``PUBLISH`` folder go to the batch's
+showroom folder. Each is compared with the showroom by the same-name rule:
+a free name is new; the same name with the same content is already there
+(an earlier run was interrupted after copying); the same name with other
+content is a clash, replaced only if the user chooses.
+
+Promises: ``plan`` never changes the disk; a subfolder of ``PUBLISH``, or
+two files in it with the same name, is left alone with a reason, never
+guessed; content is read only for names that match; a missing ``PUBLISH``
+or showroom folder is an empty plan or all new, not an error.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from photo_darkroom_manager.core.domain.batch import Batch
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
+from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.runs import LeftAlone
+from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.filesystem.content import same_content
+from photo_darkroom_manager.core.filesystem.names import name_key
+
+__all__ = ["PublishClash", "PublishPlan", "PublishRecipe"]
+
+
+@dataclass(frozen=True)
+class PublishClash:
+    """A file whose name is taken in the showroom by a file with other content.
+
+    Args:
+        file: Ours, in ``PUBLISH``.
+        taken_by: The file in the showroom, a full path.
+    """
+
+    file: DarkroomPath
+    taken_by: Path
+
+    def replacing(self, darkroom: Darkroom) -> Move:
+        """The move that replaces ``taken_by`` with our file, writing over the
+        showroom's own spelling of the name."""
+        return Move(darkroom.on_disk(self.file), self.taken_by, replace=True)
+
+
+@dataclass(frozen=True)
+class PublishPlan:
+    """The work of publishing a batch, file by file.
+
+    Args:
+        batch: The batch published.
+        showroom_path: Its folder in the showroom, a full path.
+        new: Files whose name is free in the showroom.
+        already_there: Files the showroom holds with the same content: an
+            interrupted earlier run, finished by removing our copy.
+        clashes: Files whose name is taken by other content.
+        left_alone: Subfolders of ``PUBLISH`` and same-name pairs in it.
+    """
+
+    batch: Batch
+    showroom_path: Path
+    new: tuple[Move, ...] = ()
+    already_there: tuple[Move, ...] = ()
+    clashes: tuple[PublishClash, ...] = ()
+    left_alone: tuple[LeftAlone, ...] = ()
+
+
+def _entries(folder: Path) -> list[Path]:
+    try:
+        return sorted(folder.iterdir())
+    except FileNotFoundError:
+        return []
+
+
+class PublishRecipe:
+    """Plans publishing batches of *darkroom* to *showroom*."""
+
+    def __init__(self, darkroom: Darkroom, showroom: Showroom) -> None:
+        self.darkroom = darkroom
+        self.showroom = showroom
+
+    def plan(self, batch: Batch) -> PublishPlan:
+        """The plan for publishing *batch*.
+
+        Raises:
+            OSError: ``PUBLISH`` or the showroom folder exists but cannot
+                be read, or a file whose name matches cannot be read.
+        """
+        showroom_path = self.showroom.path_for(batch)
+        entries = _entries(self.darkroom.publish_folder(batch))
+        in_showroom = {name_key(p.name): p for p in _entries(showroom_path)}
+        names: dict[str, int] = {}
+        for entry in entries:
+            names[name_key(entry.name)] = names.get(name_key(entry.name), 0) + 1
+
+        new: list[Move] = []
+        already_there: list[Move] = []
+        clashes: list[PublishClash] = []
+        left_alone: list[LeftAlone] = []
+        for entry in entries:
+            file = self.darkroom.id_of(entry)
+            if entry.is_dir():
+                left_alone.append(LeftAlone(file, "a folder; only files are published"))
+            elif names[name_key(entry.name)] > 1:
+                left_alone.append(
+                    LeftAlone(file, "another file in PUBLISH has the same name")
+                )
+            elif (there := in_showroom.get(name_key(entry.name))) is None:
+                new.append(Move(entry, showroom_path / entry.name))
+            elif there.is_file() and same_content(entry, there):
+                already_there.append(Move(entry, there))
+            else:
+                clashes.append(PublishClash(file, there))
+        return PublishPlan(
+            batch,
+            showroom_path,
+            tuple(new),
+            tuple(already_there),
+            tuple(clashes),
+            tuple(left_alone),
+        )

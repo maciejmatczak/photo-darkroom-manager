@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
+from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.jobs import Job, JobCancelled
 from photo_darkroom_manager.core.library import PUBLISH_FOLDER
-from photo_darkroom_manager.core.paths import translate_path
 
 from ._base import ActionPlan, ActionRefusedError, ActionResult, Answers, Question
-from ._library import recognize_batch, require_available_roots
+from ._library import batch_folder_at, require_available_roots
 from ._moves import (
     CONFLICT_EXISTS,
     ConflictAnswer,
@@ -77,22 +77,14 @@ def prepare(batch: Path, darkroom_root: Path, showroom_root: Path) -> PublishPla
             or ``PUBLISH/`` is missing or holds folders.
     """
     require_available_roots(darkroom=darkroom_root, showroom=showroom_root)
-    recognized = recognize_batch(darkroom_root, batch)
-    if recognized is None:
-        raise ActionRefusedError("Could not recognize batch")
+    recognized = batch_folder_at(darkroom_root, batch, "Could not recognize batch")
     publish_folder = batch / PUBLISH_FOLDER
     if not publish_folder.is_dir():
         raise ActionRefusedError("PUBLISH directory does not exist")
     entries = sorted(publish_folder.iterdir())
     if any(entry.is_dir() for entry in entries):
         raise ActionRefusedError("PUBLISH directory contains subdirectories")
-    target = translate_path(
-        recognized.batch_path,
-        from_area="darkroom",
-        from_root=darkroom_root,
-        to_area="showroom",
-        to_root=showroom_root,
-    )
+    target = Showroom(showroom_root).path_for(recognized.batch)
     moves: list[FileMove] = []
     replacements: list[FileMove] = []
     for file in (entry for entry in entries if entry.is_file()):
