@@ -25,6 +25,7 @@ __all__ = [
     "NotReady",
     "Settings",
     "TransferKind",
+    "require_reachable",
 ]
 
 AREAS = ("darkroom", "showroom", "archive")
@@ -54,6 +55,17 @@ class AreaUnreachable(Refusal):
         super().__init__(f"the {area} is not reachable: {path}")
         self.area = area
         self.path = path
+
+
+def require_reachable(area: str, root: Path) -> None:
+    """Refuse a use case that needs *area*, at *root*, when it is not a folder
+    now; called when the use case is asked, never when menus are drawn.
+
+    Raises:
+        AreaUnreachable: *root* is missing or not a folder.
+    """
+    if not root.is_dir():
+        raise AreaUnreachable(area, root)
 
 
 class NotReady(Refusal):

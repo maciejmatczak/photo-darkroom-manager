@@ -9,6 +9,9 @@ from photo_darkroom_manager.core.actions import (
     check_answers,
     publish,
 )
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.jobs import Job
 from photo_darkroom_manager.core.library import PUBLISH_FOLDER
 
@@ -35,14 +38,18 @@ def _names(folder: Path) -> frozenset[str]:
     return frozenset(p.name for p in folder.iterdir() if p.is_file())
 
 
+def _areas(darkroom: Path, showroom: Path) -> tuple[Darkroom, Showroom, RunLock]:
+    return Darkroom(darkroom), Showroom(showroom), RunLock(darkroom.parent)
+
+
 def _prepare(photo_setup, batch: Path) -> publish.PublishPlan:
-    return publish.prepare(
-        batch, photo_setup.roots.darkroom, photo_setup.roots.showroom
-    )
+    roots = photo_setup.roots
+    return publish.prepare(batch, *_areas(roots.darkroom, roots.showroom))
 
 
 def _run(plan: publish.PublishPlan, **answers: str) -> publish.PublishResult:
-    return publish.run(plan, answers, Job("publish"))
+    areas = _areas(plan.darkroom_root, plan.showroom_root)
+    return publish.run(plan, answers, Job("publish"), *areas)
 
 
 def _republish(photo_setup) -> tuple[Path, Path]:

@@ -30,6 +30,7 @@ from photo_darkroom_manager.core.actions import (
 )
 from photo_darkroom_manager.core.actions import archive as archive_action
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.jobs import (
     Job,
@@ -408,6 +409,10 @@ class Engine:
     def _darkroom(self) -> Darkroom:
         """The darkroom, as the new core's use cases are given it."""
         return Darkroom(self._root("darkroom"))
+
+    def _showroom(self) -> Showroom:
+        """The showroom, as the new core's use cases are given it."""
+        return Showroom(self._root("showroom"))
 
     def _translate(self, path: Path, from_area: Area, to_area: Area) -> Path:
         return translate_path(
@@ -826,7 +831,9 @@ class Engine:
     def action_prepare_publish(self, node_id: NodeId) -> publish.PublishPlan:
         """Plan publishing the batch's ``PUBLISH/`` files; change nothing."""
         _, folder = self._resolve_action_target(node_id, NodeAction.PUBLISH)
-        return publish.prepare(folder, self._root("darkroom"), self._root("showroom"))
+        return publish.prepare(
+            folder, self._darkroom(), self._showroom(), self._run_lock
+        )
 
     def action_publish(
         self, plan: publish.PublishPlan, answers: Answers | None = None
@@ -839,7 +846,9 @@ class Engine:
             plan,
             self.action_prepare_publish(node_id),
             answers,
-            run_action=publish.run,
+            run_action=lambda plan, answers, job: publish.run(
+                plan, answers, job, self._darkroom(), self._showroom(), self._run_lock
+            ),
             after_run=self._after_publish_run,
         )
 

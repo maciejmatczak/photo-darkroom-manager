@@ -2,7 +2,14 @@
 
 from pathlib import Path
 
-from photo_darkroom_manager.core.domain.settings import Settings, TransferKind
+import pytest
+
+from photo_darkroom_manager.core.domain.settings import (
+    AreaUnreachable,
+    Settings,
+    TransferKind,
+    require_reachable,
+)
 
 
 def _settings(tmp_path: Path, darkroom: str, showroom: str, archive: str) -> Settings:
@@ -44,3 +51,10 @@ def test_an_area_holding_the_darkroom_is_named(tmp_path: Path) -> None:
     (tmp_path / "all" / "dr").mkdir(parents=True)
     problems = _settings(tmp_path, "all/dr", "all", "ar").problems()
     assert problems == {"darkroom": "inside the showroom"}
+
+
+def test_an_area_that_is_not_a_folder_is_unreachable(tmp_path: Path) -> None:
+    require_reachable("showroom", tmp_path)
+    with pytest.raises(AreaUnreachable, match="showroom") as refused:
+        require_reachable("showroom", tmp_path / "offline")
+    assert refused.value.area == "showroom"

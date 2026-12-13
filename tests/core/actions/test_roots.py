@@ -20,6 +20,9 @@ from photo_darkroom_manager.core.actions import (
     publish,
     rename,
 )
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 ARCHIVE_BASIC = Path("Camera/2026/2026-03 archive basic success")
 PUBLISH_BASIC = Path("Camera/2026/2026-03 publish basic success")
@@ -42,7 +45,10 @@ CASES: dict[str, tuple[str, Prepare]] = {
     "publish/showroom": (
         "showroom",
         lambda s: publish.prepare(
-            s.roots.darkroom / PUBLISH_BASIC, s.roots.darkroom, s.roots.showroom
+            s.roots.darkroom / PUBLISH_BASIC,
+            Darkroom(s.roots.darkroom),
+            Showroom(s.roots.showroom),
+            RunLock(s.roots.darkroom.parent),
         ),
     ),
     "new_batch/darkroom": (
@@ -69,6 +75,6 @@ def test_preparing_refuses_a_missing_root(photo_setup, case: str) -> None:
     prepare(photo_setup)
     moved = _unplug(getattr(photo_setup.roots, area))
     before = sorted(p.relative_to(moved) for p in moved.rglob("*"))
-    with pytest.raises(ActionRefusedError, match=area.capitalize()):
+    with pytest.raises(ActionRefusedError, match=f"(?i){area}"):
         prepare(photo_setup)
     assert sorted(p.relative_to(moved) for p in moved.rglob("*")) == before
