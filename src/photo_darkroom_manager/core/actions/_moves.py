@@ -1,9 +1,10 @@
 """Moving planned files, for the actions that move them (tidy, archive, publish).
 
 An action plans its moves and the conflicts it found; :func:`run_moves`
-re-checks every target, follows the user's answer for conflicts, reports
-progress and each move to the job, stops between files on a cancel and
-returns a :class:`MoveReport`.
+re-checks every target, follows the user's answer for conflicts, and hands
+the moves to the file transfer (``adapters/builtin_transfer``), which
+reports progress and each move to the job, stops between files on a cancel
+and returns what it did as a :class:`MoveReport`.
 """
 
 from __future__ import annotations
@@ -13,8 +14,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from photo_darkroom_manager.core.file_utils import MoveOutcome, move_files
+from photo_darkroom_manager.core.adapters.builtin_transfer import BuiltinTransfer
+from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.jobs import Job
+from photo_darkroom_manager.core.ports.run_log import RunLogger
 
 from ._base import Outcome
 
@@ -88,15 +91,19 @@ def target_taken(source: Path, target: Path) -> bool:
         return True
 
 
-def _log_move(job: Job, move: FileMove, status: str) -> None:
-    """Write one finished, skipped or failed move to *job*'s log."""
-    fields = {"source": str(move.source), "target": str(move.target)}
-    if status == "done":
-        job.log.info("step_done", **fields)
-    elif status == "skipped":
-        job.log.info("step_skipped", reason=move.reason, **fields)
-    else:
-        job.log.warning("step_failed", reason=move.reason, **fields)
+class _JobWatch:
+    """The job as the transfer's watch: progress, with the file's name, and cancel."""
+
+    def __init__(self, job: Job, moves: Sequence[Move]) -> None:
+        self._job = job
+        self._moves = moves
+
+    def progress(self, done: int, total: int) -> None:
+        current = self._moves[done - 1].source.name if done else None
+        self._job.progress(done, total, current)
+
+    def cancelled(self) -> bool:
+        return self._job.cancelled
 
 
 def run_moves(
@@ -112,8 +119,9 @@ def run_moves(
     plan is a conflict like the planned ones. With ``replace``, files whose
     target exists replace it (two files for one target are still skipped);
     otherwise conflicting files are skipped. A target taken while moving is
-    skipped the same way. *job* hears each move and how far the run got; a
-    cancel stops the run between files.
+    a failure; one taken by a copy of the same file finishes the move.
+    *job* hears each move and how far the run got; a cancel stops the run
+    between files.
 
     Args:
         moves: Planned moves to a free target.
@@ -133,53 +141,28 @@ def run_moves(
     def replaces(conflict: FileMove) -> bool:
         return on_conflict == "replace" and conflict.reason == CONFLICT_EXISTS
 
-    replacing = [FileMove(c.source, c.target) for c in found if replaces(c)]
+    replacing = [Move(c.source, c.target, replace=True) for c in found if replaces(c)]
     skipped = [c for c in found if not replaces(c)]
     for conflict in skipped:
-        _log_move(job, conflict, "skipped")
-
-    moved: list[FileMove] = []
-    replaced: list[FileMove] = []
-    failed: list[FileMove] = []
-    left: list[FileMove] = []
-    total = len(free) + len(replacing)
-    finished = 0
-
-    def on_move(outcome: MoveOutcome) -> None:
-        nonlocal finished
-        finished += 1
-        move = FileMove(outcome.source, outcome.target, outcome.reason)
-        _log_move(job, move, outcome.status)
-        job.progress(finished, total, outcome.source.name)
-
-    job.progress(0, total, None)
-    for batch, replace_existing, done in (
-        (free, False, moved),
-        (replacing, True, replaced),
-    ):
-        if not batch:
-            continue
-        if left:
-            left.extend(batch)
-            continue
-        report = move_files(
-            ((m.source, m.target) for m in batch),
-            replace=replace_existing,
-            stop=lambda: job.cancelled,
-            on_move=on_move,
+        job.log.info(
+            "step_skipped",
+            reason=conflict.reason,
+            source=str(conflict.source),
+            target=str(conflict.target),
         )
-        done.extend(FileMove(src, dst) for src, dst in report.done)
-        failed.extend(FileMove(src, dst, reason) for src, dst, reason in report.failed)
-        skipped.extend(
-            FileMove(src, dst, CONFLICT_EXISTS) for src, dst in report.skipped
-        )
-        left.extend(FileMove(src, dst) for src, dst in report.left)
+
+    planned = [Move(m.source, m.target) for m in free] + replacing
+    result = BuiltinTransfer().run(
+        planned, _JobWatch(job, planned), RunLogger(job.log, job.log_path)
+    )
     return MoveReport(
-        moved=tuple(moved),
-        replaced=tuple(replaced),
-        failed=tuple(failed),
+        moved=tuple(FileMove(m.source, m.target) for m in result.moved),
+        replaced=tuple(FileMove(m.source, m.target) for m in result.replaced),
+        failed=tuple(
+            FileMove(f.move.source, f.move.target, f.reason) for f in result.failed
+        ),
         skipped=tuple(skipped),
-        left=tuple(left),
+        left=tuple(FileMove(m.source, m.target) for m in result.not_reached),
     )
 
 

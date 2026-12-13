@@ -4,34 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from photo_darkroom_manager.core.file_utils import (
-    _rmdir_empty_dir,
-    prune_empty_dirs,
-)
+from photo_darkroom_manager.core.file_utils import prune_empty_dirs
 
 pytestmark = pytest.mark.internal
-
-
-def test_rmdir_empty_dir_removes_empty_directory(tmp_path: Path) -> None:
-    d = tmp_path / "empty"
-    d.mkdir()
-    _rmdir_empty_dir(d)
-    assert not d.exists()
-
-
-def test_rmdir_empty_dir_non_empty_directory_unchanged(tmp_path: Path) -> None:
-    d = tmp_path / "full"
-    d.mkdir()
-    (d / "f.txt").write_text("x", encoding="utf-8")
-    _rmdir_empty_dir(d)
-    assert d.is_dir()
-    assert (d / "f.txt").exists()
-
-
-def test_rmdir_empty_dir_missing_path_propagates(tmp_path: Path) -> None:
-    missing = tmp_path / "nope"
-    with pytest.raises(FileNotFoundError):
-        _rmdir_empty_dir(missing)
 
 
 def testprune_empty_dirs_removes_nested_empty_tree(tmp_path: Path) -> None:

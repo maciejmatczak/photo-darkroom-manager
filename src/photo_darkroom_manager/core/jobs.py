@@ -18,13 +18,14 @@ Lifecycle of a job:
    ``failed``; write ``job_finished``, close the log and store the final
    snapshot.
 
-The module depends only on the standard library and structlog.
+Each job's own log file is kept as a run log (``adapters/file_run_log``):
+its name, its line format and its logger come from there; a job's lines
+also go on to the app's logs.
 """
 
 from __future__ import annotations
 
 import logging
-import re
 import threading
 import time
 import uuid
@@ -34,8 +35,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-import structlog
-from structlog.stdlib import BoundLogger, ProcessorFormatter
+from structlog.stdlib import BoundLogger
+
+from photo_darkroom_manager.core.adapters.file_run_log import (
+    file_handler,
+    line_logger,
+    log_file_path,
+)
 
 __all__ = [
     "Job",
@@ -53,8 +59,6 @@ ACTIVE_STATES: frozenset[JobState] = frozenset({"new", "running", "cancelling"})
 FINAL_STATES: frozenset[JobState] = frozenset({"done", "failed", "cancelled"})
 
 _LOGGER_NAME = __name__
-_SLUG_LENGTH = 60
-_UNSAFE_IN_NAME = re.compile(r'[\s<>:"/\\|?*\x00-\x1f~]+')
 
 
 @dataclass(frozen=True)
@@ -138,20 +142,6 @@ class JobCancelled(Exception):
         self.result = result
 
 
-def _wrap(logger: logging.Logger) -> BoundLogger:
-    """A structlog logger over *logger*, independent of global configuration."""
-    return structlog.wrap_logger(
-        logger,
-        wrapper_class=BoundLogger,
-        processors=[
-            structlog.stdlib.add_log_level,
-            structlog.processors.TimeStamper(fmt="iso", utc=False),
-            structlog.processors.format_exc_info,
-            ProcessorFormatter.wrap_for_formatter,
-        ],
-    )
-
-
 def _label(name: str, description: str) -> str:
     return f"{name} {description}".strip()
 
@@ -182,13 +172,10 @@ class Job:
         logger.parent = logging.getLogger(_LOGGER_NAME)
         self._handler: logging.Handler | None = None
         if log_path is not None:
-            self._handler = logging.FileHandler(log_path, encoding="utf-8")
-            self._handler.setFormatter(
-                ProcessorFormatter(processor=structlog.processors.KeyValueRenderer())
-            )
+            self._handler = file_handler(log_path)
             logger.addHandler(self._handler)
         self._logger = logger
-        self._log = _wrap(logger).bind(job_id=self.id)
+        self._log = line_logger(logger).bind(job_id=self.id)
 
     def __str__(self) -> str:
         return _label(self.name, self.description)
@@ -244,12 +231,6 @@ class _Record:
         return self.view
 
 
-def _slug(text: str) -> str:
-    """*text* for a file name: unsafe characters and spaces become ``-``."""
-    slug = _UNSAFE_IN_NAME.sub("-", text).strip("-.")
-    return slug[:_SLUG_LENGTH].rstrip("-.")
-
-
 def job_log_path(
     jobs_dir: Path, started: datetime, name: str, description: str
 ) -> Path:
@@ -264,14 +245,7 @@ def job_log_path(
     A name already taken gets ``_2``, ``_3``, ... so two jobs never share a
     file.
     """
-    parts = [f"{started:%Y-%m-%d}_{started:%H%M%S}", _slug(name), _slug(description)]
-    stem = "_".join(part for part in parts if part)
-    path = jobs_dir / f"{stem}.log"
-    suffix = 2
-    while path.exists():
-        path = jobs_dir / f"{stem}_{suffix}.log"
-        suffix += 1
-    return path
+    return log_file_path(jobs_dir, started, name, description)
 
 
 class JobSlot:

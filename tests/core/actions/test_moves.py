@@ -1,16 +1,17 @@
 """Tests for the shared move helper: answers, failures, late conflicts, cancel."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from photo_darkroom_manager.core import file_utils
 from photo_darkroom_manager.core.actions._moves import (
     CONFLICT_EXISTS,
     CONFLICT_SAME_TARGET,
     FileMove,
     run_moves,
 )
+from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.jobs import Job
 
 
@@ -56,14 +57,14 @@ def test_a_failed_file_stays_and_the_others_move(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     sources = _files(tmp_path / "src", "a.jpg", "b.jpg")
-    real = file_utils.move_file
+    real = builtin_transfer._move_file
 
-    def locked(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def locked(src: Path, dst: Path, **options: Any) -> None:
         if src.name == "a.jpg":
             raise PermissionError("locked")
-        real(src, dst, replace=replace)
+        real(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", locked)
+    monkeypatch.setattr(builtin_transfer, "_move_file", locked)
     report = run_moves(
         _moves(sources, tmp_path / "dst"), (), on_conflict=None, job=Job("test")
     )

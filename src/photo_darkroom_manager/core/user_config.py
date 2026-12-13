@@ -1,4 +1,8 @@
-"""User configuration service: tolerant load, validated set, explicit save."""
+"""User configuration service: tolerant load, validated set, explicit save.
+
+The file itself, its format and how it is read and written, is the
+settings store's (``adapters/yaml_settings_store``).
+"""
 
 from __future__ import annotations
 
@@ -7,7 +11,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 import structlog
-import yaml
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -16,6 +19,15 @@ from pydantic import (
     field_validator,
 )
 from pydantic.fields import FieldInfo
+
+from photo_darkroom_manager.core.adapters.yaml_settings_store import (
+    read_mapping,
+    write_mapping,
+)
+from photo_darkroom_manager.core.ports.settings_store import (
+    FILE,
+    SettingsUnreadable,
+)
 
 log = structlog.get_logger(__name__)
 
@@ -124,21 +136,13 @@ class UserConfig:
         self._valid = {}
         self._issues = {}
         self.exists = self.path.exists()
-        if not self.exists:
-            return []
         try:
-            text = self.path.read_text(encoding="utf-8")
-            data = yaml.safe_load(text)
-        except (OSError, UnicodeDecodeError, yaml.YAMLError) as e:
-            self._add(ConfigIssue(FILE_KEY, f"cannot read {self.path}: {e}", "file"))
+            data = read_mapping(self.path)
+        except SettingsUnreadable as e:
+            self._add(ConfigIssue(FILE_KEY, e.problems[FILE], "file"))
             return self.issues
         if data is None:
-            data = {}
-        if not isinstance(data, dict):
-            self._add(
-                ConfigIssue(FILE_KEY, "file must contain a mapping of keys", "file")
-            )
-            return self.issues
+            return []
 
         for key, value in data.items():
             key = str(key)
@@ -191,9 +195,7 @@ class UserConfig:
             if key in self._valid and not self._issues.get(key):
                 value = _to_yaml(key, value)
             data[key] = value
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
-            yaml.safe_dump(data, f, default_flow_style=False)
+        write_mapping(self.path, data)
         self.exists = True
         log.info("user_config_saved", config_path=str(self.path))
         return self.path

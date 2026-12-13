@@ -5,14 +5,15 @@ from __future__ import annotations
 import threading
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import MakeEngine, Roots, run_planned
 
 from photo_darkroom_manager.core import engine as engine_module
-from photo_darkroom_manager.core import file_utils
 from photo_darkroom_manager.core.actions import apps as apps_module
 from photo_darkroom_manager.core.actions import rename as rename_module
+from photo_darkroom_manager.core.adapters import builtin_transfer, os_external_apps
 from photo_darkroom_manager.core.engine import (
     ActionRefusedError,
     Engine,
@@ -51,16 +52,16 @@ class MoveGate:
         self.moved = 0
         self.reached = threading.Event()
         self.release = threading.Event()
-        real = file_utils.move_file
+        real = builtin_transfer._move_file
 
-        def move(src: Path, dst: Path, *, replace: bool = False) -> None:
+        def move(src: Path, dst: Path, **options: Any) -> None:
             if self.moved == self.after:
                 self.reached.set()
                 assert self.release.wait(5)
-            real(src, dst, replace=replace)
+            real(src, dst, **options)
             self.moved += 1
 
-        monkeypatch.setattr(file_utils, "move_file", move)
+        monkeypatch.setattr(builtin_transfer, "_move_file", move)
 
     def wait(self) -> None:
         assert self.reached.wait(5)
@@ -218,14 +219,14 @@ def test_action_that_fails_on_a_file_ends_done(
     roots: Roots, engine: Engine, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _batch(roots, "a.jpg", "b.jpg")
-    real = file_utils.move_file
+    real = builtin_transfer._move_file
 
-    def locked(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def locked(src: Path, dst: Path, **options: Any) -> None:
         if src.name == "b.jpg":
             raise PermissionError("locked")
-        real(src, dst, replace=replace)
+        real(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", locked)
+    monkeypatch.setattr(builtin_transfer, "_move_file", locked)
     result = run_planned(engine, "archive", BATCH).result
     assert result.outcome == "failed"
     assert [m.source.name for m in result.moves.failed] == ["b.jpg"]
@@ -424,7 +425,7 @@ def test_open_and_edit_during_an_archive(
         return FakeProc()
 
     monkeypatch.setattr(apps_module, "_open_in_file_manager", opened.append)
-    monkeypatch.setattr(apps_module.subprocess, "Popen", popen)
+    monkeypatch.setattr(os_external_apps.subprocess, "Popen", popen)
     gate = MoveGate(monkeypatch, after=1)
     released.append(gate.release)
     _start_archive(engine)
@@ -553,14 +554,14 @@ def test_partial_archive_log_lists_every_step(
     archived.mkdir(parents=True)
     for name in ("001.jpg", "003.jpg"):
         (archived / name).write_bytes(b"old")
-    real = file_utils.move_file
+    real = builtin_transfer._move_file
 
-    def full_disk(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def full_disk(src: Path, dst: Path, **options: Any) -> None:
         if src.name == "004.jpg":
             raise OSError(28, "No space left on device")
-        real(src, dst, replace=replace)
+        real(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", full_disk)
+    monkeypatch.setattr(builtin_transfer, "_move_file", full_disk)
     run_planned(engine, "archive", BATCH, {"existing": "skip"})
     job = engine.job
     assert job is not None and job.log_path is not None

@@ -7,6 +7,7 @@ from conftest import MakeEngine, Roots, run_planned
 
 from photo_darkroom_manager.core.actions import _moves as moves_module
 from photo_darkroom_manager.core.actions import apps as apps_module
+from photo_darkroom_manager.core.adapters import os_external_apps
 from photo_darkroom_manager.core.engine import (
     ActionNotAllowedError,
     ActionRefusedError,
@@ -152,13 +153,13 @@ def test_edit_runs_the_configured_command(
 
     class _Running:
         def wait(self, timeout: float) -> int:
-            raise apps_module.subprocess.TimeoutExpired("editor", timeout)
+            raise os_external_apps.subprocess.TimeoutExpired("editor", timeout)
 
     def fake_popen(argv: tuple[str, ...], **_kw: object) -> _Running:
         started.append(argv)
         return _Running()
 
-    monkeypatch.setattr(apps_module.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(os_external_apps.subprocess, "Popen", fake_popen)
     engine = make_engine(roots, edit_command='editor --open "{folder}"')
     result = engine.action_edit(BATCH)
     assert result.outcome == "ok"
@@ -287,7 +288,7 @@ def test_unexpected_error(
     def boom(*_a: object, **_k: object) -> None:
         raise RuntimeError("disk on fire")
 
-    monkeypatch.setattr(moves_module, "move_files", boom)
+    monkeypatch.setattr(moves_module, "BuiltinTransfer", boom)
     with pytest.raises(RuntimeError, match="disk on fire"):
         run_planned(engine, "archive", BATCH)
     job = engine.job

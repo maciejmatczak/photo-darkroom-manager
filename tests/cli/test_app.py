@@ -7,6 +7,7 @@ import threading
 import time
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -14,9 +15,9 @@ import yaml
 from cli.conftest import BATCH, Cli, Run
 from photo_darkroom_manager.cli import _app as app_module
 from photo_darkroom_manager.cli import main, run
-from photo_darkroom_manager.core import file_utils
 from photo_darkroom_manager.core.actions import _moves as moves_module
 from photo_darkroom_manager.core.actions import apps as apps_module
+from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.engine import Engine
 from photo_darkroom_manager.core.library import _scan as scan_module
 
@@ -359,7 +360,7 @@ def test_exit_code_failed(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(*_a: object, **_k: object) -> None:
         raise RuntimeError("disk on fire")
 
-    monkeypatch.setattr(moves_module, "move_files", boom)
+    monkeypatch.setattr(moves_module, "BuiltinTransfer", boom)
     out = cli("--json", "archive", f"id:{BATCH}", "--apply")
     assert out.code == 1
     assert out.json()["error"]["kind"] == "failed"
@@ -532,13 +533,13 @@ def test_agent_run_writes_one_document_and_no_progress(cli: Cli) -> None:
 def test_progress_on_a_terminal(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
     batch = cli.batch("a.jpg", "b.jpg")
     monkeypatch.setattr(app_module, "_WAIT_STEP_S", 0.001)
-    real = file_utils.move_file
+    real = builtin_transfer._move_file
 
-    def slow(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def slow(src: Path, dst: Path, **options: Any) -> None:
         time.sleep(0.05)
-        real(src, dst, replace=replace)
+        real(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", slow)
+    monkeypatch.setattr(builtin_transfer, "_move_file", slow)
     stderr = _Terminal()
     code = _run_with_stderr(cli, stderr, "archive", ".", "--apply", cwd=batch)
     assert code == 0
@@ -551,18 +552,18 @@ def test_ctrl_c_cancels_the_job(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> No
     batch = cli.batch(*(f"{i:03}.jpg" for i in range(10)))
     reached = threading.Event()
     release = threading.Event()
-    real_move = file_utils.move_file
+    real_move = builtin_transfer._move_file
     moved = 0
 
-    def gated(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def gated(src: Path, dst: Path, **options: Any) -> None:
         nonlocal moved
         if moved == 3:
             reached.set()
             assert release.wait(5)
-        real_move(src, dst, replace=replace)
+        real_move(src, dst, **options)
         moved += 1
 
-    monkeypatch.setattr(file_utils, "move_file", gated)
+    monkeypatch.setattr(builtin_transfer, "_move_file", gated)
     real_wait = Engine.job_wait
     real_cancel = Engine.job_cancel
 
@@ -592,14 +593,14 @@ def test_archive_reports_the_files_remaining(
     cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     batch = cli.batch("a.jpg", "b.jpg")
-    real = file_utils.move_file
+    real = builtin_transfer._move_file
 
-    def locked(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def locked(src: Path, dst: Path, **options: Any) -> None:
         if src.name == "b.jpg":
             raise PermissionError("locked")
-        real(src, dst, replace=replace)
+        real(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", locked)
+    monkeypatch.setattr(builtin_transfer, "_move_file", locked)
     out = cli("--json", "archive", ".", "--apply", cwd=batch)
     assert out.code == 1, out
     result = out.json()["result"]
@@ -640,14 +641,14 @@ def test_a_busy_engine_refuses_rename_and_new_batch(
     cli.batch(node_id=other)
     reached = threading.Event()
     release = threading.Event()
-    real_move = file_utils.move_file
+    real_move = builtin_transfer._move_file
 
-    def gated(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def gated(src: Path, dst: Path, **options: Any) -> None:
         reached.set()
         assert release.wait(5)
-        real_move(src, dst, replace=replace)
+        real_move(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", gated)
+    monkeypatch.setattr(builtin_transfer, "_move_file", gated)
     engine = Engine(cli.config)
     engine.action_archive(engine.action_prepare_archive(BATCH))
     try:

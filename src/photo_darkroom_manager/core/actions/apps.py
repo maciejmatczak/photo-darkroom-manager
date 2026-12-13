@@ -3,17 +3,18 @@
 They run at once with no plan, no confirmation and no job, change no files,
 and return their own result. A request that cannot be attempted raises
 :class:`ActionRefusedError`; an app that cannot start is a ``failed`` result.
+Starting a program and the file manager is ``adapters/os_external_apps``.
 """
 
 from __future__ import annotations
 
-import os
-import shlex
-import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from photo_darkroom_manager.core.adapters.os_external_apps import (
+    OsExternalApps,
+    split_command,
+)
 from photo_darkroom_manager.core.domain.command_template import (
     FIRST_IMAGE,
     FOLDER,
@@ -21,11 +22,9 @@ from photo_darkroom_manager.core.domain.command_template import (
     TemplateBroken,
 )
 from photo_darkroom_manager.core.domain.media import is_image
+from photo_darkroom_manager.core.ports.external_apps import AppFailed
 
 from ._base import ActionRefusedError, ActionResult
-
-_EARLY_EXIT_WAIT_S = 0.5
-"""How long a started app is watched for an immediate exit with an error."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -46,8 +45,8 @@ class ExternalAppResult(ActionResult):
     Args:
         folder: The folder opened.
         command: The program and arguments started.
-        exit_code: The app's exit code when it exited at once; ``None``
-            while it runs.
+        exit_code: The app's exit code when it exited with an error at
+            once; ``None`` when it runs, or exited cleanly at once.
     """
 
     folder: Path
@@ -56,13 +55,12 @@ class ExternalAppResult(ActionResult):
 
 
 def _open_in_file_manager(path: Path) -> None:
-    """Show *path* in the system file manager."""
-    if sys.platform == "win32":
-        os.startfile(path)
-    elif sys.platform == "darwin":
-        subprocess.Popen(["open", str(path)])
-    else:
-        subprocess.Popen(["xdg-open", str(path)])
+    """Show *path* in the system file manager.
+
+    Raises:
+        AppFailed: The file manager cannot be started.
+    """
+    OsExternalApps().show_folder(path)
 
 
 def open_folder(folder: Path) -> OpenFolderResult:
@@ -75,6 +73,8 @@ def open_folder(folder: Path) -> OpenFolderResult:
         raise ActionRefusedError(f"Folder does not exist: {folder}")
     try:
         _open_in_file_manager(folder)
+    except AppFailed as error:
+        return OpenFolderResult(outcome="failed", message=str(error), folder=folder)
     except OSError as error:
         return OpenFolderResult(
             outcome="failed",
@@ -93,20 +93,8 @@ def _first_image(folder: Path) -> Path | None:
     return min(files, key=lambda p: p.name) if files else None
 
 
-def _strip_outer_shell_quotes(part: str) -> str:
-    """Drop one pair of outer quotes from a token.
-
-    ``shlex.split(..., posix=False)`` (used so Windows paths keep ``\\``)
-    leaves surrounding ``"`` or ``'`` inside the token; a program's argument
-    list must not include them.
-    """
-    if len(part) >= 2 and part[0] == part[-1] and part[0] in "\"'":
-        return part[1:-1]
-    return part
-
-
-def _resolve_command(template: str, folder: Path) -> tuple[str, ...]:
-    """The program and arguments *template* stands for on *folder*.
+def _resolve_command(template: str, folder: Path) -> tuple[str, tuple[str, ...]]:
+    """The command line *template* stands for on *folder*, and its parts.
 
     Raises:
         ActionRefusedError: The command is empty, has an unknown placeholder
@@ -129,12 +117,9 @@ def _resolve_command(template: str, folder: Path) -> tuple[str, ...]:
         values[FIRST_IMAGE] = first.resolve()
     resolved = command.render(values)
     try:
-        parts = shlex.split(resolved, posix=False)
-    except ValueError as error:
-        raise ActionRefusedError("Invalid command (quoting)", str(error)) from None
-    if not parts:
-        raise ActionRefusedError("Command resolves to empty")
-    return tuple(_strip_outer_shell_quotes(part) for part in parts)
+        return resolved, split_command(resolved)
+    except AppFailed as error:
+        raise ActionRefusedError(error.message, error.detail) from None
 
 
 def open_external_app(command: str, folder: Path) -> ExternalAppResult:
@@ -149,39 +134,20 @@ def open_external_app(command: str, folder: Path) -> ExternalAppResult:
     """
     if not folder.is_dir():
         raise ActionRefusedError(f"Folder does not exist: {folder}")
-    argv = _resolve_command(command, folder)
+    line, argv = _resolve_command(command, folder)
     try:
-        process = subprocess.Popen(
-            argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-        )
-    except OSError as error:
+        OsExternalApps().start(line)
+    except AppFailed as error:
         return ExternalAppResult(
             outcome="failed",
-            message=f"Could not start command: {list(argv)}: {error}",
+            message=str(error),
             folder=folder,
             command=argv,
-        )
-    try:
-        exit_code = process.wait(timeout=_EARLY_EXIT_WAIT_S)
-    except subprocess.TimeoutExpired:
-        return ExternalAppResult(
-            outcome="ok",
-            message="Started external application",
-            folder=folder,
-            command=argv,
-        )
-    if exit_code == 0:
-        return ExternalAppResult(
-            outcome="ok",
-            message="Started external application",
-            folder=folder,
-            command=argv,
-            exit_code=0,
+            exit_code=error.exit_code,
         )
     return ExternalAppResult(
-        outcome="failed",
-        message=f"Command exited with code {exit_code}",
+        outcome="ok",
+        message="Started external application",
         folder=folder,
         command=argv,
-        exit_code=exit_code,
     )

@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 from photo_darkroom_manager.core.actions import ActionRefusedError, apps
+from photo_darkroom_manager.core.adapters import os_external_apps
 
 
 @pytest.fixture
@@ -30,7 +31,7 @@ def started(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
         seen.append(argv)
         return Mock(wait=Mock(side_effect=subprocess.TimeoutExpired("x", 0.5)))
 
-    monkeypatch.setattr(apps.subprocess, "Popen", fake_popen)
+    monkeypatch.setattr(os_external_apps.subprocess, "Popen", fake_popen)
     return seen
 
 
@@ -137,8 +138,9 @@ def test_windows_style_quotes_are_not_passed_on(
 def test_an_app_exiting_with_an_error_is_failed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    exits_with_7 = Mock(wait=Mock(return_value=7))
     monkeypatch.setattr(
-        apps.subprocess, "Popen", lambda *_a, **_k: Mock(wait=Mock(return_value=7))
+        os_external_apps.subprocess, "Popen", lambda *_a, **_k: exits_with_7
     )
     result = apps.open_external_app('editor "{folder}"', tmp_path)
     assert result.outcome == "failed"
@@ -152,7 +154,7 @@ def test_an_app_that_cannot_start_is_failed(
     def missing(*_a: object, **_k: object) -> None:
         raise FileNotFoundError("no such program")
 
-    monkeypatch.setattr(apps.subprocess, "Popen", missing)
+    monkeypatch.setattr(os_external_apps.subprocess, "Popen", missing)
     result = apps.open_external_app('nothere "{folder}"', tmp_path)
     assert result.outcome == "failed"
     assert "nothere" in result.message

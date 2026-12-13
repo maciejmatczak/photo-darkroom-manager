@@ -1,16 +1,17 @@
 """Tests for archive: its plan, its question and its run."""
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from photo_darkroom_manager.core import file_utils
 from photo_darkroom_manager.core.actions import (
     ActionRefusedError,
     archive,
     check_answers,
 )
 from photo_darkroom_manager.core.actions._moves import CONFLICT_EXISTS
+from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.jobs import Job, JobCancelled
 from photo_darkroom_manager.core.library import PHOTOS_FOLDER
 
@@ -196,14 +197,14 @@ def test_a_failed_file_is_reported_and_remains(
 ) -> None:
     batch = _batch_of(photo_setup, "2026-04 three", 3)
     plan = _prepare(photo_setup, batch)
-    real_move = file_utils.move_file
+    real_move = builtin_transfer._move_file
 
-    def fail_on_last(src: Path, dst: Path, *, replace: bool = False) -> None:
+    def fail_on_last(src: Path, dst: Path, **options: Any) -> None:
         if src.name == "002.jpg":
             raise PermissionError("file is locked")
-        real_move(src, dst, replace=replace)
+        real_move(src, dst, **options)
 
-    monkeypatch.setattr(file_utils, "move_file", fail_on_last)
+    monkeypatch.setattr(builtin_transfer, "_move_file", fail_on_last)
     result = _run(plan)
 
     assert result.outcome == "failed"
