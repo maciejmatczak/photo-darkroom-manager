@@ -6,6 +6,7 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
+from photo_darkroom_manager.core.filesystem.names import find_same_name
 from photo_darkroom_manager.core.library.tree import NodeId
 
 
@@ -19,19 +20,13 @@ class PathOutsideDarkroomError(ValueError):
 
 
 def on_disk_name(names: Iterable[str], part: str) -> str:
-    """*part* as spelled in *names*: exact, else the one case-insensitive match.
+    """*part* as spelled in *names*: exact, else the one same-name match.
 
     Keeps *part* as typed when no single folder matches, so ids of folders
-    that do not exist yet stay as the client wrote them.
+    that do not exist yet stay as the client wrote them. The same-name
+    rule is ``filesystem.names``.
     """
-    folded = part.casefold()
-    matches = []
-    for name in names:
-        if name == part:
-            return part
-        if name.casefold() == folded:
-            matches.append(name)
-    return matches[0] if len(matches) == 1 else part
+    return find_same_name(names, part) or part
 
 
 def _folder_names(folder: Path) -> list[str]:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.jobs import Job
 from photo_darkroom_manager.core.library import (
     PUBLISH_FOLDER,
@@ -87,14 +88,19 @@ def prepare(
         raise ActionRefusedError("Batch path must remain inside darkroom")
     if batch_folder.exists():
         raise ActionRefusedError(f"Batch folder already exists: {batch_folder}")
-    folders = (device_folder, year_folder, batch_folder, batch_folder / PUBLISH_FOLDER)
+    batch_folders = (
+        device_folder,
+        year_folder,
+        batch_folder,
+        batch_folder / PUBLISH_FOLDER,
+    )
     return NewBatchPlan(
         darkroom_root,
         device,
         date,
         title,
         batch_folder,
-        tuple(f for f in folders if not f.exists()),
+        tuple(f for f in batch_folders if not f.exists()),
     )
 
 
@@ -107,7 +113,7 @@ def run(plan: NewBatchPlan, answers: Answers, job: Job) -> NewBatchResult:
     created: list[Path] = []
     for folder in plan.folders_to_create:
         try:
-            folder.mkdir(exist_ok=folder != plan.batch_folder)
+            folders.create(folder, exist_ok=folder != plan.batch_folder)
         except OSError as error:
             return NewBatchResult(
                 outcome="failed",

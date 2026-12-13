@@ -12,6 +12,8 @@ from typing import Literal
 
 import structlog
 
+from photo_darkroom_manager.core.filesystem import folders
+
 __all__ = [
     "PARTIAL_SUFFIX",
     "CopyMismatchError",
@@ -250,7 +252,7 @@ def move_file(source: Path, target: Path, *, replace: bool = False) -> None:
     and both files stay. With *replace*, the old target stays whole until
     the new file takes its place.
     """
-    target.parent.mkdir(parents=True, exist_ok=True)
+    folders.create(target.parent, exist_ok=True)
     if not replace and _exists(target):
         raise TargetExistsError(target)
     try:

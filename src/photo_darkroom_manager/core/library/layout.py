@@ -9,6 +9,8 @@ from typing import Literal
 from pydantic import BaseModel, ValidationError, field_validator
 from pydantic_core import InitErrorDetails
 
+from photo_darkroom_manager.core.filesystem.names import is_safe_name, same_name
+
 # Well-known folder names used throughout the darkroom workflow.
 PUBLISH_FOLDER = "PUBLISH"
 PHOTOS_FOLDER = "PHOTOS"
@@ -199,25 +201,15 @@ class BatchFolderName(BaseModel):
 
 
 def validate_device_name(value: str) -> str:
-    """Normalize a device name that is one portable directory component."""
+    """Normalize a device name that is one portable directory component.
+
+    The OS rules are ``filesystem.names``; this adds the darkroom's own
+    folder names, which a device may not take.
+    """
     name = value.strip()
-    reserved = {
-        "CON",
-        "PRN",
-        "AUX",
-        "NUL",
-        "CONIN$",
-        "CONOUT$",
-        *(f"COM{i}" for i in "123456789¹²³"),
-        *(f"LPT{i}" for i in "123456789¹²³"),
-    }
-    if (
-        not name
-        or name in {".", ".."}
-        or name.endswith(".")
-        or any(ord(c) < 32 or c in '<>:"/\\|?*' for c in name)
-        or name.split(".", 1)[0].rstrip().upper() in reserved
-        or name.upper() in {PUBLISH_FOLDER, PHOTOS_FOLDER, VIDEOS_FOLDER}
+    if not is_safe_name(name) or any(
+        same_name(name, folder)
+        for folder in (PUBLISH_FOLDER, PHOTOS_FOLDER, VIDEOS_FOLDER)
     ):
         raise ValueError(
             "Device must be a valid folder name, not a path or reserved name"

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
+from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.jobs import Job
 from photo_darkroom_manager.core.library import BatchFolderName, format_validation_error
 
@@ -138,7 +139,7 @@ def run(plan: RenamePlan, answers: Answers, job: Job) -> RenameResult:
             folder=folder,
         )
     try:
-        folder.rename(new_folder)
+        folders.rename(folder, new_folder)
     except OSError as error:
         return RenameResult(
             outcome="failed",
