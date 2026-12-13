@@ -39,7 +39,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 6. External systems | Done; rclone adoption check open |
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
-| 9. Complexity review | Fresh review done (9a); F1-F8, F10 settled (9b-9i); F9, F11, F12 open |
+| 9. Complexity review | Done (9a-9j): every finding settled |
 
 ## Working rules
 
@@ -92,3 +92,8 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
   the same session. When independent alternatives matter, design in a
   fresh context that holds only these docs; otherwise, keep an option only
   if its reasons hold against a real alternative.
+- **A fresh reviewer finds what the authors cannot.** In Phase 9 a reviewer
+  that read only these documents found twelve findings, six of them failed
+  scenarios, mostly where a later checkpoint changed an assumption an
+  earlier one still stated. It also made one reasoning error (F1), so each
+  finding was weighed, not applied.

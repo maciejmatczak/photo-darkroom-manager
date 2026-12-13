@@ -349,20 +349,21 @@ its own preview, plan, report and clash type.
 ```python
 @dataclass(frozen=True)
 class TidyClash:                         # never moved
-    file: Path                           # ours
-    target: Path                         # where the recipe sends it
-    taken_by: Path                       # a file already there, or another
+    file: DarkroomPath                   # ours (9j: ids, not full paths)
+    target: DarkroomPath                 # where the recipe sends it
+    taken_by: DarkroomPath               # a file already there, or another
     reason: str                          # file of this run: "taken",
                                          # "wanted twice"
 
 
 @dataclass(frozen=True)
 class PublishClash:                      # replaced only if the user chooses
-    file: Path                           # ours, in PUBLISH
-    taken_by: Path                       # in the showroom
+    file: DarkroomPath                   # ours, in PUBLISH (9j)
+    taken_by: Path                       # in the showroom: full (7b)
 
-    def replacing(self) -> Move:
-        return Move(self.file, self.taken_by, replace=True)
+    def replacing(self, darkroom: Darkroom) -> Move:      # full paths
+        return Move(darkroom.on_disk(self.file), self.taken_by,
+                    replace=True)
 
 
 @dataclass(frozen=True)
@@ -416,7 +417,8 @@ class Publishing:                        # application service
             return PublishReport.stopped_on_clashes(plan)
         moves = plan.new
         if choice is StopSkipOrReplace.REPLACE:
-            moves += [clash.replacing() for clash in plan.clashes]
+            moves += [clash.replacing(self.darkroom)
+                      for clash in plan.clashes]
         with self.run_log.start("publish", plan.showroom_path) as run_log:
             result = self.transfer.run(moves, watch, run_log)
         return PublishReport.of(plan, result, log=run_log.path)
@@ -519,7 +521,7 @@ the way.
 ```python
 @dataclass(frozen=True)
 class ArchiveClash:                      # never moved
-    file: Path                           # ours, in the darkroom
+    file: DarkroomPath                   # ours, in the darkroom (9j)
     taken_by: Path                       # in the archive
 
 
@@ -534,7 +536,8 @@ class ArchivePlan:                       # the work; never leaves the core
     folder: BatchFolder
     path: DarkroomPath                   # in the darkroom
     archive_path: Path
-    moves: list[Move]                    # subfolders kept
+    moves: list[Move]                    # subfolders kept; without the
+                                         # clashing and blocked (9j)
     clashes: list[ArchiveClash]
     blockers: list[ArchiveBlocker]
 
@@ -1165,6 +1168,9 @@ The CLI runs one process per command: it builds once and never rebuilds.
 
 Decided:
 
+- *(Phase 9, 9j: the rules behind "ready" live in `Settings.problems()`
+  in the domain; `SettingUp` reports them, and `build_core` refuses
+  settings that fail them with `NotReady`.)*
 - **`store` refuses only overlapping areas** (critical, walkthrough 1). A
   missing folder is stored and reported "not ready": the showroom and
   archive live on a NAS that is sometimes offline, which must not stop the
@@ -1228,10 +1234,10 @@ each piece lives is in [08-structure.md](08-structure.md).
 
 | Service | Calls | Checkpoint |
 |---|---|---|
-| `Darkroom` | `batch_at(path) -> Batch`; `folder_at(path) -> BatchFolder`; `path_for(batch) -> DarkroomPath`; `on_disk(path) -> Path`; `publish_folder(batch) -> Path`; `device_named(name)`; `new_batch_folders(batch) -> list[Path]` | 7b, 7f, 7g, 7h, 7j |
+| `Darkroom` | `batch_at(path) -> Batch`; `folder_at(path) -> BatchFolder`; `path_for(batch) -> DarkroomPath`; `on_disk(path) -> Path`; `id_of(path) -> DarkroomPath`; `publish_folder(batch) -> Path`; `device_named(name)`; `new_batch_folders(batch) -> list[Path]` | 7b, 7f, 7g, 7h, 7j, 9j |
 | `Showroom` | `path_for(batch) -> Path` | 7b |
 | `Archive` | `path_for(folder) -> Path` | 7f |
-| The tidy recipe | `plan(path) -> TidyPlan` | 7c |
+| The tidy recipe | `plan(path) -> TidyPlan`; `is_untidy(path) -> bool` | 7c, 9j |
 | The publish recipe | `plan(batch) -> PublishPlan` | 7e, 9c |
 
 **Ports and their adapters:**
@@ -1248,6 +1254,8 @@ Infrastructure without a port: `folders` (`rename`, `create`), `run_lock`
 log (`structlog.get_logger(__name__)`). Composition root: `open_setup()`
 and `build_core(settings) -> Core`, the latter called again after a
 settings change (7k, 8c).
+
+Where each type lives: 9j in [09-complexity-review.md](09-complexity-review.md).
 
 **Value objects:** `DarkroomPath`, `Fingerprint`, `Batch`, `BatchDate`,
 `BatchFolder`, `NameChange`, `Move`, `TransferResult`, `Failure`, `LeftAlone`,
@@ -1269,5 +1277,6 @@ preview and report.
 | `NotConfigured`, `TemplateBroken`, `NoImageFound` | Opening | 7j |
 | `AppFailed` | `ExternalApps` | 7j |
 | `AreasOverlap` | `SettingUp.store` | 7k |
+| `NotReady(problems)` | `build_core`, given settings that fail `Settings.problems()` | 9j |
 | `RunInProgress(action, since)` | Every changing `run` | 9g |
 | `AreaUnreachable(area)` | `prepare` of publish, archive, rename-follow | 9h |

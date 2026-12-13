@@ -44,10 +44,10 @@ processes, onboarding, and a bug hunt.
 | F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Decided (9i): kept on the port |
 | F7 | Two runs at once has no owner once the job slot goes | Medium | Valid | Fixed (9g) |
 | F8 | Availability is combined in the clients; an offline NAS blocks darkroom-only use cases | Medium | Valid | Fixed (9h) |
-| F9 | About 13 types have no file; the front door's exports are incomplete | Medium | Valid | Open |
+| F9 | About 13 types have no file; the front door's exports are incomplete | Medium | Valid | Fixed (9j) |
 | F10 | Patterns not justified by a stated requirement (settings and run log ports, rclone before adoption) | Low-medium | Partly | Decided (9i) |
-| F11 | A new setting touches four or five files | Low | Valid | Open |
-| F12 | Small contradictions between the documents | Low | Valid | Open |
+| F11 | A new setting touches four or five files | Low | Valid | Fixed (9j) |
+| F12 | Small contradictions between the documents | Low | Valid | Fixed (9j) |
 
 The reviewer also listed what holds: one tidy recipe for the mark and the
 run; a core with no state between calls; typed previews and reports in
@@ -460,3 +460,54 @@ Decided:
 - **"Exercise only" is a label, not a removal**: the parked column's
   purpose was to know which patterns carry weight. Two ports do not, and
   are kept knowingly.
+
+## 9j. F9, F11, F12: the cleanup pass
+
+No decision changes here; each fix makes the documents agree with what was
+decided.
+
+**F9: a home for every type.** One new domain file, `domain/runs.py`,
+holds the vocabulary several use cases share (R8 puts it below them): the
+choices `StopOrSkip` and `StopSkipOrReplace`, `Failure`, `LeftAlone`,
+`PlanChanged`. Every other type joins a file that exists:
+
+| Type | Home |
+|---|---|
+| `DarkroomPath`, `BatchFolder`, `NotABatch`, `NameTaken`, `InvalidName` | `domain/darkroom` |
+| `BatchDate`, `NameChange` | `domain/batch` |
+| `Counts`, `FolderKind`, `Action` | `domain/folder_view` |
+| `TemplateBroken` | `domain/command_template` |
+| `TransferKind`, `AreasOverlap`, `AreaUnreachable`, `NotReady` | `domain/settings` |
+| `TransferResult`, `RunWatch` | `ports/file_transfer` |
+| `RunLogger` | `ports/run_log` |
+| `AppFailed` | `ports/external_apps` |
+| `RunInProgress` | `filesystem/run_lock` |
+| `NotConfigured`, `NoImageFound` | `application/opening` |
+| `Setting`, `NOT_SET_UP`, `SetupState` | `application/setting_up` |
+
+The front door's export list is made complete (8c).
+
+**F11: a new setting touches fewer files.** `YamlSettingsStore` reads and
+writes `Settings` field by field, so a plain new field needs no adapter
+change. A new setting touches `Settings`, its check if it has a rule, and
+the one line in `compose` that passes it on: two or three places, not four
+or five.
+
+**F12: the small contradictions.**
+
+| # | Contradiction | Fix |
+|---|---|---|
+| 1 | The `tidy_recipe` docstring: "never touches the disk", but it reads it | "never changes the disk" (8f) |
+| 2 | 8f puts a new folder kind in `folder_view` only; recognition lives in `darkroom` | The row names both (8f) |
+| 3 | 8a's options table still says "two layers contracts, one forbidden" | A note: six contracts since 8d |
+| 4 | `build_core` accepts settings nobody checked | The rules (overlap, a reachable darkroom) move to `Settings.problems()` in the domain; `SettingUp` uses it, and `build_core` refuses with `NotReady` (7k, 8e) |
+| 5 | Clashes and `LeftAlone` hold full `Path`s; 7b says darkroom paths reaching clients are `DarkroomPath` | Darkroom-side paths in previews and reports become `DarkroomPath`; showroom and archive paths stay full (7b). Plans keep full paths for the transfer; `darkroom.id_of(path)` turns them back for reports. `PublishClash.replacing(darkroom)` builds its full-path `Move` (7e, 7f) |
+| 6 | Whether `ArchivePlan.moves` excludes clashing and blocked files | Stated: it does, as publish's `new` (7f) |
+| 7 | Overview needs "is this folder untidy?"; the list had no such call | `TidyRecipe.is_untidy(path)`, the same recipe as the run (walkthrough 2) |
+
+`Darkroom` was noted as close to a "god" service: its eight methods all
+answer questions about the darkroom's layout, one piece of knowledge. It
+is deep, not scattered; if it grows, it becomes a `domain/darkroom/`
+package (8b).
+
+With this pass every finding is settled, and Phase 9 is done.

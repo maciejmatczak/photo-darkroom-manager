@@ -14,7 +14,7 @@ redesign.
 |---|---|---|---|
 | Folders | `cli/`, `gui/`, `compose.py`, then the roles | `cli/`, `gui/`, then `core/` holding the roles and `compose.py` | One folder per use case, `shared/` below |
 | Change scenarios (Phase 5) | 1 folder each for 6 of 8 | The same | The same |
-| Dependency rules | One layers contract | Two short layers contracts, one forbidden | Features independent of each other: a contract naming all eight |
+| Dependency rules | One layers contract | Two short layers contracts, one forbidden (six contracts since 8d) | Features independent of each other: a contract naming all eight |
 | The core's interface | Not stated anywhere | `core/__init__.py`: one front door | Not stated |
 | Composition root | Beside the frontends | Inside the backend it builds | Beside the frontends |
 | Drawbacks | Frontends can reach any lower layer | One more level of nesting | `shared/` grows into a second `domain/`; the `archive/` feature clashes with the archive area |
@@ -42,7 +42,8 @@ photo_darkroom_manager/
                        settings_store
     domain/            batch, darkroom, showroom, archive, tidy_recipe,
                        publish_recipe, media, folder_view,
-                       command_template, settings, move, fingerprint
+                       command_template, settings, move, fingerprint,
+                       runs (Phase 9: shared run vocabulary)
     filesystem/        folders, names (safe names, the same-name rule),
                        content (same_content), run_lock (Phase 9)
 ```
@@ -100,7 +101,7 @@ knowledge they own.**
 
 | Folder | A file is named after | Files |
 |---|---|---|
-| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `publish_recipe` (Phase 9), `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g) |
+| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `publish_recipe` (Phase 9), `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g), `runs` (Phase 9) |
 | `application/` | The activity: the use case's policy | `tidying`, `publishing`, `archiving`, `renaming`, `starting_batch`, `overview`, `opening`, `setting_up` |
 | `ports/` | The role: the port's name | `file_transfer`, `run_log`, `external_apps`, `settings_store` |
 | `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `yaml_settings_store` |
@@ -164,6 +165,11 @@ read back, and nothing else:
   report, `FolderView`, `FolderKind`, `Counts`, `Settings`, `SetupState`,
   `CommandTemplate`;
 - the refusals, and `RunWatch`, which the client implements.
+- *Completed in Phase 9 (9j)*: also `configure_logging` (from
+  `compose/logging`), the types inside previews and reports (`TidyClash`,
+  `PublishClash`, `ArchiveClash`, `ArchiveBlocker`, `LeftAlone`,
+  `Failure`), `Action`, `TransferKind`, `Setting`, `NOT_SET_UP`, and every
+  refusal listed in "Phase 7 at a glance".
 
 The front door's docstring states one rule for clients *(Phase 9, F3)*:
 ask the user when a preview's `needs_confirmation` says so, unless the
@@ -317,6 +323,8 @@ def open_setup(config_dir: Path | None = None) -> SettingUp:
 
 def build_core(settings: Settings,
                log_dir: Path | None = None) -> Core:
+    if problems := settings.problems():                 # Phase 9 (9j)
+        raise NotReady(problems)
     darkroom = Darkroom(settings.darkroom)              # domain services
     showroom = Showroom(settings.showroom)
     archive = Archive(settings.archive)
@@ -400,7 +408,7 @@ narrate the code.
 ```python
 """The tidy recipe: what is untidy in a folder and where each file belongs.
 
-Promises: plan() never touches the disk; a file it cannot place is left
+Promises: plan() never changes the disk; a file it cannot place is left
 alone with a reason, never guessed; the same folder gives the same plan.
 """                                        # domain/tidy_recipe.py
 ```
@@ -421,9 +429,9 @@ other target taken since the preview is a Failure, never an overwrite
 |---|---|
 | A tweak to the tidy recipe | `domain/tidy_recipe.py` only |
 | A darkroom layout rule | `domain/darkroom.py` |
-| A new folder kind, or what a kind allows | `domain/folder_view.py` (`FolderKind.allows`) |
+| A new folder kind, or what a kind allows | `domain/darkroom.py` (recognising it) and `domain/folder_view.py` (`FolderKind.allows`) |
 | A new use case | `application/<activity>.py`, with its preview and report in that file; added to `Core` and `build_core`; exported from the front door |
-| A new setting | `Settings` in `domain/settings.py`; its check in `application/setting_up.py`; the YAML adapter; passed in `compose` only to the service that needs it |
+| A new setting | `Settings` in `domain/settings.py`, with its rule in `Settings.problems()` if it has one; passed in `compose` only to the service that needs it. The YAML adapter reads and writes fields generically (9j) |
 | A new outside program or system | A port in `ports/` if it can be swapped or needs a test fake; an adapter `adapters/<technology>_<port>.py`; one line in `compose` |
 | A new OS fact (a name rule) | `filesystem/names.py` |
 | A new CLI command or GUI view | `cli/` or `gui/`, through the front door only |
