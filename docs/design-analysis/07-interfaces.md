@@ -14,16 +14,17 @@ follow the same shape. Application services are named after the activity
 ```python
 preview = core.publishing.prepare(path)
 # the client shows the preview and gets the user's choice
-report = core.publishing.run(preview, choice, watch=progress)
+report = core.publishing.run(path, preview.fingerprint, choice,
+                             watch=progress)          # F1, Phase 9
 ```
 
 Shapes considered:
 
 | Shape | Caller side | Verdict |
 |---|---|---|
-| **Prepare, then run** | `prepare(b)`, then `run(preview, choice, watch)` | Chosen |
+| **Prepare, then run** | `prepare(b)`, then `run(b, fingerprint, choice, watch)` | Chosen |
 | One call that asks | `publish(b, ask=..., watch=...)`; the client injects an approver | A callback cannot cross two CLI processes |
-| Ask, then command | A read-only query, then `publish(b, on_clash, expecting=fingerprint)` | The client, not the use case, would own the preview; a big archive is walked twice |
+| Ask, then command | A read-only query, then `publish(b, on_clash, expecting=fingerprint)` | The client, not the use case, would build the preview from a generic query *(Phase 9: "walked twice" was dropped as a reason; planning again is the check, 7c)* |
 | A run you steer | `run = start(b)`; `run.choose(...)`; the client watches its state | GUI-first; revisit if the GUI needs it |
 
 Decided:
@@ -34,9 +35,10 @@ Decided:
 - **The preview is plain data with a fingerprint** *(corrected in 7c)*.
   What crosses to the client and back is the preview; the plan stays in
   the core. `run` plans again, compares the fingerprint, and carries out
-  the plan only if nothing changed. When the preview is the whole plan
-  (rename, new batch), the plans are compared directly, with no
-  fingerprint (7g).
+  the plan only if nothing changed. *Corrected in Phase 9 (F1)*: what
+  crosses back is the request and the fingerprint, not the preview, so a
+  CLI can preview and run in two processes; every command use case has a
+  fingerprint, rename and new batch included.
 - **Each use case has its own preview and report types**, in its own words
   (see 7c for tidy). The plan, the work file by file, stays hidden inside
   the core.
@@ -138,10 +140,11 @@ class Tidying:
     def prepare(self, path: DarkroomPath) -> TidyPreview:
         return TidyPreview.of(self.recipe.plan(path))
 
-    def run(self, preview, choice: StopOrSkip, watch) -> TidyReport:
-        plan = self.recipe.plan(preview.path)  # planning again: the check
-        if fingerprint(plan) != preview.fingerprint:
-            raise PlanChanged(preview)
+    def run(self, path: DarkroomPath, agreed: Fingerprint,
+            choice: StopOrSkip, watch) -> TidyReport:     # F1, Phase 9
+        plan = self.recipe.plan(path)            # planning again: the check
+        if fingerprint(plan) != agreed:
+            raise PlanChanged(path)
         ...                                      # carried out: see 7d
 ```
 
@@ -240,10 +243,11 @@ log = structlog.get_logger(__name__)     # app log: global, classic
 
 
 class Tidying:                           # application service
-    def run(self, preview, choice: StopOrSkip, watch) -> TidyReport:
-        plan = self.recipe.plan(preview.path)
-        if fingerprint(plan) != preview.fingerprint:
-            raise PlanChanged(preview)
+    def run(self, path: DarkroomPath, agreed: Fingerprint,
+            choice: StopOrSkip, watch) -> TidyReport:
+        plan = self.recipe.plan(path)
+        if fingerprint(plan) != agreed:
+            raise PlanChanged(path)
         if plan.clashes and choice is StopOrSkip.STOP:
             return TidyReport.stopped_on_clashes(plan)
         with self.run_log.start("tidy", plan.path) as run_log:
@@ -388,11 +392,11 @@ class Publishing:                        # application service
     def prepare(self, path: DarkroomPath) -> PublishPreview:
         return PublishPreview.of(self._plan(path))
 
-    def run(self, preview, choice: StopSkipOrReplace,
-            watch) -> PublishReport:
-        plan = self._plan(preview.path)
-        if fingerprint(plan) != preview.fingerprint:
-            raise PlanChanged(preview)
+    def run(self, path: DarkroomPath, agreed: Fingerprint,
+            choice: StopSkipOrReplace, watch) -> PublishReport:
+        plan = self._plan(path)
+        if fingerprint(plan) != agreed:
+            raise PlanChanged(path)
         if plan.clashes and choice is StopSkipOrReplace.STOP:
             return PublishReport.stopped_on_clashes(plan)
         moves = plan.new
@@ -553,10 +557,11 @@ class Archiving:                         # application service
     def prepare(self, path: DarkroomPath) -> ArchivePreview:
         return ArchivePreview.of(self._plan(path))
 
-    def run(self, preview, choice: StopOrSkip, watch) -> ArchiveReport:
-        plan = self._plan(preview.path)
-        if fingerprint(plan) != preview.fingerprint:
-            raise PlanChanged(preview)
+    def run(self, path: DarkroomPath, agreed: Fingerprint,
+            choice: StopOrSkip, watch) -> ArchiveReport:
+        plan = self._plan(path)
+        if fingerprint(plan) != agreed:
+            raise PlanChanged(path)
         if (plan.clashes or plan.blockers) and choice is StopOrSkip.STOP:
             return ArchiveReport.stopped_on_clashes(plan)
         with self.run_log.start("archive", plan.archive_path) as run_log:
@@ -641,6 +646,7 @@ class RenamePreview:                     # the whole plan, small enough to show
     path: DarkroomPath                   # the batch now
     new_path: DarkroomPath
     change: NameChange
+    fingerprint: Fingerprint             # of (path, new_path); F1, Phase 9
 
     @property
     def unchanged(self) -> bool:
@@ -657,9 +663,11 @@ class Renaming:                          # application service
                 change: NameChange) -> RenamePreview:
         return self._plan(path, change)
 
-    def run(self, preview: RenamePreview) -> RenameReport:
-        if self._plan(preview.path, preview.change) != preview:
-            raise PlanChanged(preview)
+    def run(self, path: DarkroomPath, change: NameChange,
+            agreed: Fingerprint) -> RenameReport:
+        preview = self._plan(path, change)
+        if preview.fingerprint != agreed:
+            raise PlanChanged(path)
         old = self.darkroom.on_disk(preview.path)
         new = self.darkroom.on_disk(preview.new_path)
         folders.rename(old, new)                        # infrastructure
@@ -682,7 +690,7 @@ On the caller side:
 change = NameChange(title="Trip to Lisbon")             # date kept
 preview = core.renaming.prepare(path, change)
 if not preview.unchanged and confirmed(preview):
-    report = core.renaming.run(preview)          # select report.new_path
+    report = core.renaming.run(path, change, preview.fingerprint)
 ```
 
 **Two kinds of change to the disk:**
@@ -714,6 +722,9 @@ Decided:
 - **No fingerprint.** A fingerprint stands in for a plan too large to send;
   rename's whole plan is two paths, and the preview holds them. `run` plans
   again from the preview's own request and compares the plans directly.
+  *Reversed in Phase 9 (F1)*: across two CLI processes even two paths must
+  be sent, and the fingerprint is the cheapest form; `run` takes the
+  request and the fingerprint.
 - **`run` takes no choice and no watch**: nothing to choose, and one step
   with no progress or stop. It returns the new path, so whatever referred
   to the batch (a GUI selection) can follow it, and the folders it changed
@@ -777,6 +788,7 @@ class NewBatchPreview:                   # the whole plan
     path: DarkroomPath                   # where the batch will be
     new_device: bool                     # a warning: a new top folder
     batch: Batch                         # what was asked, to plan again
+    fingerprint: Fingerprint             # F1, Phase 9
 
 
 class StartingBatch:                     # application service
@@ -784,10 +796,12 @@ class StartingBatch:                     # application service
                 title: str | None = None) -> NewBatchPreview:
         return self._plan(device, date, title)
 
-    def run(self, preview: NewBatchPreview) -> NewBatchReport:
+    def run(self, device: str, date: BatchDate, title: str | None,
+            agreed: Fingerprint) -> NewBatchReport:
+        preview = self._plan(device, date, title)
+        if preview.fingerprint != agreed:
+            raise PlanChanged(preview.path)
         batch = preview.batch
-        if self._plan(batch.device, batch.date, batch.title) != preview:
-            raise PlanChanged(preview)
         for folder in self.darkroom.new_batch_folders(batch):
             folders.create(folder)                      # infrastructure
         log.info("new batch", path=...)                 # app log
@@ -810,7 +824,8 @@ On the caller side:
 preview = core.starting_batch.prepare("Phone", BatchDate(2025, 1, 3),
                                       "Lisbon")
 if not preview.new_device or confirmed(preview):        # GUI: always confirm
-    report = core.starting_batch.run(preview)           # select report.path
+    report = core.starting_batch.run("Phone", BatchDate(2025, 1, 3),
+                                     "Lisbon", preview.fingerprint)
 ```
 
 Decided:
@@ -839,7 +854,8 @@ Decided:
   rejected as technical: every use case creates something.
 - **No fingerprint, no watch, no run log**, as in rename: the preview is
   the whole plan, creating folders is one quick step, and it either
-  happened or did not.
+  happened or did not. *Phase 9 (F1): a fingerprint is added, as in
+  rename; it also catches `new_device` flipping between two commands.*
 - New pieces: `folders.create`, `Darkroom.device_named` and
   `Darkroom.new_batch_folders`. Everything else is reused unchanged.
 
@@ -903,7 +919,7 @@ On the caller side:
 ```python
 view = core.overview.darkroom()                       # GUI, at start
 
-report = core.tidying.run(preview, choice, watch)
+report = core.tidying.run(path, preview.fingerprint, choice, watch)
 for path in report.changed:
     view = view.replaced(core.overview.folder(path))  # only those parts
 
@@ -1161,11 +1177,11 @@ each piece lives is in [08-structure.md](08-structure.md).
 
 | Service | Calls | Checkpoint |
 |---|---|---|
-| `Tidying` | `prepare(path) -> TidyPreview`; `run(preview, StopOrSkip, watch) -> TidyReport` | 7c, 7d |
-| `Publishing` | `prepare(path) -> PublishPreview`; `run(preview, StopSkipOrReplace, watch) -> PublishReport` | 7e |
-| `Archiving` | `prepare(path) -> ArchivePreview`; `run(preview, StopOrSkip, watch) -> ArchiveReport` | 7f |
-| `Renaming` | `prepare(path, NameChange) -> RenamePreview`; `run(preview) -> RenameReport` | 7g |
-| `StartingBatch` | `prepare(device, date, title) -> NewBatchPreview`; `run(preview) -> NewBatchReport` | 7h |
+| `Tidying` | `prepare(path) -> TidyPreview`; `run(path, fingerprint, StopOrSkip, watch) -> TidyReport` | 7c, 7d |
+| `Publishing` | `prepare(path) -> PublishPreview`; `run(path, fingerprint, StopSkipOrReplace, watch) -> PublishReport` | 7e |
+| `Archiving` | `prepare(path) -> ArchivePreview`; `run(path, fingerprint, StopOrSkip, watch) -> ArchiveReport` | 7f |
+| `Renaming` | `prepare(path, NameChange) -> RenamePreview`; `run(path, NameChange, fingerprint) -> RenameReport` | 7g |
+| `StartingBatch` | `prepare(device, date, title) -> NewBatchPreview`; `run(device, date, title, fingerprint) -> NewBatchReport` | 7h |
 | `Overview` | `darkroom() -> FolderView`; `folder(path) -> FolderView` | 7i |
 | `Opening` | `in_file_manager(path)`; `for_culling(path)`; `for_editing(path)`; `culling_enabled`; `editing_enabled` | 7j |
 | `SettingUp` | `current()`; `check(settings) -> SetupState`; `store(settings) -> SetupState` | 7k |
@@ -1193,8 +1209,8 @@ log (`structlog.get_logger(__name__)`). Composition root: `open_setup()`
 and `build_core(settings) -> Core`, the latter called again after a
 settings change (7k, 8c).
 
-**Value objects:** `DarkroomPath`, `Batch`, `BatchDate`, `BatchFolder`,
-`NameChange`, `Move`, `TransferResult`, `Failure`, `LeftAlone`,
+**Value objects:** `DarkroomPath`, `Fingerprint`, `Batch`, `BatchDate`,
+`BatchFolder`, `NameChange`, `Move`, `TransferResult`, `Failure`, `LeftAlone`,
 `TidyClash`, `PublishClash`, `ArchiveClash`, `ArchiveBlocker`, `Counts`,
 `FolderView`, `FolderKind`, `CommandTemplate`, `Settings`, `SetupState`,
 the choices `StopOrSkip` and `StopSkipOrReplace`, and each use case's plan,

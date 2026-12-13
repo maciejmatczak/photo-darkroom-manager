@@ -21,6 +21,7 @@ how the app is built, and these phases ask what it must do.
 | [06-external.md](06-external.md) | 6 | Outside systems and where the boundaries go |
 | [07-interfaces.md](07-interfaces.md) | 7 | What each piece offers its callers |
 | [08-structure.md](08-structure.md) | 8 | Where each piece lives, the rules between them |
+| [09-complexity-review.md](09-complexity-review.md) | 9 | The pen test, its findings and their fixes |
 
 From Phase 5 on, the phases follow the design-by-knowledge-and-roles skill,
 which merges the guide's "sort" and "group" phases into one: 5 ownership,
@@ -38,7 +39,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 6. External systems | Done; rclone adoption check open |
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
-| 9. Complexity review | Not started |
+| 9. Complexity review | Fresh review done (9a); F1 fixed (9b); F2-F12 open |
 
 ## Working rules
 
@@ -73,6 +74,11 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 - **The insides of `cli/` and `gui/`** (when the frontends are rebuilt on
   the core): they follow their frameworks; Phase 8 stops at the core's
   front door.
+- **The short `dr` command** (raised in Phase 9): it may not be the best
+  name for the CLI's short alias. "Darkroom" itself stays: in this app it
+  is the working area, with a strict definition, and the app keeps the
+  name `photo-darkroom-manager` (darktable's editing view is also called
+  "darkroom", which was considered and accepted).
 - **A "Justified by" column** (Phases 6-8): each pattern names the cost it
   removes; anything kept only for practice is marked "exercise only".
 

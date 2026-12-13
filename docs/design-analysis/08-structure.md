@@ -156,9 +156,10 @@ read back, and nothing else:
 
 - `build_core(settings) -> Core` and `open_setup() -> SettingUp`; the
   application services are reached through `Core` (`core.tidying`, ...);
-- the values: `DarkroomPath`, `BatchDate`, `NameChange`, `StopOrSkip`,
-  `StopSkipOrReplace`, every preview and report, `FolderView`,
-  `FolderKind`, `Counts`, `Settings`, `SetupState`, `CommandTemplate`;
+- the values: `DarkroomPath`, `Fingerprint` (Phase 9), `BatchDate`,
+  `NameChange`, `StopOrSkip`, `StopSkipOrReplace`, every preview and
+  report, `FolderView`, `FolderKind`, `Counts`, `Settings`, `SetupState`,
+  `CommandTemplate`;
 - the refusals, and `RunWatch`, which the client implements.
 
 Not exported: the domain services, the plans, the ports other than
