@@ -65,7 +65,10 @@ CASES: dict[str, tuple[str, Prepare]] = {
     "rename/darkroom": (
         "darkroom",
         lambda s: rename.prepare(
-            s.roots.darkroom / ARCHIVE_BASIC, s.roots.darkroom, date="2026-04"
+            s.roots.darkroom / ARCHIVE_BASIC,
+            Darkroom(s.roots.darkroom),
+            RunLock(s.roots.darkroom.parent),
+            date="2026-04",
         ),
     ),
 }

@@ -877,7 +877,8 @@ class Engine:
         _, folder = self._resolve_action_target(node_id, NodeAction.RENAME)
         return rename.prepare(
             folder,
-            self._root("darkroom"),
+            self._darkroom(),
+            self._run_lock,
             date=date,
             title=title,
             clear_title=clear_title,
@@ -897,7 +898,9 @@ class Engine:
             plan,
             fresh_plan,
             answers,
-            run_action=rename.run,
+            run_action=lambda plan, answers, job: rename.run(
+                plan, answers, job, self._darkroom(), self._run_lock
+            ),
             after_run=self._after_rename_run,
         )
 

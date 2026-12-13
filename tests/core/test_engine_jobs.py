@@ -473,10 +473,10 @@ class RenameGate:
         self.release = threading.Event()
         real = rename_module.run
 
-        def run(plan, answers, job):
+        def run(*args, **kwargs):
             self.reached.set()
             assert self.release.wait(5)
-            return real(plan, answers, job)
+            return real(*args, **kwargs)
 
         monkeypatch.setattr(rename_module, "run", run)
 
