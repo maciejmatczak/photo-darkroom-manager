@@ -41,8 +41,8 @@ photo_darkroom_manager/
     ports/             file_transfer, run_log, external_apps,
                        settings_store
     domain/            batch, darkroom, showroom, archive, tidy_recipe,
-                       media, folder_view, command_template, settings,
-                       move, fingerprint
+                       publish_recipe, media, folder_view,
+                       command_template, settings, move, fingerprint
     filesystem/        folders, names (safe names, the same-name rule)
 ```
 
@@ -99,7 +99,7 @@ knowledge they own.**
 
 | Folder | A file is named after | Files |
 |---|---|---|
-| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g) |
+| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `publish_recipe` (Phase 9), `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g) |
 | `application/` | The activity: the use case's policy | `tidying`, `publishing`, `archiving`, `renaming`, `starting_batch`, `overview`, `opening`, `setting_up` |
 | `ports/` | The role: the port's name | `file_transfer`, `run_log`, `external_apps`, `settings_store` |
 | `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `yaml_settings_store` |
@@ -122,7 +122,9 @@ Decided:
   three go in `domain/tidy_recipe.py`, as the recipe's output, and
   `Tidying` turns the plan into its preview and report. Publish and archive
   plan inside their use cases, so their plan types stay in
-  `application/`. The rule: a type lives with whoever builds it.
+  `application/`. The rule: a type lives with whoever builds it. *Phase 9
+  (F2): publish's plan is now built by `domain/publish_recipe.py`, so
+  `PublishPlan` and `PublishClash` live there.*
 - **Adapters are named how it works, then the port** (a contract by role,
   an implementation by technology):
 
@@ -312,6 +314,7 @@ def build_core(settings: Settings,
     showroom = Showroom(settings.showroom)
     archive = Archive(settings.archive)
     recipe = TidyRecipe(darkroom)
+    publish_recipe = PublishRecipe(darkroom, showroom)  # Phase 9 (F2)
 
     transfer = (RcloneTransfer() if settings.transfer is TransferKind.RCLONE
                 else BuiltinTransfer())                 # adapters
@@ -320,7 +323,8 @@ def build_core(settings: Settings,
 
     return Core(                                        # application services
         tidying=Tidying(recipe, transfer, run_log),
-        publishing=Publishing(darkroom, showroom, transfer, run_log),
+        publishing=Publishing(darkroom, publish_recipe, transfer,
+                              run_log),
         archiving=Archiving(darkroom, archive, transfer, run_log),
         renaming=Renaming(darkroom),
         starting_batch=StartingBatch(darkroom),

@@ -53,7 +53,7 @@ different), **sequence** (steps in an order).
 | Knowledge | Kind | Seen in |
 |---|---|---|
 | Where a batch lands in the showroom: today `YEAR/BATCH/DEVICE`, later through a batch-to-album mapping | Rule | Publish |
-| What is publishable: the files directly in `PUBLISH`; subfolders there are a warning | Policy | Publish |
+| What is publishable: the files directly in `PUBLISH`; subfolders there are a warning | Policy | Publish, archive (pre-check; Phase 9) |
 | Where a darkroom folder lands in the archive: the batch at `YEAR/BATCH/DEVICE`, everything below keeps its folders; merges into what exists | Rule | Archive |
 
 ## Running changes

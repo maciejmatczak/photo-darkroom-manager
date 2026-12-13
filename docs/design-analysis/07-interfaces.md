@@ -88,6 +88,8 @@ Decided:
 - *(Corrected in 7e)* The darkroom answers only where a batch's `PUBLISH`
   folder is (`publish_folder`). What in it is publishable belongs to the
   publish use case (Phase 5), so `publishable(batch)` was dropped.
+  *(Phase 9, F2: the rule moves to a domain `PublishRecipe`, because the
+  archive's pre-check needs it too.)*
 
 ## 7c. Tidy: the preview and the plan
 
@@ -391,6 +393,7 @@ class PublishReport:
 class Publishing:                        # application service
     def prepare(self, path: DarkroomPath) -> PublishPreview:
         return PublishPreview.of(self._plan(path))
+        # Phase 9 (F2): _plan asks the domain's PublishRecipe, see 9c
 
     def run(self, path: DarkroomPath, agreed: Fingerprint,
             choice: StopSkipOrReplace, watch) -> PublishReport:
@@ -446,7 +449,10 @@ Decided:
 - **Nothing to publish is an empty preview**, not an error. A path that is
   not a batch is refused in `prepare`, by `batch_at`.
 - **What is publishable belongs to the use case** (Phase 5); the darkroom
-  only answers where `PUBLISH` is (7b, corrected).
+  only answers where `PUBLISH` is (7b, corrected). *Phase 9 (F2): the
+  publish plan is built by a domain `PublishRecipe`, which publish and
+  archive's pre-check share; `PublishPlan` and `PublishClash` live with it
+  in the domain.*
 - The report is tidy's, with `published` and `replaced` counts.
 
 ## 7f. Archive, checked against tidy and publish
@@ -619,7 +625,9 @@ Decided:
   without anything being wrong.
 - **The pre-check for unpublished files** (change scenario 3) becomes one
   more warning group on `ArchivePreview` later, touching only the archive
-  use case.
+  use case. *Corrected in Phase 9 (F2)*: it needs publish's rule, which R8
+  forbids importing; with `PublishRecipe` in the domain it touches
+  `Archiving`, one line in `compose`, and the clients' display.
 
 ## 7g. Rename: a folder change, not a file transfer
 
@@ -1194,6 +1202,7 @@ each piece lives is in [08-structure.md](08-structure.md).
 | `Showroom` | `path_for(batch) -> Path` | 7b |
 | `Archive` | `path_for(folder) -> Path` | 7f |
 | The tidy recipe | `plan(path) -> TidyPlan` | 7c |
+| The publish recipe | `plan(batch) -> PublishPlan` | 7e, 9c |
 
 **Ports and their adapters:**
 

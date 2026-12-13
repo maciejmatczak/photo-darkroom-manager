@@ -37,7 +37,7 @@ processes, onboarding, and a bug hunt.
 | # | Finding | Severity | Verdict | Status |
 |---|---|---|---|---|
 | F1 | The CLI's preview round trip between two processes is undefined | High | Valid | Fixed (9b) |
-| F2 | The archive pre-check needs "what is publishable", which R8 forbids importing from publish | High | Valid | Open |
+| F2 | The archive pre-check needs "what is publishable", which R8 forbids importing from publish | High | Valid | Fixed (9c) |
 | F3 | Whether to confirm sits in the clients | Medium-high | Valid | Open |
 | F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Open |
 | F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Open |
@@ -114,3 +114,59 @@ Decided:
   fingerprint, which proves the plan now is the plan agreed.
 - Changed: 7a (shape and its reasons), 7c, 7d, 7e, 7f (`run`), 7g and 7h
   (fingerprint added), 7i (caller), "Phase 7 at a glance".
+
+## 9c. F2: the archive pre-check and publish's rule
+
+"Unpublished files in `PUBLISH`" are the files directly in the batch's
+`PUBLISH` whose names are not yet in the showroom, ignoring letter case:
+exactly publish's `new` group. What two use cases share is not only "what
+is publishable" but the whole publish plan of a batch.
+
+**Publish gets a recipe, as tidy has one:** a domain service builds the
+plan; the use case turns it into a preview.
+
+```python
+class PublishRecipe:                     # domain service
+    def plan(self, batch: Batch) -> PublishPlan: ...
+        # files directly in PUBLISH, compared with the showroom by the
+        # shared same-name rule: new, clashes, left alone
+
+
+class Publishing:                        # application service
+    def prepare(self, path: DarkroomPath) -> PublishPreview:
+        batch = self.darkroom.batch_at(path)
+        return PublishPreview.of(self.recipe.plan(batch))
+
+
+class Archiving:                         # application service, scenario 3
+    def _plan(self, path: DarkroomPath) -> ArchivePlan:
+        folder = self.darkroom.folder_at(path)
+        unpublished = self.publish_recipe.plan(folder.batch).new
+        ...                              # a warning group on the preview
+```
+
+| Option | Verdict |
+|---|---|
+| A domain `PublishRecipe` building `PublishPlan` | Chosen: one place for the rule; both use cases ask it |
+| `Darkroom.publishable(batch)` returns files; each use case compares with the showroom | Rejected: the comparison twice, and the warning drifts from publish |
+| The client calls publish's `prepare` and shows its `new` beside the archive preview | Rejected: two use cases combined in the client (as F3, F8) |
+
+Decided:
+
+- **`PublishPlan` and `PublishClash` move to `domain/publish_recipe.py`**,
+  beside `TidyPlan` and `TidyClash`: a type lives with whoever builds it
+  (8b). This also settles scenario 13: both recipes' clashes now sit in
+  the domain.
+- **This partly undoes 7e's correction.** "What is publishable" still
+  belongs to publish (the same owner); it lives one layer down because a
+  second use case needs it (R8). The knowledge inventory gains archive as
+  a reader.
+- **Scenario 3 re-scored**: adding the pre-check touches `Archiving` (the
+  warning group), one line in `compose`, and the clients' display, which
+  any design needs for a new warning. About five places become two plus
+  the display.
+- When built, the pre-check applies only when the archived folder contains
+  the batch's `PUBLISH` (the batch itself, or `PUBLISH`). `Archiving` then
+  depends on the showroom through the recipe: downward, never sideways.
+- Changed: 7b, 7e, 7f, "Phase 7 at a glance"; 8a, 8b, 8e; the knowledge
+  inventory.

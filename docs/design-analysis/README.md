@@ -39,7 +39,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 6. External systems | Done; rclone adoption check open |
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
-| 9. Complexity review | Fresh review done (9a); F1 fixed (9b); F2-F12 open |
+| 9. Complexity review | Fresh review done (9a); F1-F2 fixed (9b, 9c); F3-F12 open |
 
 ## Working rules
 
