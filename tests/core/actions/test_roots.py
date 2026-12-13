@@ -25,6 +25,11 @@ from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
+
+def _prepare_new_batch(root: Path, device: str, **inputs) -> new_batch.NewBatchPlan:
+    return new_batch.prepare(Darkroom(root), RunLock(root.parent), device, **inputs)
+
+
 ARCHIVE_BASIC = Path("Camera/2026/2026-03 archive basic success")
 PUBLISH_BASIC = Path("Camera/2026/2026-03 publish basic success")
 
@@ -60,7 +65,7 @@ CASES: dict[str, tuple[str, Prepare]] = {
     ),
     "new_batch/darkroom": (
         "darkroom",
-        lambda s: new_batch.prepare(s.roots.darkroom, "Camera", date="2027-01"),
+        lambda s: _prepare_new_batch(s.roots.darkroom, "Camera", date="2027-01"),
     ),
     "rename/darkroom": (
         "darkroom",

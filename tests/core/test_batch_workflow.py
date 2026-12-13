@@ -7,10 +7,22 @@ import pytest
 from conftest import link_dir, run_planned
 
 from photo_darkroom_manager.core.actions import ActionRefusedError, new_batch
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.engine import ActionRefusedError as EngineRefused
 from photo_darkroom_manager.core.engine import Engine
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.jobs import Job
 from photo_darkroom_manager.core.library import validate_device_name
+
+
+def _prepare_new_batch(root: Path, device: str, **inputs) -> new_batch.NewBatchPlan:
+    return new_batch.prepare(Darkroom(root), RunLock(root.parent), device, **inputs)
+
+
+def _run_new_batch(plan: new_batch.NewBatchPlan) -> new_batch.NewBatchResult:
+    root = plan.darkroom_root
+    darkroom, lock = Darkroom(root), RunLock(root.parent)
+    return new_batch.run(plan, {}, Job("new_batch"), darkroom, lock)
 
 
 def _ok(engine: Engine, name: str, node_id: str, **inputs: Any) -> None:
@@ -22,8 +34,8 @@ def _ok(engine: Engine, name: str, node_id: str, **inputs: Any) -> None:
 def test_new_batch_existing_and_custom_device(roots, existing: bool) -> None:
     if existing:
         (roots.darkroom / "Camera").mkdir()
-    plan = new_batch.prepare(roots.darkroom, "Camera", date="2026-10")
-    result = new_batch.run(plan, {}, Job("new_batch"))
+    plan = _prepare_new_batch(roots.darkroom, "Camera", date="2026-10")
+    result = _run_new_batch(plan)
     batch = roots.darkroom / "Camera/2026/2026-10"
     assert result.outcome == "ok"
     assert result.batch_folder == batch
@@ -56,7 +68,7 @@ def test_new_batch_existing_and_custom_device(roots, existing: bool) -> None:
 )
 def test_invalid_device_creates_nothing(roots, name: str) -> None:
     with pytest.raises(ActionRefusedError):
-        new_batch.prepare(roots.darkroom, name, date="2026-10")
+        _prepare_new_batch(roots.darkroom, name, date="2026-10")
     assert list(roots.darkroom.iterdir()) == []
 
 
@@ -69,7 +81,7 @@ def test_blocking_device_file_preserved(roots) -> None:
     blocking = roots.darkroom / "Camera"
     blocking.write_bytes(b"keep")
     with pytest.raises(ActionRefusedError):
-        new_batch.prepare(roots.darkroom, "Camera", date="2026-10")
+        _prepare_new_batch(roots.darkroom, "Camera", date="2026-10")
     assert blocking.read_bytes() == b"keep"
 
 
@@ -78,7 +90,7 @@ def test_device_symlink_outside_darkroom_rejected(roots, tmp_path: Path) -> None
     outside.mkdir()
     link_dir(roots.darkroom / "Camera", outside)
     with pytest.raises(ActionRefusedError):
-        new_batch.prepare(roots.darkroom, "Camera", date="2026-10")
+        _prepare_new_batch(roots.darkroom, "Camera", date="2026-10")
     assert list(outside.iterdir()) == []
 
 

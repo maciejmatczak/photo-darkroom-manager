@@ -923,7 +923,7 @@ class Engine:
             device_id, NodeAction.NEW_BATCH, creates=True
         )
         return new_batch.prepare(
-            self._root("darkroom"), device_id, date=date, title=title
+            self._darkroom(), self._run_lock, device_id, date=date, title=title
         )
 
     def action_new_batch(
@@ -939,7 +939,9 @@ class Engine:
             plan,
             fresh_plan,
             answers,
-            run_action=new_batch.run,
+            run_action=lambda plan, answers, job: new_batch.run(
+                plan, answers, job, self._darkroom(), self._run_lock
+            ),
             after_run=self._after_new_batch_run,
         )
 
