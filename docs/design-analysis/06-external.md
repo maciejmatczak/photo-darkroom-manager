@@ -48,7 +48,9 @@ a folder rename is not one of its jobs).
 
 - Whether rclone can keep the safety promises (the plan is honoured, never
   half-written). It decides whether the rclone adapter is adopted, not the
-  port.
+  port. *Phase 9 (9i): rclone is the next feature after the redesign; the
+  question is answered by a contract test suite every transfer adapter
+  must pass, when the adapter is built, not by a spike now.*
 - After settings change in a long-running client, what is built from the
   old settings is stale and must be rebuilt (Phase 7, client lifetime).
   *Phase 7i: the core holds no view between calls, so only what is built

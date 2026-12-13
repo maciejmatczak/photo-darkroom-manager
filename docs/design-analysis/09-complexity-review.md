@@ -41,11 +41,11 @@ processes, onboarding, and a bug hunt.
 | F3 | Whether to confirm sits in the clients | Medium-high | Valid | Fixed (9d) |
 | F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Fixed (9e) |
 | F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Fixed (9f) |
-| F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Open |
+| F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Decided (9i): kept on the port |
 | F7 | Two runs at once has no owner once the job slot goes | Medium | Valid | Fixed (9g) |
 | F8 | Availability is combined in the clients; an offline NAS blocks darkroom-only use cases | Medium | Valid | Fixed (9h) |
 | F9 | About 13 types have no file; the front door's exports are incomplete | Medium | Valid | Open |
-| F10 | Patterns not justified by a stated requirement (settings and run log ports, rclone before adoption) | Low-medium | Partly | Open |
+| F10 | Patterns not justified by a stated requirement (settings and run log ports, rclone before adoption) | Low-medium | Partly | Decided (9i) |
 | F11 | A new setting touches four or five files | Low | Valid | Open |
 | F12 | Small contradictions between the documents | Low | Valid | Open |
 
@@ -418,3 +418,45 @@ Decided:
   ask `Overview.actions` instead.
 - Changed: 7a, 7i, 7j, 7k, "Phase 7 at a glance"; walkthrough 1; 8a, 8b,
   8c, 8e; the knowledge inventory.
+
+## 9i. F6 and F10: which patterns earn their place
+
+The "Justified by" column parked in Phase 6, applied to the finished
+design. rclone is the next feature after the redesign, which is a real
+requirement, not speculation.
+
+| Pattern | Justified by | Verdict |
+|---|---|---|
+| `FileTransfer` port | Testing failures (a crash mid-run, a target taken since the preview, cancelling), hard to stage with real folders and easy with a fake; rclone, next | Keep |
+| `ExternalApps` port | Tests never start real programs; differences between operating systems | Keep |
+| `SettingsStore` port | Hides the file's format and location; a plain module would too, and tests could use a temporary file | Exercise only: kept for consistency (without it `SettingUp` would import an adapter, breaking R5) |
+| `RunLog` port | Hides where logs go and how the isolated logger is built; a temporary folder works in tests | Exercise only, as above |
+| `TransferKind` in `Settings` | rclone, the next feature | Keep |
+| `RcloneTransfer` | rclone, the next feature | Built right after the redesign (M8) |
+| Seven role folders, six contracts | The redesign's goal: a core independent of the GUI, enforced, not just stated | Keep: no runtime cost |
+| `DarkroomPath`, `Fingerprint`, `filesystem/` | Relative vs full paths (7b); the round trip between processes (9b); the medium below the domain (Phase 6) | Keep |
+
+Decided:
+
+- **F6: `remove_empty_folders` stays on the port.** With rclone as the
+  transfer, archive's cleanup is part of the move (`--delete-empty-src-dirs`,
+  or `rclone rmdirs` for the separate method). Tidy and publish never prune:
+  only archive calls the cleanup. 7g's rule gains one sentence: removing the
+  folders a transfer emptied is part of that transfer.
+- **The port's promises become a contract test suite**, one set of tests
+  that every `FileTransfer` adapter must pass (an identical target finishes
+  the move; a taken target is a failure, not an overwrite; cancelling leaves
+  nothing half-written; ...). `BuiltinTransfer` passes it in M3; the rclone
+  adapter is done when it passes too.
+- **No spike now.** Whether rclone keeps every promise (Phase 6, still
+  open) is answered by the contract suite when the adapter is built. The
+  port already takes the whole list of moves, which suits one rclone call
+  with `--files-from`. Known risk: if rclone cannot keep a promise, the
+  port's promise or the adapter's plan changes then.
+- **The rclone adapter comes after M6**: the redesign stays a pure
+  refactor, checked by the `contract` tests; rclone is the first feature on
+  the new core. It lives in `adapters/rclone_transfer.py`, with its small
+  process wrapper inside (8c).
+- **"Exercise only" is a label, not a removal**: the parked column's
+  purpose was to know which patterns carry weight. Two ports do not, and
+  are kept knowingly.

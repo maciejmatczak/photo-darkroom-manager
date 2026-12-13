@@ -39,7 +39,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 6. External systems | Done; rclone adoption check open |
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
-| 9. Complexity review | Fresh review done (9a); F1-F5, F7-F8 fixed (9b-9h); F6, F9-F12 open |
+| 9. Complexity review | Fresh review done (9a); F1-F8, F10 settled (9b-9i); F9, F11, F12 open |
 
 ## Working rules
 
@@ -57,6 +57,8 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
   owning the movement. If adopted, rclone is a new external system: we hand
   it moves and read back a report. *Phase 6: moves get a port with an
   rclone adapter; adoption waits on whether rclone keeps the promises.*
+  *Phase 9: rclone is the next feature after the redesign (M8), checked by
+  the transfer contract suite.*
 - **Settings vs runtime values seeded from settings** (Phase 7): depends on
   the client's lifetime, for example the log level. *Phase 7k: the log
   level belongs to the client, not to the core's settings.*
@@ -81,6 +83,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
   "darkroom", which was considered and accepted).
 - **A "Justified by" column** (Phases 6-8): each pattern names the cost it
   removes; anything kept only for practice is marked "exercise only".
+  *Phase 9 (9i): applied; two ports are exercise only, kept knowingly.*
 
 ## Lessons learned
 

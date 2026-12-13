@@ -488,11 +488,12 @@ redesign must keep") are the gate after every step.
 |---|---|---|
 | M1 | `filesystem/`: `names`, `folders` | No dependencies; everything above stands on it |
 | M2 | `domain/`, biggest leaks first: `tidy_recipe` (today across `media.py` and `tidy.py`, scenario 2), then `showroom` and `archive` (today one shared function, scenarios 1 and 4), then the rest | Where Phase 5 found the most scattering |
-| M3 | `ports/` and `adapters/`: transfer, run log, external apps, settings store | Use cases need them before they move |
+| M3 | `ports/` and `adapters/`: transfer, run log, external apps, settings store; the transfer contract suite, which `BuiltinTransfer` passes *(Phase 9)* | Use cases need them before they move |
 | M4 | `application/`, one use case per step: tidying first (the reference shape), then publish, archive, rename, new batch, opening, overview, set up; each `Engine` method then delegates | Small, reversible steps |
 | M5 | `compose/` and the front door; the CLI switches from `Engine` to `Core`; the thread moves to the client | Once every service exists |
 | M6 | Delete `engine.py`, `jobs.py`, `actions/`, `library/`, `file_utils.py`, `paths.py`, `user_config.py`; turn on the six contracts (8d) | `lint-imports` passing all six is done |
 | M7 | Write `docs/architecture.md`; rewrite AGENTS.md (8f) | They describe the finished layout |
+| M8 | `adapters/rclone_transfer.py`, passing the transfer contract suite written in M3 *(Phase 9)* | The first feature on the new core; the redesign stays a pure refactor |
 
 - **Each step is its own PR against `dev-core-split`.** Fixes landing on
   `dev` meanwhile touch the old modules; while they delegate, it is

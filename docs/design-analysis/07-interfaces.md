@@ -634,10 +634,11 @@ Decided:
   (`--delete-empty-src-dirs`). A second method leaves tidy and publish
   untouched. *Kept here at the Phase 7 review*, although 7g puts folder
   changes in `folders`: this cleanup follows a transfer and is left to
-  rclone's own cleanup when rclone transfers. It takes one folder, not a
-  planned list: which folders end up empty depends on what moved. Folders
-  held open elsewhere are returned and reported; the cleanup may fail
-  without anything being wrong.
+  rclone's own cleanup when rclone transfers. *Confirmed in Phase 9 (9i)*:
+  rclone is the next feature; only archive calls the cleanup. It takes
+  one folder, not a planned list: which folders end up empty depends on
+  what moved. Folders held open elsewhere are returned and reported; the
+  cleanup may fail without anything being wrong.
 - **The pre-check for unpublished files** (change scenario 3) becomes one
   more warning group on `ArchivePreview` later, touching only the archive
   use case. *Corrected in Phase 9 (F2)*: it needs publish's rule, which R8
