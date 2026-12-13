@@ -66,6 +66,8 @@ different), **sequence** (steps in an order).
 | The plan is honoured: anything off the plan by the time it runs (a target taken since the preview) is caught *(refined in Phase 5)* | Rule | Tidy, publish, archive |
 | How files are moved safely, across drives too | Sequence | Tidy, publish, archive |
 | A file never appears half-written in any area the app writes into | Rule | Publish, archive |
+| An identical target means an interrupted move; finishing it removes the source *(Phase 9)* | Rule | Publish, archive |
+| Temp files are hidden, carry no media extension, and are cleaned by the transfer that made them *(Phase 9)* | Rule | Publish, archive |
 | A long run can be watched and stopped between files | Sequence | Tidy, publish, archive |
 | Every file a run touches is recorded | Rule | Tidy, publish, archive |
 | What a run reports: moved, skipped, replaced, failed, not reached, left behind | Format | Tidy, publish, archive |

@@ -291,6 +291,8 @@ Decided:
 - **The file transfer answers with a `TransferResult`**, which stays in the
   core; each use case turns it into its own report. A file taken since the
   preview is a failure, found by the transfer's per-file re-check.
+  *Phase 9 (F4): an identical target is a finished move, not a failure;
+  temp files are hidden and cleaned by the transfer (9e).*
 - **The watch** reports progress and is asked `cancelled()` between files.
   "Cancelled" is the usual word for a cooperative stop (asyncio, .NET).
 - **Two logs, two loggers:**
@@ -339,6 +341,7 @@ its own preview, plan, report and clash type.
 | Where they land | Normal | The showroom path |
 | Clashes: the name is taken in the showroom | Warning | A count; each file and what takes its name, for the client to show |
 | Left alone: subfolders of `PUBLISH`, same-name pairs in it | Exception | Each, with its reason |
+| Already there: an earlier run was interrupted *(Phase 9, F4)* | Normal | A count; the run removes these darkroom copies |
 
 ```python
 @dataclass(frozen=True)
@@ -373,6 +376,7 @@ class PublishPreview:                    # what the user agrees to
     path: DarkroomPath                   # the batch, in the darkroom
     showroom_path: Path
     new: int
+    already_there: int                   # an interrupted move (9e)
     clashes: list[PublishClash]          # a warning; no moves inside
     left_alone: list[LeftAlone]
     fingerprint: str                     # of the plan
@@ -473,6 +477,7 @@ subfolder in it), in what blocks it, and in cleaning up after itself.
 | Where they land | Normal | The archive path |
 | Clashes: the name is taken in the archive | Exception | Each file and what takes its name |
 | Blockers: a file in the archive where a folder must go | Exception | Each blocker, with how many files it holds back |
+| Already there: an earlier run was interrupted *(Phase 9, F4)* | Normal | A count; the run removes these darkroom copies |
 
 **A batch or a subfolder in it.** The domain recognises a path as a
 folder in a batch, and the archive says where that folder goes:
@@ -536,6 +541,7 @@ class ArchivePreview:                    # what the user agrees to
     path: DarkroomPath                   # in the darkroom
     archive_path: Path
     files: int
+    already_there: int                   # an interrupted move (9e)
     clashes: list[ArchiveClash]
     blockers: list[ArchiveBlocker]
     fingerprint: str                     # of the plan

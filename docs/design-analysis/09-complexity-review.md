@@ -39,7 +39,7 @@ processes, onboarding, and a bug hunt.
 | F1 | The CLI's preview round trip between two processes is undefined | High | Valid | Fixed (9b) |
 | F2 | The archive pre-check needs "what is publishable", which R8 forbids importing from publish | High | Valid | Fixed (9c) |
 | F3 | Whether to confirm sits in the clients | Medium-high | Valid | Fixed (9d) |
-| F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Open |
+| F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Fixed (9e) |
 | F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Open |
 | F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Open |
 | F7 | Two runs at once has no owner once the job slot goes | Medium | Valid | Open |
@@ -233,3 +233,62 @@ Decided:
   the user's decision. The front door's docstring states the rule (8c).
 - Changed: 7a, every preview in 7c to 7h, the callers in 7g and 7h, 7h's
   decided bullet, 8c.
+
+## 9e. F4: a crash in the middle of a move
+
+The file transfer moves a file in four steps; a crash can land between
+any two.
+
+| Crash after | What is on disk | Before this fix | Needed |
+|---|---|---|---|
+| 1. Copy to a temp file | A partial temp at the target | Unpromised: Immich could index it | A temp name nothing indexes, and cleanup |
+| 2. Check | A complete temp | The same | The same |
+| 3. Swap in (atomic rename) | The file at the target and the source, identical | The next run sees a clash; archive can only stop or skip, so the file is stuck | Finish the move |
+| 4. Remove the source | Done | | |
+
+Tidy is safe already: it moves within one drive, one atomic rename. The
+risk is publish and archive, which copy to the NAS.
+
+Decided:
+
+- **An identical target is a finished move.** When the target exists with
+  the same content as the source, an earlier run was interrupted after the
+  swap-in; finishing it means removing the source. A promise of the
+  `FileTransfer` port, kept by both adapters (`rclone move --checksum`
+  already deletes the source of an identical target):
+
+  ```python
+  """FileTransfer done by the app itself: copy, check, swap in, remove.
+
+  Promises: a file never appears half-written at its target; an identical
+  target means an interrupted move, finished by removing the source; any
+  other target taken since the preview is a Failure, never an overwrite
+  (unless Move.replace); stops only between files.
+  """                                      # adapters/builtin_transfer.py
+  ```
+
+- **The plan sees it first, so the preview tells the user.** For a name
+  that matches at the target, `PublishRecipe` and `Archiving._plan` compare
+  content too (`filesystem.same_content(a, b)`: size, then a hash).
+  Identical files form an "already there" group, no longer clashes:
+
+  | Need | Kind | Detail |
+  |---|---|---|
+  | Already there: an earlier run was interrupted | Normal | A count; the run removes these darkroom copies |
+
+  "Already there" is honest here because the content was compared; 7e
+  rejected "already published" when it rested on a name alone. Only files
+  whose names match are read, so a big archive costs a few reads.
+- **Temp files are hidden, unindexable, and cleaned by their owner.** The
+  name is `.IMG_1.jpg.partial-<run id>`: a leading dot and no image
+  extension, so Immich and the backups skip it, and it never carries the
+  target's name. It sits in the target folder, because a rename is atomic
+  only within one drive. Before writing into a folder, the transfer
+  removes leftover `.partial-*` files there and records each in the run
+  log; safe because runs do not overlap (F7).
+- **Declined: a "repair" command, or flagging "the last run was
+  interrupted".** With the two rules above the next ordinary run repairs
+  everything; there is nothing for the user to do.
+- The move is now idempotent: running it again after any crash gives the
+  right result, with no journal and no recovery path.
+- Changed: 7d, 7e, 7f; 8a, 8b, 8f; the knowledge inventory (two rules).

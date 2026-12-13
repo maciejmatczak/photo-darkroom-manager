@@ -43,7 +43,8 @@ photo_darkroom_manager/
     domain/            batch, darkroom, showroom, archive, tidy_recipe,
                        publish_recipe, media, folder_view,
                        command_template, settings, move, fingerprint
-    filesystem/        folders, names (safe names, the same-name rule)
+    filesystem/        folders, names (safe names, the same-name rule),
+                       content (same_content, Phase 9)
 ```
 
 File names as settled in 8b and 8g.
@@ -103,7 +104,7 @@ knowledge they own.**
 | `application/` | The activity: the use case's policy | `tidying`, `publishing`, `archiving`, `renaming`, `starting_batch`, `overview`, `opening`, `setting_up` |
 | `ports/` | The role: the port's name | `file_transfer`, `run_log`, `external_apps`, `settings_store` |
 | `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `yaml_settings_store` |
-| `filesystem/` | The OS fact | `folders` (create, rename), `names` (safe names, the same-name rule) |
+| `filesystem/` | The OS fact | `folders` (create, rename), `names` (safe names, the same-name rule), `content` (`same_content`, Phase 9) |
 
 Across all folders:
 
@@ -403,9 +404,10 @@ alone with a reason, never guessed; the same folder gives the same plan.
 ```python
 """FileTransfer done by the app itself: copy, check, swap in, remove.
 
-Promises: a file never appears half-written at its target; a target taken
-since the preview is a Failure, not an overwrite (unless Move.replace);
-stops only between files, when the watch says so.
+Promises: a file never appears half-written at its target; an identical
+target means an interrupted move, finished by removing the source; any
+other target taken since the preview is a Failure, never an overwrite
+(unless Move.replace); stops only between files (Phase 9, F4).
 """                                        # adapters/builtin_transfer.py
 ```
 
