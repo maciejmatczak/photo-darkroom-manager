@@ -42,8 +42,8 @@ processes, onboarding, and a bug hunt.
 | F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Fixed (9e) |
 | F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Fixed (9f) |
 | F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Open |
-| F7 | Two runs at once has no owner once the job slot goes | Medium | Valid | Open |
-| F8 | Availability is combined in the clients; an offline NAS blocks darkroom-only use cases | Medium | Valid | Open |
+| F7 | Two runs at once has no owner once the job slot goes | Medium | Valid | Fixed (9g) |
+| F8 | Availability is combined in the clients; an offline NAS blocks darkroom-only use cases | Medium | Valid | Fixed (9h) |
 | F9 | About 13 types have no file; the front door's exports are incomplete | Medium | Valid | Open |
 | F10 | Patterns not justified by a stated requirement (settings and run log ports, rclone before adoption) | Low-medium | Partly | Open |
 | F11 | A new setting touches four or five files | Low | Valid | Open |
@@ -335,3 +335,86 @@ Decided, for when the feature is built:
   exists: `path_for` in each area, the file transfer, `folders.rename`,
   `same_content`.
 - Changed: Phase 2 (the archive's promise), 7g, the knowledge inventory.
+
+## 9g. F7: two runs at once
+
+Once the job slot goes (8g), nothing stops changing runs from
+overlapping:
+
+| Overlap | Harm |
+|---|---|
+| Archive and tidy on the same batch, in two GUI threads | Two plans honoured against a disk the other is changing |
+| `dr archive` in one terminal, `dr tidy` in another | The same across two processes; an in-process guard cannot see it |
+| The temp cleanup (9e) during another run | It deletes the other run's half-copied temp, and that file fails |
+| Settings saved mid-run | Already safe: the running core keeps its own settings (7k) |
+
+| Option | Verdict |
+|---|---|
+| The client serialises runs | Rejected: two terminals are two clients, neither aware of the other |
+| A lock inside `Core`, in memory | Rejected: misses a second process; a settings rebuild makes a new `Core` with a new lock |
+| A lock file held by each changing `run`, across processes | Chosen |
+
+```python
+class Archiving:                                # every command use case
+    def run(self, path, agreed, choice, watch) -> ArchiveReport:
+        with self.run_lock.held("archive"):     # RunInProgress if taken
+            plan = self._plan(path)             # plan and check under it
+            if fingerprint(plan) != agreed:
+                raise PlanChanged(path)
+            ...
+```
+
+Decided:
+
+- **An OS file lock** (`msvcrt.locking` on Windows, `fcntl` on POSIX), not
+  a "lock file exists" check: the OS releases it when the process dies, so
+  a crash never leaves a stale lock, and the next run still repairs
+  everything (9e).
+- **`filesystem/run_lock`, no port**: an OS fact with nothing to swap;
+  tests use real temporary folders. `compose` builds one
+  `RunLock(app data dir)` and gives it to the five command use cases.
+- **Taken first, before planning again**: the fingerprint check happens
+  under the lock, so nothing changes between the check and the moves.
+- **Only changing runs lock.** `prepare` and `Overview` do not; a preview
+  made during a run may be out of date, and the fingerprint catches it.
+- **The refusal says who holds it**: `RunInProgress(action, since)`. The
+  GUI still disables its buttons during a run: a nicety, not the
+  guarantee.
+
+## 9h. F8: availability, and an offline NAS
+
+**One availability query.** Clients combined `kind.allows(...)` with
+`culling_enabled` themselves; a third condition would change both
+frontends. The service that answers "what does the user see" answers this
+too:
+
+```python
+class Overview:                                 # application service
+    def actions(self, folder: FolderView) -> frozenset[Action]: ...
+        # what the kind allows, minus what is not configured
+
+for action in core.overview.actions(folder):    # GUI menu, CLI help
+    menu.add(action)
+```
+
+**Configured, split from reachable.** An offline NAS made the whole app
+"not ready", tidy, rename and new batch included, which touch only the
+darkroom.
+
+| Question | Checked | Effect |
+|---|---|---|
+| Configured: set, and no areas overlap | At set up (`SettingUp.check`) | Required for "ready" (walkthrough 1) |
+| The darkroom is reachable | At set up and at build | Required: it is the working area |
+| The showroom or archive is reachable | At `prepare`, by the use case that needs it | `AreaUnreachable(area)`, refusing that use case only |
+
+Decided:
+
+- **Reachability is not checked when menus are drawn**: a `stat` on an
+  offline SMB share can hang for seconds. `actions()` stays cheap (the
+  kind and the settings); an offline NAS shows as a clear refusal when the
+  user asks to publish or archive. Rename-follow (9f) uses the same check
+  before it starts.
+- `culling_enabled` and `editing_enabled` stay inside `Opening`; clients
+  ask `Overview.actions` instead.
+- Changed: 7a, 7i, 7j, 7k, "Phase 7 at a glance"; walkthrough 1; 8a, 8b,
+  8c, 8e; the knowledge inventory.

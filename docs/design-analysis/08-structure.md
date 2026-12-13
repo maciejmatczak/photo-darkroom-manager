@@ -44,7 +44,7 @@ photo_darkroom_manager/
                        publish_recipe, media, folder_view,
                        command_template, settings, move, fingerprint
     filesystem/        folders, names (safe names, the same-name rule),
-                       content (same_content, Phase 9)
+                       content (same_content), run_lock (Phase 9)
 ```
 
 File names as settled in 8b and 8g.
@@ -104,7 +104,7 @@ knowledge they own.**
 | `application/` | The activity: the use case's policy | `tidying`, `publishing`, `archiving`, `renaming`, `starting_batch`, `overview`, `opening`, `setting_up` |
 | `ports/` | The role: the port's name | `file_transfer`, `run_log`, `external_apps`, `settings_store` |
 | `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `yaml_settings_store` |
-| `filesystem/` | The OS fact | `folders` (create, rename), `names` (safe names, the same-name rule), `content` (`same_content`, Phase 9) |
+| `filesystem/` | The OS fact | `folders` (create, rename), `names` (safe names, the same-name rule), `content` (`same_content`), `run_lock` (Phase 9) |
 
 Across all folders:
 
@@ -168,7 +168,8 @@ read back, and nothing else:
 The front door's docstring states one rule for clients *(Phase 9, F3)*:
 ask the user when a preview's `needs_confirmation` says so, unless the
 user has said yes in advance (a `--yes` flag); never decide alone that no
-question is needed.
+question is needed. It also promises that changing runs never overlap,
+across processes: a second one is refused with `RunInProgress` (F7).
 
 Not exported: the domain services, the plans, the ports other than
 `RunWatch`, the adapters, `filesystem/`.
@@ -326,6 +327,9 @@ def build_core(settings: Settings,
                 else BuiltinTransfer())                 # adapters
     run_log = FileRunLog(log_dir or Path(user_log_dir(APP)) / "runs")
     apps = OsExternalApps()
+    run_lock = RunLock(Path(user_data_dir(APP)))  # Phase 9 (F7): given
+                                                  # to every command
+                                                  # use case
 
     return Core(                                        # application services
         tidying=Tidying(recipe, transfer, run_log),

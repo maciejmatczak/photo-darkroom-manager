@@ -47,6 +47,9 @@ Decided:
   the core.
 - **The client passes a watch** to `run`, for progress and stopping between
   files. Its shape is decided with the ports.
+- *Phase 9 (F7)*: every changing `run` holds a run lock across processes,
+  taken before planning again; a second run is refused with
+  `RunInProgress` (9g).
 
 This matches today's code. The reasons above, not familiarity, are why it
 was kept; see the lesson in the [README](README.md).
@@ -932,6 +935,7 @@ class FolderView:                        # value object: one node of the tree
 class Overview:                          # application service, a query
     def darkroom(self) -> FolderView: ...            # the whole tree
     def folder(self, path: DarkroomPath) -> FolderView: ...
+    def actions(self, folder: FolderView) -> frozenset[Action]: ...  # 9h
 ```
 
 Every report says which folders it changed:
@@ -1073,7 +1077,8 @@ Decided:
   `FolderKind.allows`: the kind says whether it makes sense here, the
   settings whether it is set up. *(8e: `Opening` is given the two
   commands, not the whole settings; `self.settings.cull_command` above
-  reads `self.cull_command`.)*
+  reads `self.cull_command`.)* *(Phase 9, F8: clients ask
+  `Overview.actions(folder)` instead of combining the two themselves.)*
 - **`darkroom.on_disk(path)`** turns a path in the darkroom (7b) into the
   full path an outside program needs; the darkroom knows its root.
 - **One service, `Opening`.** Each of the three opens a folder in a
@@ -1163,6 +1168,9 @@ Decided:
   missing folder is stored and reported "not ready": the showroom and
   archive live on a NAS that is sometimes offline, which must not stop the
   user from configuring. The app is ready once the NAS is back.
+  *Corrected in Phase 9 (F8)*: "ready" needs the areas configured and the
+  darkroom reachable; an unreachable showroom or archive refuses only the
+  use cases that need it, at `prepare` (`AreaUnreachable`).
 - **A settings change means a new core.** Designed twice:
 
   | Option | How | Verdict |
@@ -1211,7 +1219,7 @@ each piece lives is in [08-structure.md](08-structure.md).
 | `Archiving` | `prepare(path) -> ArchivePreview`; `run(path, fingerprint, StopOrSkip, watch) -> ArchiveReport` | 7f |
 | `Renaming` | `prepare(path, NameChange) -> RenamePreview`; `run(path, NameChange, fingerprint) -> RenameReport` | 7g |
 | `StartingBatch` | `prepare(device, date, title) -> NewBatchPreview`; `run(device, date, title, fingerprint) -> NewBatchReport` | 7h |
-| `Overview` | `darkroom() -> FolderView`; `folder(path) -> FolderView` | 7i |
+| `Overview` | `darkroom() -> FolderView`; `folder(path) -> FolderView`; `actions(folder) -> frozenset[Action]` | 7i, 9h |
 | `Opening` | `in_file_manager(path)`; `for_culling(path)`; `for_editing(path)`; `culling_enabled`; `editing_enabled` | 7j |
 | `SettingUp` | `current()`; `check(settings) -> SetupState`; `store(settings) -> SetupState` | 7k |
 
@@ -1234,7 +1242,8 @@ each piece lives is in [08-structure.md](08-structure.md).
 | `ExternalApps` | `start(command)`; `show_folder(path)` | `OsExternalApps` | 7j |
 | `SettingsStore` | `load() -> Settings or None`; `save(settings)` | `YamlSettingsStore` | 7k |
 
-Infrastructure without a port: `folders` (`rename`, `create`), and the app
+Infrastructure without a port: `folders` (`rename`, `create`), `run_lock`
+(9g), `content` (9e), and the app
 log (`structlog.get_logger(__name__)`). Composition root: `open_setup()`
 and `build_core(settings) -> Core`, the latter called again after a
 settings change (7k, 8c).
@@ -1259,3 +1268,5 @@ preview and report.
 | `NotConfigured`, `TemplateBroken`, `NoImageFound` | Opening | 7j |
 | `AppFailed` | `ExternalApps` | 7j |
 | `AreasOverlap` | `SettingUp.store` | 7k |
+| `RunInProgress(action, since)` | Every changing `run` | 9g |
+| `AreaUnreachable(area)` | `prepare` of publish, archive, rename-follow | 9h |

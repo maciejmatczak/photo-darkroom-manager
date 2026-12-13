@@ -8,7 +8,9 @@ One walkthrough per use case, each step tagged with the system it touches
 1. Read the settings. `[config]`
 2. If there are none, tell the user the app is not set up yet. `[user]`
 3. Check that each area's folder exists and is a folder. `[darkroom]`
-   `[showroom]` `[archive]`
+   `[showroom]` `[archive]` *(Phase 9: only the darkroom is required to be
+   reachable; an unreachable showroom or archive refuses only the use
+   cases that need it.)*
 4. Check that no area lies inside another or is the same folder as another.
    If one does, the app is not ready.
 5. Check that each optional command that is set can be rendered. A broken

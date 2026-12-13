@@ -15,6 +15,7 @@ different), **sequence** (steps in an order).
 |---|---|---|
 | Required settings (the three areas) vs optional ones (cull and edit commands) | Rule | Set up |
 | Areas never overlap: none inside another, none the same folder | Rule | Set up |
+| Configured is not reachable: the darkroom must be reachable to be ready; an unreachable showroom or archive refuses only the use cases that need it *(Phase 9)* | Rule | Set up, publish, archive, rename |
 | A feature backed by an optional setting is disabled until the setting is configured, for every client | Rule | Set up, cull, edit |
 | What depends on the darkroom setting, and goes stale when it changes | Rule | Set up, see |
 
@@ -69,6 +70,7 @@ different), **sequence** (steps in an order).
 | An identical target means an interrupted move; finishing it removes the source *(Phase 9)* | Rule | Publish, archive |
 | Temp files are hidden, carry no media extension, and are cleaned by the transfer that made them *(Phase 9)* | Rule | Publish, archive |
 | A long run can be watched and stopped between files | Sequence | Tidy, publish, archive |
+| Changing runs never overlap, across processes *(Phase 9)* | Rule | New batch, rename, tidy, publish, archive |
 | Every file a run touches is recorded | Rule | Tidy, publish, archive |
 | What a run reports: moved, skipped, replaced, failed, not reached, left behind | Format | Tidy, publish, archive |
 | Removing folders an archive emptied; cleanup that may fail without anything being wrong | Policy | Archive |
