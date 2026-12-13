@@ -352,3 +352,66 @@ Decided:
 - **The order reads as the architecture**: domain services, then
   adapters, then the application services that combine them. Needing a
   loop in that order would mean a dependency rule was broken.
+
+## 8f. Maintenance guidance
+
+**Where the guidance lives: two places.**
+
+| Where | Holds | Reader |
+|---|---|---|
+| `docs/architecture.md` | One page: the tree (8a), the rules R1-R8 (8c), the front door, the composition root (8e), "where to add things"; it links to `design-analysis/` for the reasons | Anyone opening the repo |
+| Each folder's `__init__.py` docstring | What the folder owns and what it may import | Whoever edits that folder |
+
+No README or AGENTS.md per folder: a rule next to the code is where the
+reader already is, and `lint-imports` enforces the import half; files per
+folder would repeat it a third time and drift.
+
+**The root AGENTS.md is rewritten from this page at the end of the
+migration.** Its "Core and frontends" and "Modules and their tests"
+sections describe today's layout. Its "Core services" naming hint becomes
+the naming of 7a and 8b: application services after the activity, a
+query after what it gives, an adapter after its technology then its port.
+
+**A docstring for every module** states the knowledge it owns (one
+sentence) and its promises (no match, errors, guarantees); it does not
+narrate the code.
+
+```python
+"""The tidy recipe: what is untidy in a folder and where each file belongs.
+
+Promises: plan() never touches the disk; a file it cannot place is left
+alone with a reason, never guessed; the same folder gives the same plan.
+"""                                        # domain/tidy_recipe.py
+```
+
+```python
+"""FileTransfer done by the app itself: copy, check, swap in, remove.
+
+Promises: a file never appears half-written at its target; a target taken
+since the preview is a Failure, not an overwrite (unless Move.replace);
+stops only between files, when the watch says so.
+"""                                        # adapters/builtin_transfer.py
+```
+
+**Where to add things:**
+
+| Change | Where |
+|---|---|
+| A tweak to the tidy recipe | `domain/tidy_recipe.py` only |
+| A darkroom layout rule | `domain/darkroom.py` |
+| A new folder kind, or what a kind allows | `domain/folder_view.py` (`FolderKind.allows`) |
+| A new use case | `application/<activity>.py`, with its preview and report in that file; added to `Core` and `build_core`; exported from the front door |
+| A new setting | `Settings` in `domain/settings.py`; its check in `application/setting_up.py`; the TOML adapter; passed in `compose.py` only to the service that needs it |
+| A new outside program or system | A port in `ports/` if it can be swapped or needs a test fake; an adapter `adapters/<technology>_<port>.py`; one line in `compose.py` |
+| A new OS fact (a name rule) | `filesystem/names.py` |
+| A new CLI command or GUI view | `cli/` or `gui/`, through the front door only |
+| A value a client needs | Exported from `core/__init__.py` |
+| Tests | Mirror the folders (`tests/core/domain/test_tidy_recipe.py`); unit tests build services with fakes (8e) |
+
+Decided:
+
+- Every row names one or two places; a common change needing more would be
+  change amplification, the first thing Phase 9 checks.
+- A module's promises are its interface spec: "never guesses", "never
+  half-written", "stops only between files" are the guarantees of Phases
+  2 and 7, written at the top of the module that keeps them.

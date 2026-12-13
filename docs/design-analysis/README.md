@@ -37,7 +37,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 5. Ownership | Done |
 | 6. External systems | Done; rclone adoption check open |
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
-| 8. Structure | 8a-8e agreed (roles inside `core/`; naming; rules; contracts; composition root); maintenance guidance and migration next |
+| 8. Structure | 8a-8f agreed (roles inside `core/`; naming; rules; contracts; composition root; maintenance guidance); migration path next |
 | 9. Complexity review | Not started |
 
 ## Working rules
@@ -61,7 +61,9 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
   level belongs to the client, not to the core's settings.*
 - **The "name after the domain" rule in AGENTS.md** (Phase 8): written
   before this analysis; check that its wording fits the architecture
-  settled here.
+  settled here. *Phase 8f: AGENTS.md is rewritten from
+  `docs/architecture.md` at the end of the migration, with the naming of
+  7a and 8b.*
 - **Folders by role** (Phase 8): lay out `core` by architecture role
   (`domain`, `application`, `ports`, `infrastructure`, adapters, a
   composition root) so one `lint-imports` layers contract enforces it.
