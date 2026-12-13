@@ -31,7 +31,10 @@ Decided:
 
 - **The use case owns the preview** (Phase 3): `run` needs a preview, so
   the preview exists by construction. Dropping a preview means calling `run`
-  straight after `prepare` inside the use case (scenario 8).
+  straight after `prepare` inside the use case (scenario 8). *Refined in
+  Phase 9 (F3)*: the shape is always two calls; the preview says
+  `needs_confirmation`, set by the use case, and clients follow it, so
+  adding or dropping a confirmation changes one value, not the interface.
 - **The preview is plain data with a fingerprint** *(corrected in 7c)*.
   What crosses to the client and back is the preview; the plan stays in
   the core. `run` plans again, compares the fingerprint, and carries out
@@ -136,6 +139,7 @@ class TidyPreview:               # what the user agrees to
     clashes: list[TidyClash]
     left_alone: list[LeftAlone]
     fingerprint: str             # of the plan
+    needs_confirmation: bool     # set by the use case (9d)
 
 
 class Tidying:
@@ -372,6 +376,7 @@ class PublishPreview:                    # what the user agrees to
     clashes: list[PublishClash]          # a warning; no moves inside
     left_alone: list[LeftAlone]
     fingerprint: str                     # of the plan
+    needs_confirmation: bool             # set by the use case (9d)
 
 
 @dataclass(frozen=True)
@@ -534,6 +539,7 @@ class ArchivePreview:                    # what the user agrees to
     clashes: list[ArchiveClash]
     blockers: list[ArchiveBlocker]
     fingerprint: str                     # of the plan
+    needs_confirmation: bool             # set by the use case (9d)
 
 
 @dataclass(frozen=True)
@@ -655,6 +661,7 @@ class RenamePreview:                     # the whole plan, small enough to show
     new_path: DarkroomPath
     change: NameChange
     fingerprint: Fingerprint             # of (path, new_path); F1, Phase 9
+    needs_confirmation: bool             # the name changes (9d)
 
     @property
     def unchanged(self) -> bool:
@@ -697,7 +704,7 @@ On the caller side:
 ```python
 change = NameChange(title="Trip to Lisbon")             # date kept
 preview = core.renaming.prepare(path, change)
-if not preview.unchanged and confirmed(preview):
+if not preview.needs_confirmation or confirmed(preview):    # 9d
     report = core.renaming.run(path, change, preview.fingerprint)
 ```
 
@@ -797,6 +804,7 @@ class NewBatchPreview:                   # the whole plan
     new_device: bool                     # a warning: a new top folder
     batch: Batch                         # what was asked, to plan again
     fingerprint: Fingerprint             # F1, Phase 9
+    needs_confirmation: bool             # new_device (9d)
 
 
 class StartingBatch:                     # application service
@@ -831,7 +839,7 @@ On the caller side:
 ```python
 preview = core.starting_batch.prepare("Phone", BatchDate(2025, 1, 3),
                                       "Lisbon")
-if not preview.new_device or confirmed(preview):        # GUI: always confirm
+if not preview.needs_confirmation or confirmed(preview):    # 9d
     report = core.starting_batch.run("Phone", BatchDate(2025, 1, 3),
                                      "Lisbon", preview.fingerprint)
 ```
@@ -842,7 +850,10 @@ Decided:
   The user typed everything on it except one consequence: a new device, a
   folder at the top of the darkroom that every device list shows from then
   on. A typo such as `Phnoe` is caught by one confirmation. A new year
-  folder is routine and not shown.
+  folder is routine and not shown. *Phase 9 (F3)*: the use case asks
+  first only when a new device would be created
+  (`needs_confirmation = new_device`), in every client; the earlier
+  caller code let the GUI always confirm and the CLI not.
 - **A device name that matches an existing one ignoring case is that
   device**, not a clash: `phone` means `Phone`, and the batch goes under
   the existing spelling with no warning. The shared same-name rule answers

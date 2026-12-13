@@ -38,7 +38,7 @@ processes, onboarding, and a bug hunt.
 |---|---|---|---|---|
 | F1 | The CLI's preview round trip between two processes is undefined | High | Valid | Fixed (9b) |
 | F2 | The archive pre-check needs "what is publishable", which R8 forbids importing from publish | High | Valid | Fixed (9c) |
-| F3 | Whether to confirm sits in the clients | Medium-high | Valid | Open |
+| F3 | Whether to confirm sits in the clients | Medium-high | Valid | Fixed (9d) |
 | F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Open |
 | F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Open |
 | F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Open |
@@ -170,3 +170,66 @@ Decided:
   depends on the showroom through the recipe: downward, never sideways.
 - Changed: 7b, 7e, 7f, "Phase 7 at a glance"; 8a, 8b, 8e; the knowledge
   inventory.
+
+## 9d. F3: who decides whether the user is asked
+
+Phase 5 already decided it: "which use cases show what will happen and
+wait for the user" is a policy owned by each use case. 7h's caller code
+had put it in the clients, with the GUI and the CLI disagreeing.
+
+**The preview says it; clients follow it.**
+
+```python
+@dataclass(frozen=True)
+class NewBatchPreview:
+    path: DarkroomPath
+    new_device: bool
+    batch: Batch
+    fingerprint: Fingerprint
+    needs_confirmation: bool             # set by the use case: new_device
+```
+
+```python
+preview = core.starting_batch.prepare(device, date, title)          # GUI
+if preview.needs_confirmation and not dialog.confirm(preview):
+    return
+report = core.starting_batch.run(device, date, title, preview.fingerprint)
+```
+
+```python
+preview = core.starting_batch.prepare(args.device, args.date, args.title)
+if preview.needs_confirmation and not args.confirm:                 # CLI
+    print(render(preview))
+    print(f"To run it: ... --confirm {preview.fingerprint}")        # F1
+    return
+report = core.starting_batch.run(..., args.confirm or preview.fingerprint)
+```
+
+| Option | Verdict |
+|---|---|
+| The preview says `needs_confirmation`; clients always follow it | Chosen: the policy stays in the use case; adding or dropping a confirmation changes one value (scenario 8: one module) |
+| A use case without confirmation offers one call instead of two | Rejected: the interface changes shape, so both clients change |
+| Clients keep a table of which commands to confirm | Rejected: the leak itself, which today's CLI has (Phase 5) |
+
+The policy, in one place:
+
+| Use case | Asks first when |
+|---|---|
+| Tidy, publish, archive | There is anything to move |
+| Rename | The name changes |
+| New batch | A new device would be created |
+
+Decided:
+
+- **The shape is always two calls**, even when no question is asked: the
+  client calls `prepare`, then `run` at once. Dropping a confirmation is
+  `needs_confirmation = False`, not a different method (7a refined).
+- **"Nothing to do" needs no client logic.** `needs_confirmation` is false
+  and `run` does nothing, returning a report that says so ("already tidy",
+  "nothing to change"): the empty case is defined out of existence.
+  Rename's `unchanged` stays as data for display; no client branches on
+  it.
+- **The user may say yes in advance; a client may not.** A `--yes` flag is
+  the user's decision. The front door's docstring states the rule (8c).
+- Changed: 7a, every preview in 7c to 7h, the callers in 7g and 7h, 7h's
+  decided bullet, 8c.

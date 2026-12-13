@@ -164,6 +164,11 @@ read back, and nothing else:
   `CommandTemplate`;
 - the refusals, and `RunWatch`, which the client implements.
 
+The front door's docstring states one rule for clients *(Phase 9, F3)*:
+ask the user when a preview's `needs_confirmation` says so, unless the
+user has said yes in advance (a `--yes` flag); never decide alone that no
+question is needed.
+
 Not exported: the domain services, the plans, the ports other than
 `RunWatch`, the adapters, `filesystem/`.
 
