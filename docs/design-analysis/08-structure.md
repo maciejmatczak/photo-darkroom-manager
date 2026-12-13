@@ -43,7 +43,8 @@ photo_darkroom_manager/
     domain/            batch, darkroom, showroom, archive, tidy_recipe,
                        publish_recipe, media, folder_view,
                        command_template, settings, move, fingerprint,
-                       runs (Phase 9: shared run vocabulary)
+                       runs (Phase 9: shared run vocabulary),
+                       darkroom_path (8h)
     filesystem/        folders, names (safe names, the same-name rule),
                        content (same_content), run_lock (Phase 9)
 ```
@@ -101,7 +102,7 @@ knowledge they own.**
 
 | Folder | A file is named after | Files |
 |---|---|---|
-| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `publish_recipe` (Phase 9), `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g), `runs` (Phase 9) |
+| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `publish_recipe` (Phase 9), `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g), `runs` (Phase 9), `darkroom_path` (8h) |
 | `application/` | The activity: the use case's policy | `tidying`, `publishing`, `archiving`, `renaming`, `starting_batch`, `overview`, `opening`, `setting_up` |
 | `ports/` | The role: the port's name | `file_transfer`, `run_log`, `external_apps`, `settings_store` |
 | `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `yaml_settings_store` |
@@ -509,3 +510,53 @@ redesign must keep") are the gate after every step.
 - The approach is the strangler fig: the new code grows inside the old
   until the old shell can be removed, so the branch is never broken for
   long and keeps merging `dev`.
+
+## 8h. Corrections from the migration (M2)
+
+The M2 session, building `core/domain/`, reported eight places where the
+design was wrong or unclear. Decided:
+
+| # | Found | Decided |
+|---|---|---|
+| 1 | `InvalidName` cannot live in `darkroom` (9j): `Batch` raises it, and `darkroom` imports `batch` | Defined in `domain/batch`; `darkroom` re-exports it |
+| 2 | `folder_view` needs `DarkroomPath` and `darkroom` needs `FolderKind`: an import cycle | `DarkroomPath` moves to its own module, `domain/darkroom_path`, imported by both. Not a type-only import: those count (8c) |
+| 3 | No kind for the darkroom root; nothing said what an unrecognised folder allows | `FolderKind.DARKROOM` added; an unrecognised folder allows open only (walkthrough 2: "at least open") |
+| 4 | A year folder that disagrees with its batch's date | `Darkroom.folder_at` refuses it: walkthrough 2's rule that a folder breaking the layout is unrecognised. A behaviour change, visible once M4 moves the use cases |
+| 5 | A tidy bug, also on `dev`: a video's sidecar goes to `PHOTOS`, and inside `PHOTOS` to `PHOTOS/PHOTOS` | Fixed on `dev` first (AGENTS.md), then merged forward. The new recipe picks the target from the whole file group |
+| 6 | Mapping a showroom or archive path back to the darkroom has no home | Left in the old code: no walkthrough needs it; decided if a use case ever does |
+| 7 | `PublishPlan` lacks the "already there" group of 9e | `PublishPlan` and `ArchivePlan` gain `already_there: list[Move]` (7e, 7f) |
+| 8 | Which path `Failure.file` holds | Two types: the transfer reports full paths in `TransferFailure` (`ports/file_transfer`); reports carry `Failure` with a `DarkroomPath` (9j #5) (7d) |
+
+**One more addition: a `Refusal` base class.** Errors live with the rule
+that raises them (`InvalidName` in `batch`, row 1), grouped by knowledge,
+not by kind: a `domain/errors.py` would collect unrelated rules, become a
+dependency of every module, and separate each error from its rule. What
+clients need in common is to catch "any refusal" once:
+
+```python
+class Refusal(Exception):                 # domain/refusal.py: a leaf
+    """The core refused before changing anything; the message says why."""
+
+
+try:                                      # a client
+    preview = core.starting_batch.prepare(device, date, title)
+except Refusal as refusal:
+    show(refusal)
+```
+
+- Every refusal inherits it: `NotABatch`, `NameTaken`, `InvalidName`,
+  `PlanChanged`, `AreasOverlap`, `AreaUnreachable`, `NotReady`,
+  `TemplateBroken`, and in the application `NotConfigured` and
+  `NoImageFound`. `AppFailed` does not: it is a failure while starting a
+  program, not a refusal before a change.
+- **`RunInProgress` moves up to the domain.** The filesystem sits below the
+  domain and cannot inherit `Refusal`, so `filesystem/run_lock` raises an OS
+  fact, `LockHeld`; `domain/runs` offers `exclusive(lock, action)`, which
+  turns it into `RunInProgress(Refusal)`, and every command use case runs
+  inside it. One translation in one place, not five.
+- The front door exports `Refusal`; clients may still catch a specific
+  refusal when they handle it differently.
+
+Asking a migration session to report gaps instead of fixing them quietly
+kept the documents authoritative: import cycles (1, 2) only show once the
+modules exist, and paper design cannot catch them.

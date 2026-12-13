@@ -473,15 +473,17 @@ choices `StopOrSkip` and `StopSkipOrReplace`, `Failure`, `LeftAlone`,
 
 | Type | Home |
 |---|---|
-| `DarkroomPath`, `BatchFolder`, `NotABatch`, `NameTaken`, `InvalidName` | `domain/darkroom` |
-| `BatchDate`, `NameChange` | `domain/batch` |
+| `BatchFolder`, `NotABatch`, `NameTaken` | `domain/darkroom` |
+| `DarkroomPath` | `domain/darkroom_path` *(corrected in 8h)* |
+| `BatchDate`, `NameChange`, `InvalidName` | `domain/batch`; `darkroom` re-exports `InvalidName` *(corrected in 8h)* |
 | `Counts`, `FolderKind`, `Action` | `domain/folder_view` |
 | `TemplateBroken` | `domain/command_template` |
 | `TransferKind`, `AreasOverlap`, `AreaUnreachable`, `NotReady` | `domain/settings` |
-| `TransferResult`, `RunWatch` | `ports/file_transfer` |
+| `TransferResult`, `TransferFailure` (8h), `RunWatch` | `ports/file_transfer` |
 | `RunLogger` | `ports/run_log` |
 | `AppFailed` | `ports/external_apps` |
-| `RunInProgress` | `filesystem/run_lock` |
+| `RunInProgress` | `domain/runs`; `filesystem/run_lock` raises `LockHeld` *(corrected in 8h)* |
+| `Refusal`, the base of every refusal | `domain/refusal` *(8h)* |
 | `NotConfigured`, `NoImageFound` | `application/opening` |
 | `Setting`, `NOT_SET_UP`, `SetupState` | `application/setting_up` |
 

@@ -225,7 +225,8 @@ class Move:
 class TransferResult:                    # stays in the core
     moved: list[Move]
     replaced: list[Move]
-    failed: list[Failure]                # incl. "taken since the preview"
+    failed: list[TransferFailure]        # full paths; reports map them
+                                         # to Failure with ids (8h)
     not_reached: list[Move]
     cancelled: bool                      # the watch said stop
 
@@ -371,6 +372,7 @@ class PublishPlan:                       # the work; never leaves the core
     batch: Batch
     showroom_path: Path
     new: list[Move]
+    already_there: list[Move]            # an interrupted move (9e, 8h)
     clashes: list[PublishClash]
     left_alone: list[LeftAlone]
 
@@ -538,6 +540,7 @@ class ArchivePlan:                       # the work; never leaves the core
     archive_path: Path
     moves: list[Move]                    # subfolders kept; without the
                                          # clashing and blocked (9j)
+    already_there: list[Move]            # an interrupted move (9e, 8h)
     clashes: list[ArchiveClash]
     blockers: list[ArchiveBlocker]
 
@@ -1266,7 +1269,8 @@ preview and report.
 
 **The client passes in:** a `RunWatch` (`progress`, `cancelled`).
 
-**Refusals** (raised before anything changes):
+**Refusals** (raised before anything changes; all inherit `Refusal`,
+8h):
 
 | Refusal | Raised by | Checkpoint |
 |---|---|---|
@@ -1278,5 +1282,5 @@ preview and report.
 | `AppFailed` | `ExternalApps` | 7j |
 | `AreasOverlap` | `SettingUp.store` | 7k |
 | `NotReady(problems)` | `build_core`, given settings that fail `Settings.problems()` | 9j |
-| `RunInProgress(action, since)` | Every changing `run` | 9g |
+| `RunInProgress(action, since)` | Every changing `run`, through `runs.exclusive` (8h) | 9g, 8h |
 | `AreaUnreachable(area)` | `prepare` of publish, archive, rename-follow | 9h |
