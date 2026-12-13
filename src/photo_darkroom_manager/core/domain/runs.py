@@ -19,6 +19,8 @@ from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
 
 __all__ = [
+    "STOPPED_BY_USER",
+    "STOPPED_ON_CLASHES",
     "Failure",
     "LeftAlone",
     "PlanChanged",
@@ -27,6 +29,12 @@ __all__ = [
     "StopSkipOrReplace",
     "exclusive",
 ]
+
+
+STOPPED_BY_USER = "you stopped it"
+"""Why a run did not reach every file: the watch said stop."""
+STOPPED_ON_CLASHES = "clashes, as chosen"
+"""Why a run moved nothing: it had clashes and the user chose to stop."""
 
 
 class StopOrSkip(Enum):

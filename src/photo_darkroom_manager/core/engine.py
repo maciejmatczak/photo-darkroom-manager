@@ -29,6 +29,8 @@ from photo_darkroom_manager.core.actions import (
     tidy,
 )
 from photo_darkroom_manager.core.actions import archive as archive_action
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.jobs import (
     Job,
     JobBusyError,
@@ -275,6 +277,7 @@ class Engine:
             self.log_level, logs_dir=self.logs_dir, console_level=console_log_level
         )
         self._jobs = JobSlot(self.logs_dir / JOBS_DIR_NAME)
+        self._run_lock = RunLock(self.logs_dir)
         self._tree_lock = threading.RLock()
         self._library: LibraryTree | None = None
         self._revision = 0
@@ -401,6 +404,10 @@ class Engine:
         root = getattr(self, area)
         assert root is not None
         return root
+
+    def _darkroom(self) -> Darkroom:
+        """The darkroom, as the new core's use cases are given it."""
+        return Darkroom(self._root("darkroom"))
 
     def _translate(self, path: Path, from_area: Area, to_area: Area) -> Path:
         return translate_path(
@@ -755,7 +762,7 @@ class Engine:
     def action_prepare_tidy(self, node_id: NodeId) -> tidy.TidyPlan:
         """Plan tidying the node's folder; change nothing."""
         _, folder = self._resolve_action_target(node_id, NodeAction.TIDY)
-        return tidy.prepare(folder)
+        return tidy.prepare(folder, self._darkroom(), self._run_lock)
 
     def action_tidy(
         self, plan: tidy.TidyPlan, answers: Answers | None = None
@@ -768,7 +775,9 @@ class Engine:
             plan,
             self.action_prepare_tidy(node_id),
             answers,
-            run_action=tidy.run,
+            run_action=lambda plan, answers, job: tidy.run(
+                plan, answers, job, self._darkroom(), self._run_lock
+            ),
             after_run=self._after_tidy_run,
         )
 

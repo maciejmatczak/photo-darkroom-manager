@@ -69,6 +69,16 @@ def test_progress_counts_every_file(
     assert [done for done, _ in watch.seen] == sorted(d for d, _ in watch.seen)
 
 
+def test_progress_names_the_file_just_finished(
+    tmp_path: Path, transfer: FileTransfer, watch, run_log: RunLogger
+) -> None:
+    moves = _into(tmp_path / "dst", _sources(tmp_path, "a.jpg", "b.jpg"))
+    transfer.run(moves, watch, run_log)
+    named = [c for c in watch.current if c is not None]
+    assert named == [moves[0].source, moves[1].source]
+    assert watch.current[-1] == moves[1].source
+
+
 def test_no_moves_is_an_empty_result(
     transfer: FileTransfer, watch, run_log: RunLogger
 ) -> None:

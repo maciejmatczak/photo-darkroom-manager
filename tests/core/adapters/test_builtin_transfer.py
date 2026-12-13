@@ -237,8 +237,8 @@ def test_a_target_taken_during_the_run_is_a_failure(
     ]
     real = watch.progress
 
-    def someone_writes_b(done: int, total: int) -> None:
-        real(done, total)
+    def someone_writes_b(done: int, total: int, current: Path | None) -> None:
+        real(done, total, current)
         if done == 1:
             _file(tmp_path / "out" / "b.txt", "late")
 

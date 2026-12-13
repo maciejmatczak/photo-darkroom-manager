@@ -74,8 +74,15 @@ class TransferResult:
 class RunWatch(Protocol):
     """How a client follows a run and stops it; given by the client."""
 
-    def progress(self, done: int, total: int) -> None:
-        """*done* of *total* files are finished."""
+    def progress(self, done: int, total: int, current: Path | None) -> None:
+        """*done* of *total* files are finished.
+
+        Args:
+            done: How many moves are finished, failed ones included.
+            total: How many moves the run was given.
+            current: The source of the move just finished; ``None`` before
+                the first.
+        """
         ...
 
     def cancelled(self) -> bool:

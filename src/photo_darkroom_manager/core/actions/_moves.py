@@ -9,14 +9,20 @@ and returns what it did as a :class:`MoveReport`.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Literal
 
 from photo_darkroom_manager.core.adapters.builtin_transfer import BuiltinTransfer
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.jobs import Job
+from photo_darkroom_manager.core.ports.file_transfer import (
+    FileTransfer,
+    RunWatch,
+    TransferResult,
+)
 from photo_darkroom_manager.core.ports.run_log import RunLogger
 
 from ._base import Outcome
@@ -91,16 +97,72 @@ def target_taken(source: Path, target: Path) -> bool:
         return True
 
 
-class _JobWatch:
+class JobRunLog:
+    """The job's own log as every run's record: the old job log stays the one
+    record of an action run from the engine."""
+
+    def __init__(self, job: Job) -> None:
+        self._job = job
+
+    @contextmanager
+    def start(self, action: str, path: PurePath) -> Iterator[RunLogger]:
+        yield RunLogger(self._job.log, self._job.log_path)
+
+
+class _NoRunLog:
+    """A ``RunLog`` for a use case built only to prepare, which opens none."""
+
+    def start(self, action: str, path: PurePath) -> AbstractContextManager[RunLogger]:
+        raise RuntimeError("preparing opens no run log")
+
+
+NO_RUN_LOG = _NoRunLog()
+
+
+class RecordingTransfer:
+    """A ``FileTransfer`` that keeps what the last run did, so an old result
+    can list each file the use case's report only counts."""
+
+    def __init__(self, transfer: FileTransfer) -> None:
+        self._transfer = transfer
+        self.result = TransferResult()
+
+    def run(
+        self, moves: Sequence[Move], watch: RunWatch, run_log: RunLogger
+    ) -> TransferResult:
+        self.result = self._transfer.run(moves, watch, run_log)
+        return self.result
+
+    def remove_empty_folders(self, under: Path, run_log: RunLogger) -> list[Path]:
+        return self._transfer.remove_empty_folders(under, run_log)
+
+
+def job_transfer() -> RecordingTransfer:
+    """The file transfer an engine job's use case is given."""
+    return RecordingTransfer(BuiltinTransfer())
+
+
+def transfer_report(result: TransferResult, skipped: Sequence[FileMove]) -> MoveReport:
+    """*result* as an old ``MoveReport``, with the clashes the run *skipped*."""
+    return MoveReport(
+        moved=tuple(FileMove(m.source, m.target) for m in result.moved),
+        replaced=tuple(FileMove(m.source, m.target) for m in result.replaced),
+        failed=tuple(
+            FileMove(f.move.source, f.move.target, f.reason) for f in result.failed
+        ),
+        skipped=tuple(skipped),
+        left=tuple(FileMove(m.source, m.target) for m in result.not_reached),
+    )
+
+
+class JobWatch:
     """The job as the transfer's watch: progress, with the file's name, and cancel."""
 
-    def __init__(self, job: Job, moves: Sequence[Move]) -> None:
+    def __init__(self, job: Job) -> None:
         self._job = job
-        self._moves = moves
 
-    def progress(self, done: int, total: int) -> None:
-        current = self._moves[done - 1].source.name if done else None
-        self._job.progress(done, total, current)
+    def progress(self, done: int, total: int, current: Path | None) -> None:
+        self._job.progress(done, total, current.name if current else None)
 
     def cancelled(self) -> bool:
         return self._job.cancelled
@@ -153,17 +215,9 @@ def run_moves(
 
     planned = [Move(m.source, m.target) for m in free] + replacing
     result = BuiltinTransfer().run(
-        planned, _JobWatch(job, planned), RunLogger(job.log, job.log_path)
+        planned, JobWatch(job), RunLogger(job.log, job.log_path)
     )
-    return MoveReport(
-        moved=tuple(FileMove(m.source, m.target) for m in result.moved),
-        replaced=tuple(FileMove(m.source, m.target) for m in result.replaced),
-        failed=tuple(
-            FileMove(f.move.source, f.move.target, f.reason) for f in result.failed
-        ),
-        skipped=tuple(skipped),
-        left=tuple(FileMove(m.source, m.target) for m in result.not_reached),
-    )
+    return transfer_report(result, skipped)
 
 
 def moves_message(verb: str, report: MoveReport, planned: int) -> str:

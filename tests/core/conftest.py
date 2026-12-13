@@ -3,6 +3,7 @@ run logger that record what they are told."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -17,9 +18,11 @@ class RecordingWatch:
     def __init__(self, cancel_after: int | None = None) -> None:
         self.cancel_after = cancel_after
         self.seen: list[tuple[int, int]] = []
+        self.current: list[Path | None] = []
 
-    def progress(self, done: int, total: int) -> None:
+    def progress(self, done: int, total: int, current: Path | None) -> None:
         self.seen.append((done, total))
+        self.current.append(current)
 
     def cancelled(self) -> bool:
         done = self.seen[-1][0] if self.seen else 0

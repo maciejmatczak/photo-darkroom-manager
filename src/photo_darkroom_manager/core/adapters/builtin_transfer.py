@@ -90,7 +90,7 @@ class BuiltinTransfer:
         replaced: list[Move] = []
         failed: list[TransferFailure] = []
         total = len(moves)
-        watch.progress(0, total)
+        watch.progress(0, total, None)
         for index, move in enumerate(moves):
             if watch.cancelled():
                 run_log.info("transfer_cancelled", not_reached=total - index)
@@ -114,7 +114,7 @@ class BuiltinTransfer:
                 else:
                     moved.append(move)
                     run_log.info("step_done", **fields)
-            watch.progress(index + 1, total)
+            watch.progress(index + 1, total, move.source)
         return TransferResult(moved, replaced, failed)
 
     def remove_empty_folders(self, under: Path, run_log: RunLogger) -> list[Path]:
