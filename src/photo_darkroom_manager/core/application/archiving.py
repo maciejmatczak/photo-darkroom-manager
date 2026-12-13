@@ -1,0 +1,382 @@
+"""Archiving: carrying a batch, or a folder in one, into the archive for good.
+
+Every file under the folder goes to the same place below the folder's
+archive path, merging into folders already there. The archive holds
+source material and only grows: a name it already holds, ignoring
+letter case, is a clash and is never replaced; a file in the archive
+where one of our folders must go is a blocker, holding back every file
+below it. A name it holds with the same content is already there (an
+earlier run was interrupted) and the run removes our copy. After the
+move, the folders left empty in the darkroom are removed.
+
+Promises: ``prepare`` changes nothing and creates no folder in the
+archive; it refuses a path that is not in a batch (``NotABatch``) or an
+unreachable archive (``AreaUnreachable``). ``run`` holds the run lock,
+plans again under it, and refuses with ``PlanChanged`` before changing
+anything when the plan is not the one agreed; with clashes or blockers
+and ``STOP`` it moves nothing and opens no run log. A report's counts
+add up to the preview's files.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from photo_darkroom_manager.core.domain.archive import Archive
+from photo_darkroom_manager.core.domain.darkroom import BatchFolder, Darkroom
+from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
+from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
+from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.runs import (
+    STOPPED_BY_USER,
+    STOPPED_ON_CLASHES,
+    Failure,
+    PlanChanged,
+    StopOrSkip,
+    exclusive,
+)
+from photo_darkroom_manager.core.domain.settings import require_reachable
+from photo_darkroom_manager.core.filesystem.content import same_content
+from photo_darkroom_manager.core.filesystem.names import find_same_name
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
+from photo_darkroom_manager.core.ports.file_transfer import (
+    FileTransfer,
+    RunWatch,
+    TransferResult,
+)
+from photo_darkroom_manager.core.ports.run_log import RunLog
+
+__all__ = [
+    "ArchiveBlocker",
+    "ArchiveClash",
+    "ArchivePlan",
+    "ArchivePreview",
+    "ArchiveReport",
+    "Archiving",
+]
+
+ACTION = "archive"
+"""The name of an archive run, in the run lock and the run log."""
+
+
+@dataclass(frozen=True)
+class ArchiveClash:
+    """A file whose name the archive already holds, with other content.
+
+    Args:
+        file: Ours, in the darkroom; it stays there.
+        taken_by: What the archive holds under that name, a full path.
+    """
+
+    file: DarkroomPath
+    taken_by: Path
+
+
+@dataclass(frozen=True)
+class ArchiveBlocker:
+    """A file in the archive where one of our folders must go.
+
+    Args:
+        archive_file: The file in the way, a full path.
+        holds_back: How many of our files it keeps out of the archive.
+    """
+
+    archive_file: Path
+    holds_back: int
+
+
+@dataclass(frozen=True)
+class ArchivePlan:
+    """The work of archiving a folder, file by file; never leaves the core.
+
+    Args:
+        folder: The folder archived, as a folder in a batch.
+        path: The same folder, in the darkroom.
+        archive_path: Where it goes, a full path.
+        moves: Files whose place in the archive is free, subfolders kept;
+            without the clashing and the blocked ones.
+        already_there: Files the archive holds with the same content.
+        clashes: Files whose name the archive holds with other content.
+        blockers: Files in the archive where our folders must go.
+    """
+
+    folder: BatchFolder
+    path: DarkroomPath
+    archive_path: Path
+    moves: tuple[Move, ...] = ()
+    already_there: tuple[Move, ...] = ()
+    clashes: tuple[ArchiveClash, ...] = ()
+    blockers: tuple[ArchiveBlocker, ...] = ()
+
+
+@dataclass(frozen=True)
+class ArchivePreview:
+    """What archiving a folder will do, for the user to agree to.
+
+    Args:
+        path: The folder, in the darkroom.
+        archive_path: Where it goes, a full path.
+        files: Files to archive, their place being free.
+        already_there: Files the archive holds with the same content: an
+            interrupted earlier run; the run removes our copies.
+        clashes: Files whose name the archive holds; they stay.
+        blockers: Files in the archive where our folders must go, each with
+            how many files it holds back; those stay too.
+        fingerprint: The plan's; ``run`` needs it back.
+        needs_confirmation: True when anything would move.
+    """
+
+    path: DarkroomPath
+    archive_path: Path
+    files: int
+    already_there: int
+    clashes: tuple[ArchiveClash, ...]
+    blockers: tuple[ArchiveBlocker, ...]
+    fingerprint: Fingerprint
+    needs_confirmation: bool
+
+
+@dataclass(frozen=True)
+class ArchiveReport:
+    """What an archive run did.
+
+    Args:
+        path: The folder, in the darkroom.
+        archive_path: Where it went, a full path.
+        archived: Files now in the archive, the already-there included.
+        failed: Files that could not be moved, with why; each stays.
+        skipped: Clashing and blocked files, left where they are.
+        not_reached: Files the run did not get to.
+        stopped: Why files were not reached; ``None`` when all were.
+        kept_folders: Folders emptied but not removed, held open elsewhere.
+        log: This run's record; ``None`` when nothing ran.
+        changed: The folders to read again: the folder's parent.
+    """
+
+    path: DarkroomPath
+    archive_path: Path
+    archived: int
+    failed: tuple[Failure, ...]
+    skipped: int
+    not_reached: int
+    stopped: str | None
+    kept_folders: tuple[Path, ...]
+    log: Path | None
+    changed: tuple[DarkroomPath, ...]
+
+
+class Archiving:
+    """Archives batches, or folders in them, of one darkroom into one archive.
+
+    Args:
+        darkroom: The darkroom, to recognise batch folders and name files.
+        archive: The archive, its layout and its root.
+        transfer: Moves the files and removes the folders left empty.
+        run_log: Opens each run's record.
+        run_lock: Keeps changing runs from overlapping.
+    """
+
+    def __init__(
+        self,
+        darkroom: Darkroom,
+        archive: Archive,
+        transfer: FileTransfer,
+        run_log: RunLog,
+        run_lock: RunLock,
+    ) -> None:
+        self.darkroom = darkroom
+        self.archive = archive
+        self.transfer = transfer
+        self.run_log = run_log
+        self.run_lock = run_lock
+
+    def prepare(self, path: DarkroomPath) -> ArchivePreview:
+        """What archiving the folder at *path* would do; nothing changes.
+
+        Raises:
+            NotABatch: *path* is not a batch or a folder in one.
+            AreaUnreachable: The archive is not reachable.
+            OSError: The folder, or a folder of the archive, cannot be read.
+        """
+        plan = self._plan(path)
+        return ArchivePreview(
+            path=plan.path,
+            archive_path=plan.archive_path,
+            files=len(plan.moves),
+            already_there=len(plan.already_there),
+            clashes=plan.clashes,
+            blockers=plan.blockers,
+            fingerprint=fingerprint(plan),
+            needs_confirmation=bool(plan.moves or plan.already_there),
+        )
+
+    def run(
+        self,
+        path: DarkroomPath,
+        agreed: Fingerprint,
+        choice: StopOrSkip,
+        watch: RunWatch,
+    ) -> ArchiveReport:
+        """Archive the folder at *path* as agreed; clashes as *choice* says.
+
+        Raises:
+            RunInProgress: Another changing run is going on.
+            NotABatch: *path* is not a batch or a folder in one.
+            AreaUnreachable: The archive is not reachable.
+            PlanChanged: The plan is no longer the one *agreed* to.
+            OSError: The folder cannot be read, or the run log created.
+        """
+        with exclusive(self.run_lock, ACTION):
+            plan = self._plan(path)
+            if fingerprint(plan) != agreed:
+                raise PlanChanged(path)
+            held_back = bool(plan.clashes or plan.blockers)
+            if held_back and choice is StopOrSkip.STOP:
+                return self._report(plan, TransferResult(), stopped=True)
+            moves = plan.moves + plan.already_there
+            if not moves:
+                return self._report(plan, TransferResult())
+            with self.run_log.start(ACTION, plan.archive_path) as run_log:
+                run_log.info(
+                    "archive_started",
+                    files=len(plan.moves),
+                    already_there=len(plan.already_there),
+                    clashes=len(plan.clashes),
+                    blocked=sum(b.holds_back for b in plan.blockers),
+                    choice=choice.name,
+                )
+                for clash in plan.clashes:
+                    run_log.info(
+                        "step_skipped",
+                        reason="taken in the archive",
+                        source=str(self.darkroom.on_disk(clash.file)),
+                        target=str(clash.taken_by),
+                    )
+                for blocker in plan.blockers:
+                    run_log.info(
+                        "blocked",
+                        archive_file=str(blocker.archive_file),
+                        holds_back=blocker.holds_back,
+                    )
+                result = self.transfer.run(moves, watch, run_log)
+                kept = self.transfer.remove_empty_folders(
+                    self.darkroom.on_disk(plan.path), run_log
+                )
+                run_log.info(
+                    "archive_finished",
+                    moved=len(result.moved),
+                    failed=len(result.failed),
+                    not_reached=len(result.not_reached),
+                    kept_folders=len(kept),
+                )
+            return self._report(plan, result, kept=tuple(kept), log=run_log.path)
+
+    def _plan(self, path: DarkroomPath) -> ArchivePlan:
+        folder = self.darkroom.folder_at(path)
+        require_reachable("archive", self.archive.root)
+        archive_path = self.archive.path_for(folder)
+        planner = _Planner(self.darkroom, self.archive.root)
+        source = self.darkroom.on_disk(path)
+        relative = archive_path.relative_to(self.archive.root).parts
+        for leaf in _leaves(source):
+            planner.place(leaf, relative + leaf.relative_to(source).parts)
+        return ArchivePlan(
+            folder=folder,
+            path=path,
+            archive_path=archive_path,
+            moves=tuple(planner.moves),
+            already_there=tuple(planner.already_there),
+            clashes=tuple(planner.clashes),
+            blockers=tuple(
+                ArchiveBlocker(file, count) for file, count in planner.blocked.items()
+            ),
+        )
+
+    def _report(
+        self,
+        plan: ArchivePlan,
+        result: TransferResult,
+        *,
+        stopped: bool = False,
+        kept: tuple[Path, ...] = (),
+        log: Path | None = None,
+    ) -> ArchiveReport:
+        held_back = len(plan.clashes) + sum(b.holds_back for b in plan.blockers)
+        if stopped:
+            files = len(plan.moves) + len(plan.already_there) + held_back
+            not_reached, skipped, why = files, 0, STOPPED_ON_CLASHES
+        else:
+            not_reached, skipped = len(result.not_reached), held_back
+            why = STOPPED_BY_USER if result.cancelled else None
+        return ArchiveReport(
+            path=plan.path,
+            archive_path=plan.archive_path,
+            archived=len(result.moved),
+            failed=tuple(
+                Failure(self.darkroom.id_of(f.move.source), f.reason)
+                for f in result.failed
+            ),
+            skipped=skipped,
+            not_reached=not_reached,
+            stopped=why,
+            kept_folders=kept,
+            log=log,
+            changed=(DarkroomPath(plan.path.parent),),
+        )
+
+
+def _leaves(folder: Path) -> list[Path]:
+    """Every file under *folder*, sorted; a link counts as a file.
+
+    Raises:
+        OSError: *folder*, or a folder below it, cannot be listed.
+    """
+    found: list[Path] = []
+    for entry in sorted(folder.iterdir()):
+        if entry.is_dir() and not entry.is_symlink():
+            found += _leaves(entry)
+        else:
+            found.append(entry)
+    return found
+
+
+class _Planner:
+    """Places files in the archive; one for each plan."""
+
+    def __init__(self, darkroom: Darkroom, root: Path) -> None:
+        self.darkroom = darkroom
+        self.root = root
+        self.moves: list[Move] = []
+        self.already_there: list[Move] = []
+        self.clashes: list[ArchiveClash] = []
+        self.blocked: dict[Path, int] = {}
+        self._listings: dict[Path, list[str]] = {}
+
+    def place(self, leaf: Path, parts: tuple[str, ...]) -> None:
+        """Plan *leaf*, going to *parts* below the archive's root."""
+        folder = self.root
+        for i, part in enumerate(parts):
+            there = self._find(folder, part)
+            if there is None:
+                self.moves.append(Move(leaf, folder.joinpath(*parts[i:])))
+                return
+            last = i == len(parts) - 1
+            if not last and not there.is_dir():
+                self.blocked[there] = self.blocked.get(there, 0) + 1
+                return
+            folder = there
+        if folder.is_file() and same_content(leaf, folder):
+            self.already_there.append(Move(leaf, folder))
+        else:
+            self.clashes.append(ArchiveClash(self.darkroom.id_of(leaf), folder))
+
+    def _find(self, folder: Path, name: str) -> Path | None:
+        """The entry of *folder* with the same name as *name*, as on disk."""
+        if folder not in self._listings:
+            try:
+                self._listings[folder] = [p.name for p in folder.iterdir()]
+            except FileNotFoundError:
+                self._listings[folder] = []
+        found = find_same_name(self._listings[folder], name)
+        return folder / found if found is not None else None

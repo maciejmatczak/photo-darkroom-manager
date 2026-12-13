@@ -29,6 +29,7 @@ from photo_darkroom_manager.core.actions import (
     tidy,
 )
 from photo_darkroom_manager.core.actions import archive as archive_action
+from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
@@ -414,6 +415,10 @@ class Engine:
         """The showroom, as the new core's use cases are given it."""
         return Showroom(self._root("showroom"))
 
+    def _archive(self) -> Archive:
+        """The archive, as the new core's use cases are given it."""
+        return Archive(self._root("archive"))
+
     def _translate(self, path: Path, from_area: Area, to_area: Area) -> Path:
         return translate_path(
             path,
@@ -798,7 +803,7 @@ class Engine:
         """Plan archiving the node's folder; change nothing."""
         _, folder = self._resolve_action_target(node_id, NodeAction.ARCHIVE)
         return archive_action.prepare(
-            folder, self._root("darkroom"), self._root("archive")
+            folder, self._darkroom(), self._archive(), self._run_lock
         )
 
     def action_archive(
@@ -812,7 +817,9 @@ class Engine:
             plan,
             self.action_prepare_archive(node_id),
             answers,
-            run_action=archive_action.run,
+            run_action=lambda plan, answers, job: archive_action.run(
+                plan, answers, job, self._darkroom(), self._archive(), self._run_lock
+            ),
             after_run=self._after_archive_run,
         )
 

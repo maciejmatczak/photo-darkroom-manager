@@ -119,6 +119,22 @@ class _NoRunLog:
 NO_RUN_LOG = _NoRunLog()
 
 
+class _NoTransfer:
+    """A ``FileTransfer`` for a use case built only to prepare, which moves
+    nothing."""
+
+    def run(
+        self, moves: Sequence[Move], watch: RunWatch, run_log: RunLogger
+    ) -> TransferResult:
+        raise RuntimeError("preparing moves nothing")
+
+    def remove_empty_folders(self, under: Path, run_log: RunLogger) -> list[Path]:
+        raise RuntimeError("preparing moves nothing")
+
+
+NO_TRANSFER = _NoTransfer()
+
+
 class RecordingTransfer:
     """A ``FileTransfer`` that keeps what the last run did, so an old result
     can list each file the use case's report only counts."""

@@ -29,6 +29,7 @@ from ._moves import (
     CONFLICT_EXISTS,
     CONFLICT_SAME_TARGET,
     NO_RUN_LOG,
+    NO_TRANSFER,
     FileMove,
     JobRunLog,
     JobWatch,
@@ -105,9 +106,7 @@ def prepare(folder: Path, darkroom: Darkroom, run_lock: RunLock) -> TidyPlan:
         raise ActionRefusedError(f"Not a directory: {folder}")
     path = darkroom.id_of(folder)
     recipe = TidyRecipe(darkroom)
-    preview = Tidying(darkroom, recipe, job_transfer(), NO_RUN_LOG, run_lock).prepare(
-        path
-    )
+    preview = Tidying(darkroom, recipe, NO_TRANSFER, NO_RUN_LOG, run_lock).prepare(path)
     plan = recipe.plan(path)
     moves = tuple(FileMove(m.source, m.target) for m in plan.photos + plan.videos)
     conflicts = tuple(_conflict(darkroom, c) for c in preview.clashes)

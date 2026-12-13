@@ -20,6 +20,7 @@ from photo_darkroom_manager.core.actions import (
     publish,
     rename,
 )
+from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
@@ -33,13 +34,19 @@ CASES: dict[str, tuple[str, Prepare]] = {
     "archive/darkroom": (
         "darkroom",
         lambda s: archive.prepare(
-            s.roots.darkroom / ARCHIVE_BASIC, s.roots.darkroom, s.roots.archive
+            s.roots.darkroom / ARCHIVE_BASIC,
+            Darkroom(s.roots.darkroom),
+            Archive(s.roots.archive),
+            RunLock(s.roots.darkroom.parent),
         ),
     ),
     "archive/archive": (
         "archive",
         lambda s: archive.prepare(
-            s.roots.darkroom / ARCHIVE_BASIC, s.roots.darkroom, s.roots.archive
+            s.roots.darkroom / ARCHIVE_BASIC,
+            Darkroom(s.roots.darkroom),
+            Archive(s.roots.archive),
+            RunLock(s.roots.darkroom.parent),
         ),
     ),
     "publish/showroom": (

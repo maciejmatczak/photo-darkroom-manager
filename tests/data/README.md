@@ -65,5 +65,6 @@ batches.
   - **Archive (fail)**: contains `PHOTOS/conflict_0001.jpg`.
   - **Conflict**:
     `archive/2026/2026-03 archive will fail on conflict/Camera/PHOTOS/` is
-    pre-seeded with `conflict_0001.jpg`, so archive prepare should be blocked
-    by a destination path conflict.
+    pre-seeded with `conflict_0001.jpg` with other content, so archive
+    prepare should be blocked by a destination path conflict (the same
+    content would be an interrupted run, already there).

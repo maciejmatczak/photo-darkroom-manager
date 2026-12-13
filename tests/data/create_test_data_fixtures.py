@@ -12,6 +12,11 @@ def _touch_empty(path: Path) -> None:
     path.write_bytes(b"")
 
 
+def _write(path: Path, content: bytes) -> None:
+    _mkdir(path.parent)
+    path.write_bytes(content)
+
+
 def main() -> None:
     data = Path(__file__).resolve().parent
 
@@ -107,14 +112,17 @@ def main() -> None:
         / "PHOTOS"
         / "conflict_0001.jpg"
     )
-    _touch_empty(
+    # Other content than the darkroom's: the same content would be an
+    # interrupted archive run ("already there"), not a conflict.
+    _write(
         data
         / "archive"
         / "2026"
         / "2026-03 archive will fail on conflict"
         / "Camera"
         / "PHOTOS"
-        / "conflict_0001.jpg"
+        / "conflict_0001.jpg",
+        b"archived earlier",
     )
 
 

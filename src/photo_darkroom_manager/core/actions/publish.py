@@ -20,16 +20,17 @@ from photo_darkroom_manager.core.domain.runs import StopSkipOrReplace
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.jobs import Job, JobCancelled
+from photo_darkroom_manager.core.ports.file_transfer import FileTransfer
 
 from ._base import ActionPlan, ActionRefusedError, ActionResult, Answers, Question
 from ._moves import (
     CONFLICT_EXISTS,
     NO_RUN_LOG,
+    NO_TRANSFER,
     FileMove,
     JobRunLog,
     JobWatch,
     MoveReport,
-    RecordingTransfer,
     job_transfer,
     moves_message,
     transfer_report,
@@ -93,7 +94,7 @@ def _publishing(
     darkroom: Darkroom,
     showroom: Showroom,
     run_lock: RunLock,
-    transfer: RecordingTransfer,
+    transfer: FileTransfer,
     job: Job | None = None,
 ) -> Publishing:
     recipe = PublishRecipe(darkroom, showroom)
@@ -118,7 +119,7 @@ def prepare(
     """
     publish_folder = batch / PUBLISH_FOLDER
     try:
-        preview = _publishing(darkroom, showroom, run_lock, job_transfer()).prepare(
+        preview = _publishing(darkroom, showroom, run_lock, NO_TRANSFER).prepare(
             darkroom.id_of(batch)
         )
     except Refusal as refused:

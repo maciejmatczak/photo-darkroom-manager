@@ -12,6 +12,9 @@ from photo_darkroom_manager.core.actions import (
 )
 from photo_darkroom_manager.core.actions._moves import CONFLICT_EXISTS
 from photo_darkroom_manager.core.adapters import builtin_transfer
+from photo_darkroom_manager.core.domain.archive import Archive
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.jobs import Job, JobCancelled
 from photo_darkroom_manager.core.library import PHOTOS_FOLDER
 
@@ -42,14 +45,20 @@ def _relative_leaf_paths(folder: Path) -> frozenset[Path]:
     return frozenset(p.relative_to(folder) for p in folder.rglob("*") if p.is_file())
 
 
+def _areas(darkroom: Path, archive_root: Path) -> tuple[Darkroom, Archive, RunLock]:
+    return Darkroom(darkroom), Archive(archive_root), RunLock(darkroom.parent)
+
+
 def _prepare(photo_setup, folder: Path) -> archive.ArchivePlan:
-    return archive.prepare(
-        folder, photo_setup.roots.darkroom, photo_setup.roots.archive
-    )
+    roots = photo_setup.roots
+    return archive.prepare(folder, *_areas(roots.darkroom, roots.archive))
 
 
-def _run(plan: archive.ArchivePlan, **answers: str) -> archive.ArchiveResult:
-    return archive.run(plan, answers, Job("archive"))
+def _run(
+    plan: archive.ArchivePlan, job: Job | None = None, **answers: str
+) -> archive.ArchiveResult:
+    areas = _areas(plan.darkroom_root, plan.archive_root)
+    return archive.run(plan, answers, job or Job("archive"), *areas)
 
 
 def _batch_of(photo_setup, name: str, files: int) -> Path:
@@ -157,20 +166,29 @@ def test_a_whole_batch_is_archived_and_removed(photo_setup) -> None:
     assert all((archived / rel).is_file() for rel in expected)
 
 
-def test_a_photo_added_after_the_preview_stays(photo_setup) -> None:
+def test_a_photo_added_after_the_preview_is_refused(photo_setup) -> None:
     batch = _batch_of(photo_setup, "2026-04 two", 2)
     plan = _prepare(photo_setup, batch)
     (batch / "late.jpg").write_bytes(b"late")
 
-    result = _run(plan)
+    with pytest.raises(ActionRefusedError, match="changed since the preview"):
+        _run(plan)
 
-    archived = photo_setup.roots.archive / "2026" / "2026-04 two" / "Camera"
-    assert len(list(archived.iterdir())) == 2
-    assert (batch / "late.jpg").is_file()
+    assert sorted(p.name for p in batch.iterdir()) == ["000.jpg", "001.jpg", "late.jpg"]
+    assert not (photo_setup.roots.archive / "2026" / "2026-04 two").exists()
+
+
+def test_a_file_below_a_file_in_the_archive_is_blocked(photo_setup) -> None:
+    batch = _batch_of(photo_setup, "2026-04 blocked", 1)
+    (batch / "PHOTOS").mkdir()
+    (batch / "PHOTOS" / "a.jpg").write_bytes(b"new")
+    _already_archived(photo_setup, "2026-04 blocked", "PHOTOS")
+    plan = _prepare(photo_setup, batch)
+    ((blocked),) = plan.conflicts
+    assert (blocked.source.name, blocked.reason) == ("a.jpg", archive.BLOCKED)
+    result = _run(plan, existing="skip")
     assert result.outcome == "ok"
-    assert [p.name for p in result.remaining] == ["late.jpg"]
-    assert not result.source_removed
-    assert "1 file(s) left" in result.message
+    assert [p.name for p in result.remaining] == ["a.jpg"]
 
 
 def test_a_cancel_lists_the_files_left_undone(photo_setup, tmp_path: Path) -> None:
@@ -179,7 +197,7 @@ def test_a_cancel_lists_the_files_left_undone(photo_setup, tmp_path: Path) -> No
     job = _CancelAfter(2, log_path=tmp_path / "archive.log")
 
     with pytest.raises(JobCancelled) as stopped:
-        archive.run(plan, {}, job)
+        _run(plan, job)
     job.close()
 
     result = stopped.value.result
@@ -215,17 +233,17 @@ def test_a_failed_file_is_reported_and_remains(
     assert [p.name for p in result.remaining] == ["002.jpg"]
 
 
-def test_a_file_put_in_the_archive_after_the_preview_is_skipped(photo_setup) -> None:
+def test_a_file_put_in_the_archive_after_the_preview_is_refused(
+    photo_setup,
+) -> None:
     batch = _batch_of(photo_setup, "2026-04 late", 3)
     plan = _prepare(photo_setup, batch)
     _already_archived(photo_setup, "2026-04 late", "002.jpg")
 
-    result = _run(plan)
+    with pytest.raises(ActionRefusedError, match="changed since the preview"):
+        _run(plan)
 
-    assert result.outcome == "ok"
-    assert [m.source.name for m in result.moves.skipped] == ["002.jpg"]
-    assert len(result.moves.moved) == 2
-    assert (batch / "002.jpg").read_bytes() == b"new"
+    assert len(list(batch.iterdir())) == 3
     archived = photo_setup.roots.archive / "2026" / "2026-04 late" / "Camera"
     assert (archived / "002.jpg").read_bytes() == b"old"
 
@@ -236,15 +254,17 @@ def test_a_folder_held_open_is_kept_and_reported(
     batch = photo_setup.darkroom_has_dir(ARCHIVE_BATCH_BASIC_REL)
     plan = _prepare(photo_setup, batch)
 
-    def held_open(top: Path) -> None:
-        raise PermissionError("folder is in use")
+    def held_open(self: object, under: Path, run_log: object) -> list[Path]:
+        return [under]
 
-    monkeypatch.setattr(archive, "prune_empty_dirs", held_open)
+    monkeypatch.setattr(
+        builtin_transfer.BuiltinTransfer, "remove_empty_folders", held_open
+    )
     result = _run(plan)
 
     assert result.outcome == "ok"
     assert result.moves.moved == plan.moves
-    assert "folder is in use" in (result.cleanup_problem or "")
+    assert "could not remove 1 empty folder" in (result.cleanup_problem or "")
     assert batch.is_dir()
     assert not result.source_removed
 
