@@ -31,17 +31,22 @@ photo_darkroom_manager/
   core/
     __init__.py        the front door: build_core, the application
                        services, the values they pass around
-    compose.py         build_core(settings): the composition root
+    compose/           build_core(settings), open_setup(): the
+                       composition root; logging: the app log's setup
     application/       tidying, publishing, archiving, renaming,
                        starting_batch, overview, opening, setting_up
-    adapters/          driven: internal_transfer, rclone_transfer,
-                       file_run_log, os_apps, settings_file
+    adapters/          driven: builtin_transfer, rclone_transfer,
+                       file_run_log, os_external_apps,
+                       yaml_settings_store
     ports/             file_transfer, run_log, external_apps,
                        settings_store
     domain/            batch, darkroom, showroom, archive, tidy_recipe,
-                       folder_view, command_template, settings, move
-    filesystem/        folders, safe names, the same-name rule
+                       media, folder_view, command_template, settings,
+                       move, fingerprint
+    filesystem/        folders, names (safe names, the same-name rule)
 ```
+
+File names as settled in 8b and 8g.
 
 Dependency direction, read top to bottom:
 
@@ -94,10 +99,10 @@ knowledge they own.**
 
 | Folder | A file is named after | Files |
 |---|---|---|
-| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `folder_view`, `command_template`, `settings`, `move` |
+| `domain/` | The decision it owns | `batch`, `darkroom`, `showroom`, `archive`, `tidy_recipe`, `media`, `folder_view`, `command_template`, `settings`, `move`, `fingerprint` (the last two added in 8g) |
 | `application/` | The activity: the use case's policy | `tidying`, `publishing`, `archiving`, `renaming`, `starting_batch`, `overview`, `opening`, `setting_up` |
 | `ports/` | The role: the port's name | `file_transfer`, `run_log`, `external_apps`, `settings_store` |
-| `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `toml_settings_store` |
+| `adapters/` | How it works, then the port | `builtin_transfer`, `rclone_transfer`, `file_run_log`, `os_external_apps`, `yaml_settings_store` |
 | `filesystem/` | The OS fact | `folders` (create, rename), `names` (safe names, the same-name rule) |
 
 Across all folders:
@@ -124,7 +129,7 @@ Decided:
   | Phase 7 name | Becomes | Why |
   |---|---|---|
   | `InternalTransfer` | `BuiltinTransfer` | "Internal" says nothing about how; it is the copy, check and swap built into the app |
-  | `SettingsFile` | `TomlSettingsStore` | The technology (TOML) and the port it implements |
+  | `SettingsFile` | `YamlSettingsStore` | The technology (YAML, the format in use; TOML until 8g) and the port it implements |
   | "an OS adapter" | `OsExternalApps` | It had no name yet |
   | `RcloneTransfer`, `FileRunLog` | Unchanged | Already follow the pattern |
 
@@ -143,7 +148,7 @@ Decided:
 | R4 | `ports/` imports only `domain/`, for the types in its signatures (`Move`, `Settings`, `DarkroomPath`) |
 | R5 | `application/` imports `ports/`, `domain/` and `filesystem/`, never `adapters/` |
 | R6 | `adapters/` import `ports/`, `domain/` and `filesystem/`, never `application/`, and never each other |
-| R7 | Only `compose.py` imports `adapters/`; nothing inside `core` imports `compose.py` except the front door |
+| R7 | Only `compose` imports `adapters/`; nothing inside `core` imports `compose` except the front door |
 | R8 | Use cases never import each other: what two of them share goes down into `domain/` or `filesystem/` |
 
 **The front door** (`core/__init__.py`) exports what clients pass in or
@@ -164,7 +169,7 @@ On the caller side:
 ```python
 from photo_darkroom_manager.core import build_core, open_setup  # a client
 
-setup = open_setup()                    # builds TomlSettingsStore inside
+setup = open_setup()                    # builds YamlSettingsStore inside
 settings = setup.current()
 state = setup.check(settings) if settings else NOT_SET_UP
 core = build_core(settings) if state.ready else None
@@ -180,7 +185,7 @@ Decided:
 - **The application types against ports, never adapters** (R5), type
   hints included. A port is a `typing.Protocol`, so adapters implement it
   without inheriting and the application names only the port; the
-  concrete class is chosen in `compose.py` alone (dependency inversion,
+  concrete class is chosen in `compose` alone (dependency inversion,
   Martin). Imports under `if TYPE_CHECKING:` count too: they couple all
   the same. If the application seems to need an adapter, the port is
   missing a method or a setting; widen the port.
@@ -277,7 +282,8 @@ Decided:
 
 ## 8e. The composition root
 
-`core/compose.py` is the one place that knows every concrete class.
+`core/compose/` is the one place that knows every concrete class:
+`__init__.py` holds what follows; `logging.py` sets up the app log (8g).
 
 ```python
 APP = "photo-darkroom-manager"
@@ -295,7 +301,7 @@ class Core:                              # what build_core hands a client
 
 
 def open_setup(config_dir: Path | None = None) -> SettingUp:
-    store = TomlSettingsStore(config_dir or Path(user_config_dir(APP)))
+    store = YamlSettingsStore(config_dir or Path(user_config_dir(APP)))
     return SettingUp(store)
 
 
@@ -401,8 +407,8 @@ stops only between files, when the watch says so.
 | A darkroom layout rule | `domain/darkroom.py` |
 | A new folder kind, or what a kind allows | `domain/folder_view.py` (`FolderKind.allows`) |
 | A new use case | `application/<activity>.py`, with its preview and report in that file; added to `Core` and `build_core`; exported from the front door |
-| A new setting | `Settings` in `domain/settings.py`; its check in `application/setting_up.py`; the TOML adapter; passed in `compose.py` only to the service that needs it |
-| A new outside program or system | A port in `ports/` if it can be swapped or needs a test fake; an adapter `adapters/<technology>_<port>.py`; one line in `compose.py` |
+| A new setting | `Settings` in `domain/settings.py`; its check in `application/setting_up.py`; the YAML adapter; passed in `compose` only to the service that needs it |
+| A new outside program or system | A port in `ports/` if it can be swapped or needs a test fake; an adapter `adapters/<technology>_<port>.py`; one line in `compose` |
 | A new OS fact (a name rule) | `filesystem/names.py` |
 | A new CLI command or GUI view | `cli/` or `gui/`, through the front door only |
 | A value a client needs | Exported from `core/__init__.py` |
@@ -415,3 +421,66 @@ Decided:
 - A module's promises are its interface spec: "never guesses", "never
   half-written", "stops only between files" are the guarantees of Phases
   2 and 7, written at the top of the module that keeps them.
+
+## 8g. Migration path
+
+Built from today's layout (module names, docstrings and top-level names
+only): about 4,700 lines in 22 core modules; `gui/` is empty, so the CLI is
+the only frontend.
+
+**Where today's code goes:**
+
+| Today | Target |
+|---|---|
+| `engine.py` (config, a scanned tree held in memory, jobs, actions) | Wiring to `compose`; each action to its `application/` service; the tree to `Overview` and `FolderView`; the held state dropped (7i) |
+| `jobs.py` (worker thread, progress, cancel, job log) | Progress and cancel to `RunWatch` (7d); the job log to `FileRunLog`; the thread to the client |
+| `actions/tidy`, `publish`, `archive`, `rename`, `new_batch` | `application/tidying`, `publishing`, `archiving`, `renaming`, `starting_batch` |
+| `actions/apps.py` | `application/opening`, `domain/command_template`, `adapters/os_external_apps` |
+| `actions/_moves.py`, `file_utils.py` | `adapters/builtin_transfer` (safe moves, re-check, prune); the merge preview to archive's blockers |
+| `actions/_base.py` (`ActionPlan`, `Question`, answers, fingerprint) | Typed previews and choices replace generic questions and answers; `fingerprint` to `domain/` |
+| `library/layout.py` | `domain/batch` (name format), `domain/darkroom` (folder kinds, recognition); device-name safety to `filesystem/names` |
+| `library/media.py` | Classification to `domain/media`; `collect_files_to_tidy`, `is_untidy` to `domain/tidy_recipe` |
+| `library/tree.py`, `_scan.py` | `domain/folder_view` (`FolderView`, `Counts`, `FolderKind.allows`); the scan to `Darkroom` |
+| `library/_resolve.py` | `Darkroom` (`DarkroomPath`, `on_disk`); case-insensitive names to `filesystem/names` |
+| `paths.translate_path` | `Showroom.path_for`, `Archive.path_for` |
+| `user_config.py` | `domain/settings`, `application/setting_up`, `adapters/yaml_settings_store` |
+| `logging_config.py` | `compose/logging.py` |
+
+Decided, from reading the code:
+
+- **The settings stay YAML**: today's file is YAML, and 7k's TOML was
+  chosen without checking. The adapter is `YamlSettingsStore`; no user's
+  config needs converting, and a later change of format is one adapter.
+- **Two domain files added to 8b's list**: `domain/media` (photo and video
+  classification, shared by see, tidy and cull, apart from the recipe) and
+  `domain/fingerprint` ("the plan is honoured", domain in Phase 5). Both
+  sit below the use cases, which may not share code among themselves (R8).
+- **`compose` becomes a small package**: `compose/__init__.py` with
+  `build_core` and `open_setup`, and `compose/logging.py` with the app log's
+  setup (file sink, retention), exported through the front door. The level
+  is the client's (7k); the shared setup is wiring.
+- **The worker thread leaves the core.** `run` is a plain blocking call
+  that takes a `RunWatch`; the CLI calls it directly, the GUI runs it on
+  its own thread. The job slot (`JobSlot`, `JobBusyError`) goes away.
+
+**The order: grow the new core beside the old one, bottom layer first.**
+After each step the old modules delegate to the new ones, so the CLI keeps
+working. Tests marked `contract` ("user-visible behaviour the core
+redesign must keep") are the gate after every step.
+
+| Step | Move | Why at this point |
+|---|---|---|
+| M1 | `filesystem/`: `names`, `folders` | No dependencies; everything above stands on it |
+| M2 | `domain/`, biggest leaks first: `tidy_recipe` (today across `media.py` and `tidy.py`, scenario 2), then `showroom` and `archive` (today one shared function, scenarios 1 and 4), then the rest | Where Phase 5 found the most scattering |
+| M3 | `ports/` and `adapters/`: transfer, run log, external apps, settings store | Use cases need them before they move |
+| M4 | `application/`, one use case per step: tidying first (the reference shape), then publish, archive, rename, new batch, opening, overview, set up; each `Engine` method then delegates | Small, reversible steps |
+| M5 | `compose/` and the front door; the CLI switches from `Engine` to `Core`; the thread moves to the client | Once every service exists |
+| M6 | Delete `engine.py`, `jobs.py`, `actions/`, `library/`, `file_utils.py`, `paths.py`, `user_config.py`; turn on the six contracts (8d) | `lint-imports` passing all six is done |
+| M7 | Write `docs/architecture.md`; rewrite AGENTS.md (8f) | They describe the finished layout |
+
+- **Each step is its own PR against `dev-core-split`.** Fixes landing on
+  `dev` meanwhile touch the old modules; while they delegate, it is
+  visible where each fix must be ported (the AGENTS.md porting rule).
+- The approach is the strangler fig: the new code grows inside the old
+  until the old shell can be removed, so the branch is never broken for
+  long and keeps merging `dev`.

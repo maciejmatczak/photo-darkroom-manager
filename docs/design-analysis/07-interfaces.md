@@ -1086,14 +1086,15 @@ class SettingUp:                         # application service
     def store(self, settings: Settings) -> SetupState: ...  # AreasOverlap
 ```
 
-The adapter is a TOML file in the user's config folder (`platformdirs`).
+The adapter is a YAML file in the user's config folder (`platformdirs`):
+the format already in use *(corrected in 8g; first written as TOML)*.
 
 The composition root, shared by both clients. *Corrected in 8c*: the
 client first built `TomlSettingsStore` itself, which let a frontend import
 an adapter; `open_setup()` builds it inside the core.
 
 ```python
-setting_up = open_setup()               # builds TomlSettingsStore inside
+setting_up = open_setup()               # builds YamlSettingsStore inside
                                         # works before set up
 settings = setting_up.current()
 state = setting_up.check(settings) if settings else NOT_SET_UP
@@ -1185,7 +1186,7 @@ each piece lives is in [08-structure.md](08-structure.md).
 | `FileTransfer` | `run(moves, watch, run_log) -> TransferResult`; `remove_empty_folders(under, run_log) -> list[Path]` | `BuiltinTransfer`, `RcloneTransfer` | 7d, 7f, 7g |
 | `RunLog` | `start(action, path) -> RunLogger` (a context manager) | `FileRunLog` | 7d |
 | `ExternalApps` | `start(command)`; `show_folder(path)` | `OsExternalApps` | 7j |
-| `SettingsStore` | `load() -> Settings or None`; `save(settings)` | `TomlSettingsStore` | 7k |
+| `SettingsStore` | `load() -> Settings or None`; `save(settings)` | `YamlSettingsStore` | 7k |
 
 Infrastructure without a port: `folders` (`rename`, `create`), and the app
 log (`structlog.get_logger(__name__)`). Composition root: `open_setup()`
