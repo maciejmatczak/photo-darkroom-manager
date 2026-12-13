@@ -31,7 +31,7 @@ different), **sequence** (steps in an order).
 | Every folder the app creates has a safe name | Rule | New batch |
 | Names within one parent are unique on every supported system (Windows, Unix, possibly macOS); for folders and files *(refined in Phase 5)* | Rule | New batch, rename, tidy, publish, archive |
 | When two names count as the same on each system: letter case, possibly Unicode forms *(Phase 5)* | Rule | New batch, rename, tidy, publish, archive |
-| A batch's name is shared across areas; renaming may later need to follow in the showroom and archive | Rule | Rename, publish, archive |
+| A batch's name is shared across areas; renaming may later need to follow in the showroom and archive *(Phase 9: by moves, never replacing; other areas first, the darkroom last)* | Rule | Rename, publish, archive |
 
 ## The darkroom view
 

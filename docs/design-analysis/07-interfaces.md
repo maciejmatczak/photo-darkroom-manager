@@ -779,7 +779,11 @@ Decided:
 - **When rename follows into the showroom and archive** (scenario 4), the
   preview gains `showroom` and `archive` fields (fixed groups, 7c) and
   `run` gains steps across areas. Then a run can stop halfway, and a run
-  log earns its place. Only `Renaming` changes.
+  log earns its place. Only `Renaming` changes. *Corrected in Phase 9
+  (F5)*: in each area it is a folder rename or, into an existing folder, a
+  merge with clashes; the other areas go first and the darkroom last, so
+  running it again finishes an interrupted rename; unreachable areas are
+  refused up front. It touches `Renaming` and the clients' display (9f).
 - A year folder emptied by the move is left in place (walkthrough 4);
   removing it later is one more step in `run`.
 

@@ -40,7 +40,7 @@ processes, onboarding, and a bug hunt.
 | F2 | The archive pre-check needs "what is publishable", which R8 forbids importing from publish | High | Valid | Fixed (9c) |
 | F3 | Whether to confirm sits in the clients | Medium-high | Valid | Fixed (9d) |
 | F4 | A crash between swap-in and removing the source leaves the file in both places; temp files unpromised | Medium | Valid | Fixed (9e) |
-| F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Open |
+| F5 | Rename following into the archive contradicts "the archive only grows"; the showroom rename is a merge | Medium | Valid | Fixed (9f) |
 | F6 | The cleanup on the transfer port is justified by rclone, which adds nothing for a local folder | Medium-low | Partly | Open |
 | F7 | Two runs at once has no owner once the job slot goes | Medium | Valid | Open |
 | F8 | Availability is combined in the clients; an offline NAS blocks darkroom-only use cases | Medium | Valid | Open |
@@ -292,3 +292,46 @@ Decided:
 - The move is now idempotent: running it again after any crash gives the
   right result, with no journal and no recovery path.
 - Changed: 7d, 7e, 7f; 8a, 8b, 8f; the knowledge inventory (two rules).
+
+## 9f. F5: rename following into the showroom and archive
+
+A future feature (scenario 4), but 7g claimed it would touch only
+`Renaming`. Three things contradicted that: the archive's promise ("it
+only grows"), the showroom's shared batch folders (a rename can be a
+merge), and the NAS going offline partway.
+
+**The archive's promise, restated as the guarantee it protects.** The
+archive holds source material and is backed up: what matters is that it
+never loses a file and never overwrites one. A rename does neither.
+
+| Option | Verdict |
+|---|---|
+| The archive is reorganised by moves, never by replacing | Chosen (the user's decision) |
+| The archive keeps the old name | Rejected: breaks "a batch's name is shared across areas"; a batch could no longer be found there by its current name |
+| Each rename asks which areas follow | Rejected: a question with no good default, on every rename |
+
+The Phase 2 promise becomes: never loses or replaces a file; may be
+reorganised by moving.
+
+Decided, for when the feature is built:
+
+- **In each area, a folder rename when possible, a merge when not.** The
+  showroom's layout is `YEAR/BATCH/DEVICE`, so renaming device A's batch
+  moves only `YEAR/OLD/A` to `YEAR/NEW/A`; other devices stay under `OLD`.
+  If the new folder does not exist: one atomic rename (`folders`). If it
+  does: a per-file transfer into it, with clashes and stop or skip, never
+  replace, as archive already merges.
+- **The other areas first, the darkroom last.** The darkroom name is the
+  batch's id. If the NAS fails partway, the batch keeps its old name, and
+  running the rename again finishes it: files already moved are identical
+  at their targets, so they are "already there" (9e). No journal, no undo.
+- **Unreachable areas are checked first**: with the NAS offline, the
+  rename refuses before starting rather than failing halfway (with F8's
+  split between configured and reachable).
+- **The run log earns its place**, as 7g expected: a run across areas can
+  stop partway.
+- **Scenario 4 re-scored**: `Renaming` (the plan across areas, the order,
+  the run log) and the clients' display of the new groups. Everything else
+  exists: `path_for` in each area, the file transfer, `folders.rename`,
+  `same_content`.
+- Changed: Phase 2 (the archive's promise), 7g, the knowledge inventory.

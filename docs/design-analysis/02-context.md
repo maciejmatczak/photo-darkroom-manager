@@ -16,7 +16,7 @@ template, an OS call, a filesystem) is a design question for later phases.
 | `[config]` | Settings | Stored when the user changes them | The only thing the app owns |
 | `[darkroom]` | Everything: tree, files, counts | Create, rename, move within and out | Work in progress; shared with other tools |
 | `[showroom]` | Whether targets exist; later, published batches | Add files; replace only when the user chooses | Immich reads it; files must be complete |
-| `[archive]` | Whether targets exist; what blocks a merge | Add files only, never replace | Backed up; it only grows |
+| `[archive]` | Whether targets exist; what blocks a merge | Add files, never replace; *(Phase 9)* reorganised by moves when a rename follows | Backed up; never loses or replaces a file *(Phase 9: first written "it only grows")* |
 | `[external app]` | Nothing back | Start a program on a folder | Cull app, edit app, file manager |
 | `[log]` | Nothing today | A record of each run that moves files | Must survive a crash mid-run |
 
