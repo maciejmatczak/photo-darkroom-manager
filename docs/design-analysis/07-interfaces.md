@@ -237,7 +237,8 @@ class FileTransfer(Protocol):            # port (MoveFiles in Phase 6)
 
 
 class RunWatch(Protocol):                # given by the client
-    def progress(self, done: int, total: int) -> None: ...
+    def progress(self, done: int, total: int,
+                 current: Path | None) -> None: ...   # current: 8i
     def cancelled(self) -> bool: ...
 
 
@@ -1122,7 +1123,7 @@ class Settings:                          # value object (domain)
     archive: Path
     cull_command: CommandTemplate | None = None
     edit_command: CommandTemplate | None = None
-    transfer: TransferKind = TransferKind.INTERNAL   # or RCLONE (Phase 6)
+    transfer: TransferKind = TransferKind.BUILTIN    # or RCLONE (8i)
 
 
 class SettingsStore(Protocol):           # port

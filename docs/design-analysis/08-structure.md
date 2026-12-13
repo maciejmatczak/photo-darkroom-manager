@@ -560,3 +560,17 @@ except Refusal as refusal:
 Asking a migration session to report gaps instead of fixing them quietly
 kept the documents authoritative: import cycles (1, 2) only show once the
 modules exist, and paper design cannot catch them.
+
+## 8i. Corrections from the migration (M3)
+
+The M3 session, building `core/ports/` and `core/adapters/`, reported six
+gaps. Decided:
+
+| # | Found | Decided |
+|---|---|---|
+| 1 | `SettingsStore.load()` could not report a file that exists but is broken, or a missing required setting | `SettingsUnreadable(problems)` on the port, keyed by setting or `file`; `SettingUp` reports it (M4) |
+| 2 | `RunLogger` was never defined | A small value in `ports/run_log`: a logger with `info` and `warning`, and its `path`; structlog stays out of the ports |
+| 3 | What "verify" checks after a copy | The size, as today: a hash would re-read every file from the NAS. `same_content` still hashes, only to detect an identical target (9e) |
+| 4 | `RunWatch.progress(done, total)` has no current file, so the CLI would lose the name it shows today | `progress(done, total, current: Path \| None)` (7d) |
+| 5 | Where the CLI keeps `log_level` after the migration | Decided in M5, when the CLI moves; until then the settings store keeps keys it does not own |
+| 6 | 7k says `TransferKind.INTERNAL` | `TransferKind.BUILTIN`, matching `BuiltinTransfer` (8b) |

@@ -40,7 +40,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
 | 9. Complexity review | Done (9a-9j): every finding settled |
-| Migration (8g) | M1 merged (82c71e2); M2 merged (c881591); M3 done (ports, adapters, transfer contract suite), not yet merged; corrections and the `Refusal` base recorded (8h) |
+| Migration (8g) | M1 (82c71e2), M2 (c881591), M3 (f82d1db) merged; corrections recorded (8h, 8i); M4 next |
 
 ## Working rules
 
