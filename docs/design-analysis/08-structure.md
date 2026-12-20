@@ -574,3 +574,20 @@ gaps. Decided:
 | 4 | `RunWatch.progress(done, total)` has no current file, so the CLI would lose the name it shows today | `progress(done, total, current: Path \| None)` (7d) |
 | 5 | Where the CLI keeps `log_level` after the migration | Decided in M5, when the CLI moves; until then the settings store keeps keys it does not own |
 | 6 | 7k says `TransferKind.INTERNAL` | `TransferKind.BUILTIN`, matching `BuiltinTransfer` (8b) |
+
+## 8j. Corrections from the migration (M4)
+
+| # | Found | Decided |
+|---|---|---|
+| 1 | 7j's token `first_image`; the code and template contract use `first_image_in_folder` | `first_image_in_folder` |
+| 2 | 7j looks for the first image in the folder, then its `PHOTOS`; today's contract test refuses a folder with images only in `PHOTOS/` | **The design holds**: look in the folder, then its `PHOTOS` (the user's decision). The contract test changes in M5 |
+| 3 | `Overview.actions` needs to know whether culling and editing are set; R8 stops it importing `Opening` | `Overview(darkroom, recipe, culling=..., editing=...)`, given by `compose` |
+| 4 | `Overview.darkroom()` clashes with a `self.darkroom` attribute | The attribute is private |
+| 5 | `Overview.folder()` on a missing folder | `NoSuchFolder(Refusal)`, added to the refusals |
+| 6 | Untidy marks | Buckets can show as untidy too (`TidyRecipe.is_untidy`); the old scan marked only batches and subfolders |
+| 7 | `SettingUp` reports `SettingsUnreadable` (8i) but had no call for it | `SettingUp.state()`: `NOT_SET_UP`, an unreadable store's problems, or `check` |
+| 8 | The type of `Setting` | `str`, so the store and `Settings.problems()` stay generic |
+| 9 | A command with bad quoting | The adapter raises `AppFailed`; the old `actions/apps.py` maps it to a refusal until M5 |
+
+`overview` and `setting_up` are not yet behind `Engine`: they move with the
+stateful tree and the config handling in M5.

@@ -1284,4 +1284,5 @@ preview and report.
 | `AreasOverlap` | `SettingUp.store` | 7k |
 | `NotReady(problems)` | `build_core`, given settings that fail `Settings.problems()` | 9j |
 | `RunInProgress(action, since)` | Every changing `run`, through `runs.exclusive` (8h) | 9g, 8h |
+| `NoSuchFolder` | `Overview.folder` | 8j |
 | `AreaUnreachable(area)` | `prepare` of publish, archive, rename-follow | 9h |
