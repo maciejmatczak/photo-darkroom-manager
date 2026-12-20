@@ -71,6 +71,35 @@ type = "forbidden"
 source_modules = ["photo_darkroom_manager.core"]
 forbidden_modules = ["nicegui", "webview"]
 
+[[tool.importlinter.contracts]]
+name = "Only the core reaches inside the core"
+type = "protected"
+protected_modules = ["photo_darkroom_manager.core.*"]
+allowed_importers = ["photo_darkroom_manager.core"]
+
+[[tool.importlinter.contracts]]
+name = "Inside the core, imports point down"
+type = "layers"
+layers = [
+    "compose",
+    "application | adapters",
+    "ports",
+    "domain",
+    "filesystem",
+]
+containers = ["photo_darkroom_manager.core"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Use cases never import each other"
+type = "independence"
+modules = ["photo_darkroom_manager.core.application.*"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters never import each other"
+type = "independence"
+modules = ["photo_darkroom_manager.core.adapters.*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
