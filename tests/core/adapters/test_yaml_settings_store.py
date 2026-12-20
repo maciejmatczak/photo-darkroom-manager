@@ -16,7 +16,6 @@ from photo_darkroom_manager.core.adapters.yaml_settings_store import (
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
 from photo_darkroom_manager.core.domain.settings import Settings, TransferKind
 from photo_darkroom_manager.core.ports.settings_store import FILE, SettingsUnreadable
-from photo_darkroom_manager.core.user_config import UserConfig
 
 
 def _settings(roots: Roots, **values: Any) -> Settings:
@@ -75,14 +74,17 @@ def test_save_keeps_keys_it_does_not_own_and_leaves_out_defaults(
     }
 
 
-def test_a_saved_file_is_still_read_by_the_old_user_config(
+def test_a_saved_file_is_plain_yaml_with_the_commands_as_text(
     tmp_path: Path, roots: Roots
 ) -> None:
     store = YamlSettingsStore(tmp_path)
     store.save(_settings(roots, cull_command=CommandTemplate("cull {folder}")))
-    config = UserConfig(store.file)
-    assert config.load() == []
-    assert config.get_valid("cull_command") == "cull {folder}"
+    assert _data(store) == {
+        "darkroom": str(roots.darkroom),
+        "showroom": str(roots.showroom),
+        "archive": str(roots.archive),
+        "cull_command": "cull {folder}",
+    }
 
 
 def test_a_folder_is_read_as_a_full_path(tmp_path: Path) -> None:
@@ -131,6 +133,13 @@ def test_a_file_that_is_not_a_mapping_is_unreadable(
     with pytest.raises(SettingsUnreadable) as unreadable:
         YamlSettingsStore(tmp_path).load()
     assert problem in unreadable.value.problems[FILE]
+
+
+def test_a_file_that_cannot_be_read_is_unreadable(tmp_path: Path) -> None:
+    (tmp_path / FILE_NAME).mkdir()  # a folder where the file should be
+    with pytest.raises(SettingsUnreadable) as unreadable:
+        YamlSettingsStore(tmp_path).load()
+    assert "cannot read" in unreadable.value.problems[FILE]
 
 
 def test_saving_over_a_broken_file_replaces_it(tmp_path: Path, roots: Roots) -> None:

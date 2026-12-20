@@ -21,11 +21,10 @@ from photo_darkroom_manager.core.filesystem.names import is_safe_name
 __all__ = ["Batch", "BatchDate", "InvalidName", "NameChange"]
 
 
-class InvalidName(Refusal, ValueError):
+class InvalidName(Refusal):
     """A device name, date or title cannot be part of a batch's path.
 
-    The message names the part and the value given. A ``ValueError`` too,
-    for the old modules that still catch one.
+    The message names the part and the value given.
     """
 
 

@@ -51,7 +51,7 @@ def cleanup_old_logs(
     """Delete log files in *logs_dir* older than *retention_days*.
 
     Only files directly in *logs_dir* are considered; logs in its subfolders
-    (such as job logs) are kept.
+    (such as the run logs) are kept.
     """
     if not logs_dir.is_dir():
         return

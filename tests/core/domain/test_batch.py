@@ -61,7 +61,16 @@ def test_a_folder_name_is_read_and_written_back(name: str, batch: Batch) -> None
 
 
 @pytest.mark.parametrize(
-    "name", ["2026-10Walk", "Undated", "2026-1 Walk", "2026-10 Trip & Co"]
+    "name",
+    [
+        "2026-10Walk",
+        "Undated",
+        "2026-1 Walk",
+        "2026-10 Trip & Co",
+        "2026-13 Walk",
+        "2026-00 Walk",
+        "2026-01foo",
+    ],
 )
 def test_a_name_that_is_not_a_batch_is_refused(name: str) -> None:
     with pytest.raises(InvalidName):

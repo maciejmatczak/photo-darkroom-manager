@@ -100,3 +100,27 @@ def test_open_setup_keeps_the_settings_in_the_given_folder(tmp_path: Path) -> No
     settings = _settings(tmp_path)
     assert setup.store(settings).ready
     assert open_setup(tmp_path / "config").current() == settings
+
+
+def test_without_folders_given_the_user_s_own_are_used(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    assert open_setup().store(settings).ready
+    assert (tmp_path / "config" / "config.yaml").is_file()
+
+    batch = settings.darkroom / "Camera" / "2026" / "2026-10 Walk"
+    batch.mkdir(parents=True)
+    (batch / "a.jpg").write_bytes(b"a")
+    core = build_core(settings)
+    path = core.overview.darkroom().children[0].children[0].children[0].path
+    preview = core.tidying.prepare(path)
+
+    class Quiet:
+        def progress(self, done: int, total: int, current: Path | None) -> None:
+            pass
+
+        def cancelled(self) -> bool:
+            return False
+
+    core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, Quiet())
+    assert any((tmp_path / "logs" / "runs").iterdir())
+    assert (tmp_path / "data").is_dir()

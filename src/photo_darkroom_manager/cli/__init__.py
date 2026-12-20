@@ -1,4 +1,4 @@
-"""The ``darkroom`` (alias ``dr``) command-line tool over the core engine."""
+"""The ``darkroom`` (alias ``dr``) command-line tool over the core's front door."""
 
 from __future__ import annotations
 

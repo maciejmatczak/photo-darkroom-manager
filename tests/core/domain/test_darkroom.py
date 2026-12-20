@@ -30,6 +30,9 @@ WALK = Batch("Camera", BatchDate(2026, 10), "Walk")
         ("Camera", FolderKind.DEVICE),
         ("Camera/2026", FolderKind.YEAR),
         ("Camera/notes", FolderKind.UNRECOGNISED),
+        ("Camera/abcd", FolderKind.UNRECOGNISED),
+        ("Camera/202", FolderKind.UNRECOGNISED),
+        ("Camera/20260", FolderKind.UNRECOGNISED),
         ("Camera/notes/2026", FolderKind.UNRECOGNISED),
         ("Camera/2026/Undated", FolderKind.UNRECOGNISED),
         ("Camera/2026/2026-10 Walk", FolderKind.BATCH),
@@ -121,3 +124,27 @@ def test_a_new_batch_gets_its_folder_and_publish(tmp_path: Path) -> None:
     folder = tmp_path / "Camera" / "2026" / "2026-10 Walk"
     assert Darkroom(tmp_path).new_batch_folders(WALK) == [folder, folder / "PUBLISH"]
     assert list(tmp_path.iterdir()) == []
+
+
+def test_id_of_collapses_dots_and_stays_inside(tmp_path: Path) -> None:
+    (tmp_path / "Camera" / "2026-x").mkdir(parents=True)
+    darkroom = Darkroom(tmp_path)
+    climbing = tmp_path / "Camera" / "2026-x" / ".."
+    assert darkroom.id_of(climbing) == darkroom_path("Camera")
+    with pytest.raises(OutsideDarkroom):
+        darkroom.id_of(tmp_path / "..")
+
+
+def test_a_sibling_named_like_the_root_with_more_is_outside(tmp_path: Path) -> None:
+    root = tmp_path / "darkroom"
+    root.mkdir()
+    with pytest.raises(OutsideDarkroom):
+        Darkroom(root).id_of(tmp_path / "darkroom-old" / "Camera")
+
+
+def test_a_folder_typed_in_lower_case_gets_its_name_on_disk(tmp_path: Path) -> None:
+    (tmp_path / "Camera" / "2026" / "2026-10 Walk" / "PUBLISH").mkdir(parents=True)
+    typed = tmp_path / "camera" / "2026" / "2026-10 walk" / "publish"
+    assert Darkroom(tmp_path).id_of(typed) == darkroom_path(
+        "Camera/2026/2026-10 Walk/PUBLISH"
+    )

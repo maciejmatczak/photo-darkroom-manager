@@ -3,28 +3,20 @@
 import os
 import shutil
 import subprocess
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import pytest
 import yaml
 
+from photo_darkroom_manager.core import Core, Settings, build_core
 from photo_darkroom_manager.core.compose.logging import reset_logging_state_for_tests
-from photo_darkroom_manager.core.engine import (
-    CONFIG_PATH_ENV,
-    LOG_LEVEL_ENV,
-    Engine,
-    NodeActionResult,
-)
-
-MakeEngine = Callable[..., Engine]
 
 
 @dataclass(frozen=True, slots=True)
 class Roots:
-    """Temp library roots a test engine is configured with."""
+    """Temp library roots a test is set up with."""
 
     darkroom: Path
     showroom: Path
@@ -45,36 +37,6 @@ def write_config(path: Path, roots: Roots | None = None, **values: object) -> Pa
     return path
 
 
-def run_planned(
-    engine: Engine,
-    name: str,
-    node_id: str,
-    answers: dict[str, str] | None = None,
-    **inputs: Any,
-) -> NodeActionResult:
-    """Prepare and execute a planned action through *engine*; wait for it.
-
-    Args:
-        engine: The engine to run it on.
-        name: The action's name in its engine calls, e.g. ``archive`` for
-            ``action_prepare_archive`` and ``action_archive``.
-        node_id: The node to prepare it on.
-        answers: The answers to the plan's questions.
-        inputs: The action's own inputs, e.g. ``date=``.
-
-    Raises:
-        Exception: The error that ended the job ``failed``.
-    """
-    plan = getattr(engine, f"action_prepare_{name}")(node_id, **inputs)
-    getattr(engine, f"action_{name}")(plan, answers)
-    view = engine.job_wait(10)
-    assert view is not None and view.finished, view
-    if view.state == "failed" and (error := engine._jobs.exception) is not None:
-        raise error
-    assert isinstance(view.result, NodeActionResult), view
-    return view.result
-
-
 def link_dir(link: Path, target: Path) -> None:
     """Make *link* a directory symlink to *target* (a junction on Windows)."""
     try:
@@ -90,89 +52,6 @@ def link_dir(link: Path, target: Path) -> None:
             check=True,
             capture_output=True,
         )
-
-
-def engine_for(roots: Roots, **values: object) -> Engine:
-    """Engine over a config next to the darkroom root, naming *roots*."""
-    config = roots.darkroom.parent / "config.yaml"
-    return Engine(write_config(config, roots, **values))
-
-
-@pytest.fixture(autouse=True)
-def _isolate_environment(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> Iterator[None]:
-    """Keep tests away from the user's config, logs and env overrides."""
-    monkeypatch.delenv(CONFIG_PATH_ENV, raising=False)
-    monkeypatch.delenv(LOG_LEVEL_ENV, raising=False)
-    monkeypatch.setattr(
-        "photo_darkroom_manager.core.engine.default_logs_dir",
-        lambda: tmp_path / "logs",
-    )
-    for module, name, folder in (
-        ("compose.logging", "user_log_dir", "logs"),
-        ("compose", "user_log_dir", "logs"),
-        ("compose", "user_data_dir", "data"),
-        ("compose", "user_config_dir", "config"),
-    ):
-        monkeypatch.setattr(
-            f"photo_darkroom_manager.core.{module}.{name}",
-            lambda *_a, _folder=folder, **_k: str(tmp_path / _folder),
-        )
-    yield
-    reset_logging_state_for_tests()
-
-
-def _remove_gitkeep_files(root: Path) -> None:
-    """Strip placeholder files used only so empty dirs stay in git."""
-    for path in root.glob("**/.gitkeep"):
-        path.unlink()
-
-
-@dataclass(frozen=True, slots=True)
-class PhotoSetup:
-    """Writable three-root layout (darkroom / showroom / archive) plus helpers."""
-
-    roots: Roots
-    engine: Engine
-
-    def darkroom_has_dir(self, relative: Path) -> Path:
-        """Resolve ``relative`` under darkroom; assert it exists as a directory."""
-        path = self.roots.darkroom / relative
-        assert path.is_dir(), (
-            "Missing tests/data darkroom fixtures; run "
-            "`uv run python tests/data/create_test_data_fixtures.py` "
-            "from the repo root."
-        )
-        return path
-
-
-@pytest.fixture
-def data_dir() -> Path:
-    """Path to the committed tests/data tree (read-only source)."""
-    return Path(__file__).resolve().parent / "data"
-
-
-@pytest.fixture
-def photo_setup(tmp_path: Path, data_dir: Path) -> PhotoSetup:
-    """Copy ``tests/data`` into ``tmp_path``; return a :class:`PhotoSetup` wrapper.
-
-    Mirrors a real install: writable darkroom, showroom, and archive trees built
-    from the shared fixture scaffold.
-    """
-    root = tmp_path / "workspace"
-    shutil.copytree(data_dir, root)
-    _remove_gitkeep_files(root)
-    (
-        root
-        / "darkroom/Camera/2026/2026-03 publish will fail empty publish dir/PUBLISH"
-    ).mkdir(exist_ok=True)
-    roots = Roots(
-        darkroom=(root / "darkroom").resolve(),
-        showroom=(root / "showroom").resolve(),
-        archive=(root / "archive").resolve(),
-    )
-    return PhotoSetup(roots=roots, engine=engine_for(roots))
 
 
 @pytest.fixture
@@ -205,16 +84,77 @@ def roots(darkroom_root: Path, showroom_root: Path, archive_root: Path) -> Roots
     )
 
 
-@pytest.fixture
-def engine(roots: Roots) -> Engine:
-    """Ready engine over the temp ``roots``."""
-    return engine_for(roots)
+@pytest.fixture(autouse=True)
+def _isolate_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[None]:
+    """Keep tests away from the user's config, logs and data folders."""
+    for module, name, folder in (
+        ("compose.logging", "user_log_dir", "logs"),
+        ("compose", "user_log_dir", "logs"),
+        ("compose", "user_data_dir", "data"),
+        ("compose", "user_config_dir", "config"),
+    ):
+        monkeypatch.setattr(
+            f"photo_darkroom_manager.core.{module}.{name}",
+            lambda *_a, _folder=folder, **_k: str(tmp_path / _folder),
+        )
+    yield
+    reset_logging_state_for_tests()
+
+
+def _remove_gitkeep_files(root: Path) -> None:
+    """Strip placeholder files used only so empty dirs stay in git."""
+    for path in root.glob("**/.gitkeep"):
+        path.unlink()
+
+
+@dataclass(frozen=True, slots=True)
+class PhotoSetup:
+    """Writable three-root layout (darkroom / showroom / archive) plus a core."""
+
+    roots: Roots
+    core: Core
+
+    def darkroom_has_dir(self, relative: Path) -> Path:
+        """Resolve ``relative`` under darkroom; assert it exists as a directory."""
+        path = self.roots.darkroom / relative
+        assert path.is_dir(), (
+            "Missing tests/data darkroom fixtures; run "
+            "`uv run python tests/data/create_test_data_fixtures.py` "
+            "from the repo root."
+        )
+        return path
 
 
 @pytest.fixture
-def make_engine() -> MakeEngine:
-    """Factory: ``make_engine(roots, **values)`` -> ready engine."""
-    return engine_for
+def data_dir() -> Path:
+    """Path to the committed tests/data tree (read-only source)."""
+    return Path(__file__).resolve().parent / "data"
+
+
+@pytest.fixture
+def photo_setup(tmp_path: Path, data_dir: Path) -> PhotoSetup:
+    """Copy ``tests/data`` into ``tmp_path``; return a :class:`PhotoSetup` wrapper.
+
+    Mirrors a real install: writable darkroom, showroom, and archive trees built
+    from the shared fixture scaffold, and a core over them.
+    """
+    root = tmp_path / "workspace"
+    shutil.copytree(data_dir, root)
+    _remove_gitkeep_files(root)
+    (
+        root
+        / "darkroom/Camera/2026/2026-03 publish will fail empty publish dir/PUBLISH"
+    ).mkdir(exist_ok=True)
+    roots = Roots(
+        darkroom=(root / "darkroom").resolve(),
+        showroom=(root / "showroom").resolve(),
+        archive=(root / "archive").resolve(),
+    )
+    settings = Settings(roots.darkroom, roots.showroom, roots.archive)
+    core = build_core(settings, tmp_path / "logs", tmp_path / "data")
+    return PhotoSetup(roots=roots, core=core)
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
