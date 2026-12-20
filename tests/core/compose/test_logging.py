@@ -1,4 +1,4 @@
-"""Tests for photo_darkroom_manager.core.logging_config."""
+"""Tests for photo_darkroom_manager.core.compose.logging."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from photo_darkroom_manager.core.logging_config import (
+from photo_darkroom_manager.core.compose.logging import (
     LOG_FILE_PATTERN,
     RETENTION_DAYS,
     build_log_file_path,

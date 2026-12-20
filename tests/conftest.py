@@ -11,13 +11,13 @@ from typing import Any
 import pytest
 import yaml
 
+from photo_darkroom_manager.core.compose.logging import reset_logging_state_for_tests
 from photo_darkroom_manager.core.engine import (
     CONFIG_PATH_ENV,
     LOG_LEVEL_ENV,
     Engine,
     NodeActionResult,
 )
-from photo_darkroom_manager.core.logging_config import reset_logging_state_for_tests
 
 MakeEngine = Callable[..., Engine]
 

@@ -29,6 +29,7 @@ from photo_darkroom_manager.core.actions import (
     tidy,
 )
 from photo_darkroom_manager.core.actions import archive as archive_action
+from photo_darkroom_manager.core.compose.logging import configure_logging
 from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.showroom import Showroom
@@ -56,7 +57,6 @@ from photo_darkroom_manager.core.library import (
     scan_chain,
     scan_subtree,
 )
-from photo_darkroom_manager.core.logging_config import configure_logging
 from photo_darkroom_manager.core.paths import Area, translate_path
 from photo_darkroom_manager.core.user_config import (
     CONFIG_KEYS,

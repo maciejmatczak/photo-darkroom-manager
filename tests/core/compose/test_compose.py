@@ -1,0 +1,102 @@
+"""The composition root: what build_core and open_setup wire together."""
+
+from pathlib import Path
+
+import pytest
+
+from photo_darkroom_manager.core import (
+    NOT_SET_UP,
+    CommandTemplate,
+    NotReady,
+    Settings,
+    StopOrSkip,
+    build_core,
+    open_setup,
+)
+from photo_darkroom_manager.core.compose import Core
+
+
+def _settings(
+    tmp_path: Path,
+    cull_command: CommandTemplate | None = None,
+    edit_command: CommandTemplate | None = None,
+) -> Settings:
+    darkroom, showroom, archive = (
+        tmp_path / name for name in ("darkroom", "showroom", "archive")
+    )
+    for folder in (darkroom, showroom, archive):
+        folder.mkdir(parents=True)
+    return Settings(darkroom, showroom, archive, cull_command, edit_command)
+
+
+def test_settings_with_problems_are_refused_before_anything_is_built(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(tmp_path / "gone", tmp_path / "show", tmp_path / "arch")
+    with pytest.raises(NotReady) as refused:
+        build_core(settings, tmp_path / "logs", tmp_path / "data")
+    assert "darkroom" in refused.value.problems
+    assert not (tmp_path / "data").exists()
+
+
+def test_every_changing_use_case_shares_one_run_lock(tmp_path: Path) -> None:
+    core = build_core(_settings(tmp_path), tmp_path / "logs", tmp_path / "data")
+    locks = {
+        id(service.run_lock)
+        for service in (
+            core.tidying,
+            core.publishing,
+            core.archiving,
+            core.renaming,
+            core.starting_batch,
+        )
+    }
+    assert len(locks) == 1
+
+
+def test_overview_knows_whether_culling_and_editing_are_set(tmp_path: Path) -> None:
+    off = build_core(_settings(tmp_path / "a"), tmp_path / "l", tmp_path / "d")
+    assert (off.overview.culling, off.overview.editing) == (False, False)
+    on = build_core(
+        _settings(
+            tmp_path / "b",
+            cull_command=CommandTemplate("cull {folder}"),
+            edit_command=CommandTemplate("edit {folder}"),
+        ),
+        tmp_path / "l",
+        tmp_path / "d",
+    )
+    assert (on.overview.culling, on.overview.editing) == (True, True)
+    assert on.opening.culling_enabled and on.opening.editing_enabled
+
+
+def test_a_built_core_runs_a_use_case_on_real_folders(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    batch = settings.darkroom / "Camera" / "2026" / "2026-10 Walk"
+    batch.mkdir(parents=True)
+    (batch / "a.jpg").write_bytes(b"a")
+    core = build_core(settings, tmp_path / "logs", tmp_path / "data")
+    path = core.overview.darkroom().children[0].children[0].children[0].path
+    preview = core.tidying.prepare(path)
+    assert preview.photos == 1 and preview.needs_confirmation
+
+    class Quiet:
+        def progress(self, done: int, total: int, current: Path | None) -> None:
+            pass
+
+        def cancelled(self) -> bool:
+            return False
+
+    report = core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, Quiet())
+    assert report.photos_moved == 1
+    assert (batch / "PHOTOS" / "a.jpg").is_file()
+    assert isinstance(core, Core)
+
+
+def test_open_setup_keeps_the_settings_in_the_given_folder(tmp_path: Path) -> None:
+    setup = open_setup(tmp_path / "config")
+    assert setup.current() is None
+    assert setup.state() == NOT_SET_UP
+    settings = _settings(tmp_path)
+    assert setup.store(settings).ready
+    assert open_setup(tmp_path / "config").current() == settings

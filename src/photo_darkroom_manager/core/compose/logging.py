@@ -1,4 +1,11 @@
-"""structlog setup: file + stderr sinks, levels, log retention."""
+"""The app log's setup: a file sink and a stderr sink, their levels, and how
+long old log files are kept.
+
+Promises: calling ``configure_logging`` again only changes the levels; the
+handlers and the log file of the first call stay. The levels are the
+client's to choose (a flag, a form): the core's settings do not hold them.
+Run logs (one file per changing run) are the run log's, not this one's.
+"""
 
 from __future__ import annotations
 
@@ -12,10 +19,13 @@ from datetime import datetime
 from pathlib import Path
 
 import structlog
+from platformdirs import user_log_dir
 from structlog.processors import TimeStamper, format_exc_info
 from structlog.stdlib import ProcessorFormatter
 from structlog.types import Processor
 
+APP = "photo-darkroom-manager"
+"""The app's name in the user's config, data and log folders."""
 RETENTION_DAYS = 30
 APP_LOGGER_NAME = "photo_darkroom_manager"
 LOG_FILE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_\d+\.log$")
@@ -79,9 +89,13 @@ def _apply_log_levels(level_name: str, console_name: str | None) -> None:
 
 
 def configure_logging(
-    log_level: str = "INFO", *, logs_dir: Path, console_level: str | None = None
+    log_level: str = "INFO",
+    *,
+    logs_dir: Path | None = None,
+    console_level: str | None = None,
 ) -> Path | None:
-    """Configure structlog + stdlib handlers under *logs_dir*.
+    """Configure structlog + stdlib handlers under *logs_dir* (the user's
+    log folder for the app when not given).
 
     The log file gets *log_level*; stderr gets *console_level* when given,
     else *log_level*. Repeat calls only re-apply the levels; handlers and the
@@ -90,6 +104,7 @@ def configure_logging(
     global _configured, _log_file_path, _file_handler, _stderr_handler
 
     level_name = log_level.upper()
+    logs_dir = logs_dir or Path(user_log_dir(APP))
 
     if _configured:
         _apply_log_levels(level_name, console_level)
