@@ -1,7 +1,11 @@
 """The ``darkroom`` command line: parser, dispatch, output and exit codes.
 
-Every command parses its input, calls the engine and renders what comes
-back; no domain rule is decided here.
+Every command parses its input, calls the core through its front door and
+renders what comes back; no domain rule is decided here. A command that
+changes files is two calls: ``prepare`` shows the preview and, when the
+preview says to ask (``needs_confirmation``), stops there unless the user
+said yes in advance (``--yes``) or agreed to a fingerprint from an earlier
+process (``--confirm``); then ``run`` does it, in this process.
 """
 
 from __future__ import annotations
@@ -10,44 +14,49 @@ import argparse
 import json
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
 from typing import Any, TextIO
+
+import structlog
 
 from photo_darkroom_manager.cli import _render
 from photo_darkroom_manager.cli._targets import (
     ID_PREFIX,
     AmbiguousTargetError,
+    OutsideDarkroomError,
     default_target,
+    device_name,
     resolve,
 )
-from photo_darkroom_manager.core.actions import (
-    ActionPlan,
-    ActionRefusedError,
-    ActionResult,
-    Answers,
-    archive,
-    publish,
-    tidy,
+from photo_darkroom_manager.cli._watch import ConsoleWatch, stop_on_interrupt
+from photo_darkroom_manager.core import (
+    DARKROOM,
+    AppFailed,
+    BatchDate,
+    CommandTemplate,
+    Core,
+    DarkroomPath,
+    Fingerprint,
+    NameChange,
+    NoSuchFolder,
+    NotReady,
+    PlanChanged,
+    Refusal,
+    RunInProgress,
+    Settings,
+    SettingsUnreadable,
+    SettingUp,
+    StopOrSkip,
+    StopSkipOrReplace,
+    TransferKind,
+    build_core,
+    configure_logging,
+    open_setup,
 )
-from photo_darkroom_manager.core.engine import (
-    ROOT_KEYS,
-    ActionNotAllowedError,
-    Engine,
-    EngineBusyError,
-    EngineNotReadyError,
-    JobCancelled,
-    NodeActionResult,
-    NodeNotFoundError,
-    PathOutsideDarkroomError,
-)
-from photo_darkroom_manager.core.jobs import JobView
-from photo_darkroom_manager.core.library import NodeId, node_actions
-from photo_darkroom_manager.core.user_config import (
-    ConfigValueError,
-    LogLevel,
-    UnknownConfigKeyError,
-)
+
+log = structlog.get_logger(__name__)
 
 PROG = "darkroom"
 FORMAT_VERSION = 1
@@ -60,18 +69,9 @@ EXIT_NOT_READY = 4
 EXIT_NOT_FOUND = 5
 EXIT_CANCELLED = 130
 
-_OUTCOME_EXIT = {
-    "ok": EXIT_OK,
-    "failed": EXIT_FAILED,
-    "cancelled": EXIT_CANCELLED,
-}
-_WAIT_STEP_S = 0.2
-
-MakeEngine = Callable[[Path | None, LogLevel], Engine]
-
-
-def default_engine(config_path: Path | None, console_level: LogLevel) -> Engine:
-    return Engine(config_path, console_log_level=console_level)
+ROOT_KEYS = ("darkroom", "showroom", "archive")
+CONFIG_KEYS = (*ROOT_KEYS, "cull_command", "edit_command", "transfer")
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 
 @dataclass
@@ -82,22 +82,6 @@ class Reply:
     result: object = None
     text: str = ""
     error: dict[str, object] | None = None
-
-
-@dataclass
-class _Context:
-    args: argparse.Namespace
-    engine: Engine
-    cwd: Path
-    stderr: TextIO
-
-    def target(self) -> NodeId:
-        return resolve(self.args.target, self.cwd, self.engine)
-
-    @property
-    def shows_progress(self) -> bool:
-        isatty = getattr(self.stderr, "isatty", None)
-        return bool(isatty and isatty())
 
 
 class CliError(Exception):
@@ -113,6 +97,59 @@ class CliError(Exception):
         self.fix = fix
 
 
+@dataclass
+class _Context:
+    args: argparse.Namespace
+    cwd: Path
+    stderr: TextIO
+    setup: SettingUp
+    logs_dir: Path | None
+    data_dir: Path | None
+    _settings: Settings | None = field(default=None, init=False)
+    _core: Core | None = field(default=None, init=False)
+
+    def settings(self) -> Settings:
+        """The stored settings; a CliError says how to fix a missing set up."""
+        if self._settings is None:
+            try:
+                stored = self.setup.current()
+            except SettingsUnreadable as unreadable:
+                raise _not_ready(f"the settings cannot be read: {unreadable}") from None
+            if stored is None:
+                raise _not_ready("not set up yet: no settings are stored")
+            self._settings = stored
+        return self._settings
+
+    def core(self) -> Core:
+        """The core for the stored settings.
+
+        Raises:
+            NotReady: The settings have problems.
+        """
+        if self._core is None:
+            self._core = build_core(
+                self.settings(),
+                self.logs_dir / "runs" if self.logs_dir else None,
+                self.data_dir,
+            )
+        return self._core
+
+    def target(self) -> DarkroomPath:
+        return resolve(self.args.target, self.cwd, self.settings().darkroom)
+
+
+def _not_ready(message: str, key: str | None = None) -> CliError:
+    if key in ROOT_KEYS:
+        fix = f"{PROG} config set {key} PATH"
+    elif key in CONFIG_KEYS:
+        fix = f"{PROG} config set {key} VALUE"
+    elif key is None:
+        fix = f"{PROG} config set darkroom PATH showroom PATH archive PATH"
+    else:
+        fix = f"{PROG} status"
+    return CliError(EXIT_NOT_READY, "not_ready", message, fix)
+
+
 # ---------------------------------------------------------------------------
 # Parser
 # ---------------------------------------------------------------------------
@@ -121,7 +158,11 @@ class CliError(Exception):
 def _add_run_options(parser: argparse.ArgumentParser) -> None:
     run = parser.add_mutually_exclusive_group()
     run.add_argument(
-        "--apply", action="store_true", help="run the action as it is prepared now"
+        "--yes",
+        "--apply",
+        dest="yes",
+        action="store_true",
+        help="say yes in advance: run the action as it is prepared now",
     )
     run.add_argument(
         "--confirm",
@@ -130,22 +171,22 @@ def _add_run_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
-_TARGET_HELP = (
-    "node id (id:Camera/2026) or a path in the darkroom; a bare name is tried as both"
-)
+_TARGET_HELP = "id:PATH or a path in the darkroom; a bare name is tried as both"
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROG,
         description=(
-            "Manage the photo darkroom: inspect nodes and run node actions. "
+            "Manage the photo darkroom: inspect folders and run actions. "
             "Commands that change files only preview them unless given "
-            "--apply or --confirm."
+            "--yes or --confirm."
         ),
     )
     parser.add_argument("--json", action="store_true", help="print one JSON document")
-    parser.add_argument("--config", metavar="PATH", help="configuration file to use")
+    parser.add_argument(
+        "--config", metavar="DIR", help="folder holding the settings file (config.yaml)"
+    )
     parser.add_argument(
         "-v",
         "--verbose",
@@ -153,9 +194,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=0,
         help="log more on stderr (-v info, -vv debug)",
     )
+    parser.add_argument(
+        "--log-level",
+        type=str.upper,
+        choices=LOG_LEVELS,
+        default="INFO",
+        metavar="LEVEL",
+        help="level of the log file (default INFO)",
+    )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
-    commands.add_parser("status", help="show whether the engine is ready and why")
+    commands.add_parser("status", help="show whether the settings are ready and why")
 
     config = commands.add_parser("config", help="list, read or change settings")
     config_commands = config.add_subparsers(
@@ -164,17 +213,19 @@ def build_parser() -> argparse.ArgumentParser:
     config_commands.add_parser("list", help="show every setting and its problems")
     get = config_commands.add_parser("get", help="show one setting")
     get.add_argument("key")
-    set_ = config_commands.add_parser("set", help="validate, store and save a value")
-    set_.add_argument("key")
-    set_.add_argument("value")
+    set_ = config_commands.add_parser(
+        "set",
+        help="store settings; the first time, give the three areas together",
+    )
+    set_.add_argument("pairs", nargs="+", metavar="KEY VALUE")
 
     inspect = commands.add_parser(
-        "inspect", help="show a node, its files, issues, actions and children"
+        "inspect", help="show a folder, what it holds, its actions and children"
     )
     inspect.add_argument(
         "target",
         nargs="?",
-        help=_TARGET_HELP + "; default: the current folder, or the root",
+        help=_TARGET_HELP + "; default: the current folder, or the darkroom",
     )
     inspect.add_argument(
         "--depth",
@@ -185,13 +236,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     for name, text in (
-        ("open", "show the node's folder in the file manager"),
-        ("cull", "open the batch in the configured cull_command"),
-        ("edit", "open the batch in the configured edit_command"),
+        ("open", "show the folder in the file manager"),
+        ("cull", "open the folder in the configured cull_command"),
+        ("edit", "open the folder in the configured edit_command"),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("target", help=_TARGET_HELP)
-        _add_run_options(command)
 
     for name, text in (
         ("tidy", "move misplaced photos and videos into PHOTOS/ and VIDEOS/"),
@@ -223,7 +273,7 @@ def build_parser() -> argparse.ArgumentParser:
     new_batch = commands.add_parser(
         "new-batch", help="create a batch (and its device and year) for a device"
     )
-    new_batch.add_argument("target", help="device: " + _TARGET_HELP)
+    new_batch.add_argument("target", help="the device: its name, or a path to it")
     new_batch.add_argument(
         "--date", required=True, metavar="YYYY-MM[-DD]", help="batch date"
     )
@@ -233,98 +283,299 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 # ---------------------------------------------------------------------------
-# Commands
+# Settings commands
 # ---------------------------------------------------------------------------
 
 
+def _stored(setup: SettingUp) -> Settings | None:
+    """The stored settings, ``None`` when there are none or they are unreadable."""
+    try:
+        return setup.current()
+    except SettingsUnreadable:
+        return None
+
+
+def _setting(settings: Settings | None, key: str) -> object:
+    """A setting as the user sees it: text, or ``None`` when not set."""
+    if settings is None:
+        return "builtin" if key == "transfer" else None
+    value = getattr(settings, key)
+    if isinstance(value, CommandTemplate):
+        return value.text
+    if isinstance(value, TransferKind):
+        return value.value
+    return value
+
+
 def _status(ctx: _Context) -> Reply:
-    engine = ctx.engine
-    roots = {key: _render.value_data(getattr(engine, key)) for key in ROOT_KEYS}
-    issues = engine.status_issues
+    state = ctx.setup.state()
+    settings = _stored(ctx.setup)
+    problems = dict(state.problems)
+    if state.ready:
+        status = "ready"
+    elif problems:
+        status = "invalid"
+    else:
+        status = "unconfigured"
+        problems = dict.fromkeys(ROOT_KEYS, "missing")
+    roots = {key: _render.value_data(_setting(settings, key)) for key in ROOT_KEYS}
     data = {
-        "status": engine.status,
-        "detail": engine.status_detail,
-        "config_path": str(engine.config_path),
+        "status": status,
         "roots": roots,
-        "issues": _render.issues_data(issues),
+        "issues": _render.problems_data(problems),
+        "warnings": _render.problems_data(state.warnings),
     }
-    lines = [f"status: {engine.status}", f"config: {engine.config_path}"]
+    lines: list[str] = [f"status: {status}"]
     lines += [f"{key}: {_render.value_text(value)}" for key, value in roots.items()]
-    if issues:
-        lines.append("issues:")
-        lines += _render.issues_text(issues)
+    for title, found in (("issues", problems), ("warnings", state.warnings)):
+        if found:
+            lines.append(f"{title}:")
+            lines += _render.problems_text(found)
     return Reply(EXIT_OK, data, "\n".join(lines))
 
 
 def _config(ctx: _Context) -> Reply:
-    args, engine = ctx.args, ctx.engine
+    args, setup = ctx.args, ctx.setup
+    if args.config_command == "set":
+        return _config_set(ctx)
+    settings = _stored(setup)
     if args.config_command == "list":
-        values = {
-            k: _render.value_data(engine.config_get(k)) for k in engine.config_keys()
-        }
-        issues = engine.config_issues
+        values = {k: _render.value_data(_setting(settings, k)) for k in CONFIG_KEYS}
+        state = setup.state()
         lines = [f"{k}: {_render.value_text(v)}" for k, v in values.items()]
-        if issues:
+        if state.problems:
             lines.append("issues:")
-            lines += _render.issues_text(issues)
-        data = {"values": values, "issues": _render.issues_data(issues)}
+            lines += _render.problems_text(state.problems)
+        data = {"values": values, "issues": _render.problems_data(state.problems)}
         return Reply(EXIT_OK, data, "\n".join(lines))
-    if args.config_command == "get":
-        value = engine.config_get(args.key)
-        data = {"key": args.key, "value": _render.value_data(value)}
-        return Reply(EXIT_OK, data, _render.value_text(value))
-    value: object = args.value
-    if args.key in ROOT_KEYS:
-        value = ctx.cwd / Path(args.value).expanduser()
-    engine.config_set(args.key, value)
-    saved = engine.config_save()
-    stored = engine.config_get(args.key)
-    data = {"key": args.key, "value": _render.value_data(stored), "saved": str(saved)}
-    return Reply(
-        EXIT_OK, data, f"{args.key}: {_render.value_text(stored)}\nsaved: {saved}"
+    if args.key not in CONFIG_KEYS:
+        raise _unknown_key(args.key)
+    value = _setting(settings, args.key)
+    data = {"key": args.key, "value": _render.value_data(value)}
+    return Reply(EXIT_OK, data, _render.value_text(value))
+
+
+def _unknown_key(key: str) -> CliError:
+    return CliError(
+        EXIT_REFUSED,
+        "unknown_key",
+        f"unknown setting: {key}",
+        f"{PROG} config list",
     )
 
 
-def _wait(ctx: _Context) -> JobView:
-    """Wait for the engine's job, drawing progress; cancel it on Ctrl+C."""
-    engine = ctx.engine
-    progress = _render.Progress(ctx.stderr) if ctx.shows_progress else None
-    try:
-        while True:
-            view = engine.job_wait(_WAIT_STEP_S)
-            assert view is not None
-            if view.finished:
-                return view
-            if progress is not None:
-                progress.draw(view)
-    except KeyboardInterrupt:
-        engine.job_cancel()
-        if progress is not None:
-            progress.note("cancelling…")
-        view = engine.job_wait()
-        assert view is not None
-        return view
-    finally:
-        if progress is not None:
-            progress.clear()
+def _parsed(key: str, text: str, cwd: Path) -> object:
+    """A setting's new value from what the user typed."""
+    if key in ROOT_KEYS:
+        return (cwd / Path(text).expanduser()).resolve()
+    if key == "transfer":
+        try:
+            return TransferKind(text)
+        except ValueError:
+            choices = ", ".join(kind.value for kind in TransferKind)
+            raise CliError(
+                EXIT_REFUSED, "invalid_value", f"{key}: must be one of: {choices}"
+            ) from None
+    return CommandTemplate(text) if text.strip() else None
+
+
+def _config_set(ctx: _Context) -> Reply:
+    pairs: list[str] = ctx.args.pairs
+    if len(pairs) % 2:
+        raise CliError(EXIT_USAGE, "usage", "config set takes KEY VALUE pairs")
+    changes: dict[str, object] = {}
+    for key, text in zip(pairs[::2], pairs[1::2], strict=True):
+        if key not in CONFIG_KEYS:
+            raise _unknown_key(key)
+        changes[key] = _parsed(key, text, ctx.cwd)
+
+    stored = _stored(ctx.setup)
+
+    def pick(key: str) -> Any:
+        if key in changes:
+            return changes[key]
+        return getattr(stored, key) if stored else None
+
+    areas = {key: pick(key) for key in ROOT_KEYS}
+    missing = [key for key, value in areas.items() if value is None]
+    if missing:
+        raise CliError(
+            EXIT_REFUSED,
+            "not_set_up",
+            f"not set up yet: also give {', '.join(missing)}",
+            f"{PROG} config set darkroom PATH showroom PATH archive PATH",
+        )
+    settings = Settings(
+        darkroom=areas["darkroom"],
+        showroom=areas["showroom"],
+        archive=areas["archive"],
+        cull_command=pick("cull_command"),
+        edit_command=pick("edit_command"),
+        transfer=pick("transfer") or TransferKind.BUILTIN,
+    )
+    state = ctx.setup.store(settings)
+    values = {k: _render.value_data(_setting(settings, k)) for k in changes}
+    lines = [f"{k}: {_render.value_text(v)}" for k, v in values.items()]
+    lines += _render.problems_text(state.warnings)
+    data = {
+        "values": values,
+        "ready": state.ready,
+        "issues": _render.problems_data(state.problems),
+        "warnings": _render.problems_data(state.warnings),
+    }
+    return Reply(EXIT_OK, data, "\n".join(lines))
+
+
+# ---------------------------------------------------------------------------
+# Folder commands
+# ---------------------------------------------------------------------------
 
 
 def _inspect(ctx: _Context) -> Reply:
-    args, engine = ctx.args, ctx.engine
-    target = args.target
-    requested = default_target(ctx.cwd, engine) if target is None else ctx.target()
-    engine.library_scan_start(requested)
-    job = _wait(ctx)
-    if job.state == "cancelled":
-        raise JobCancelled
-    if job.state == "failed":
-        raise RuntimeError(job.error)
-    node_id = job.result.node_id
-    view = engine.library_node(node_id)
+    args = ctx.args
+    core = ctx.core()
+    darkroom = ctx.settings().darkroom
+    path = default_target(ctx.cwd, darkroom) if args.target is None else ctx.target()
+    view = core.overview.folder(path)
     depth = max(args.depth, 0)
+    actions = core.overview.actions
     return Reply(
-        EXIT_OK, _render.view_data(view, depth), _render.view_text(view, depth)
+        EXIT_OK,
+        _render.view_data(view, actions, depth),
+        _render.view_text(view, actions, depth),
     )
+
+
+def _direct(ctx: _Context) -> Reply:
+    command = ctx.args.command
+    opening = ctx.core().opening
+    path = ctx.target()
+    if command == "open":
+        opening.in_file_manager(path)
+        text = f"ok: opened {_render.shown(path)}"
+    elif command == "cull":
+        opening.for_culling(path)
+        text = f"ok: started culling {_render.shown(path)}"
+    else:
+        opening.for_editing(path)
+        text = f"ok: started editing {_render.shown(path)}"
+    data = {
+        "kind": "result",
+        "action": command,
+        "outcome": "ok",
+        "id": _render.ident(path),
+    }
+    return Reply(EXIT_OK, data, text)
+
+
+# ---------------------------------------------------------------------------
+# Changing commands: prepare, then run
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _Request:
+    """What the user asked for, parsed; each command reads its own part."""
+
+    target: str
+    path: DarkroomPath = DARKROOM
+    change: NameChange = NameChange()
+    device: str = ""
+    date: BatchDate | None = None
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class _Planned:
+    """How one changing command prepares and runs its use case.
+
+    Args:
+        choices: What ``--on-conflict`` may say; ``None``: the use case has
+            no clashes to ask about.
+        prepare: Calls the use case's ``prepare``.
+        run: Calls the use case's ``run``.
+    """
+
+    choices: type[Enum] | None
+    prepare: Callable[[Core, _Request], Any]
+    run: Callable[[Core, _Request, Fingerprint, Any, ConsoleWatch], Any]
+
+
+def _date(request: _Request) -> BatchDate:
+    assert request.date is not None
+    return request.date
+
+
+_PLANNED: dict[str, _Planned] = {
+    "tidy": _Planned(
+        StopOrSkip,
+        lambda core, r: core.tidying.prepare(r.path),
+        lambda core, r, fp, choice, watch: core.tidying.run(r.path, fp, choice, watch),
+    ),
+    "publish": _Planned(
+        StopSkipOrReplace,
+        lambda core, r: core.publishing.prepare(r.path),
+        lambda core, r, fp, choice, watch: core.publishing.run(
+            r.path, fp, choice, watch
+        ),
+    ),
+    "archive": _Planned(
+        StopOrSkip,
+        lambda core, r: core.archiving.prepare(r.path),
+        lambda core, r, fp, choice, watch: core.archiving.run(
+            r.path, fp, choice, watch
+        ),
+    ),
+    "rename": _Planned(
+        None,
+        lambda core, r: core.renaming.prepare(r.path, r.change),
+        lambda core, r, fp, choice, watch: core.renaming.run(r.path, r.change, fp),
+    ),
+    "new-batch": _Planned(
+        None,
+        lambda core, r: core.starting_batch.prepare(r.device, _date(r), r.title),
+        lambda core, r, fp, choice, watch: core.starting_batch.run(
+            r.device, _date(r), r.title, fp
+        ),
+    ),
+}
+
+
+def _request(ctx: _Context) -> _Request:
+    args = ctx.args
+    if args.command == "new-batch":
+        device = device_name(args.target, ctx.cwd, ctx.settings().darkroom)
+        return _Request(
+            target=device,
+            device=device,
+            date=BatchDate.parse(args.date),
+            title=args.title,
+        )
+    path = ctx.target()
+    change = NameChange()
+    if args.command == "rename":
+        date = BatchDate.parse(args.date) if args.date else None
+        change = NameChange(date, args.title, args.no_title)
+    return _Request(target=ID_PREFIX + _render.ident(path), path=path, change=change)
+
+
+def _choice(spec: _Planned, args: argparse.Namespace) -> Any:
+    """The user's answer to clashes: refuse unless ``--on-conflict`` says."""
+    if spec.choices is None:
+        return None
+    given = getattr(args, "on_conflict", None)
+    if given is None:
+        return spec.choices["STOP"]
+    try:
+        return spec.choices(given)
+    except ValueError:
+        allowed = ", ".join(c.value for c in spec.choices if c.value != "stop")
+        raise CliError(
+            EXIT_USAGE,
+            "usage",
+            f"{args.command} does not support --on-conflict {given}; "
+            f"it supports: {allowed}",
+        ) from None
 
 
 def _quote(arg: str) -> str:
@@ -333,13 +584,13 @@ def _quote(arg: str) -> str:
     return '"' + arg.replace('"', '\\"') + '"'
 
 
-def _confirm_argv(args: argparse.Namespace, node_id: NodeId, fp: str) -> list[str]:
+def _confirm_argv(args: argparse.Namespace, request: _Request, fp: str) -> list[str]:
     argv = [PROG]
     if args.json:
         argv.append("--json")
     if args.config:
         argv += ["--config", args.config]
-    argv += [args.command, ID_PREFIX + node_id]
+    argv += [args.command, request.target]
     if getattr(args, "date", None):
         argv += ["--date", args.date]
     if getattr(args, "title", None) is not None:
@@ -351,173 +602,87 @@ def _confirm_argv(args: argparse.Namespace, node_id: NodeId, fp: str) -> list[st
     return [*argv, "--confirm", fp]
 
 
-def _result_reply(
-    command: str,
-    result: ActionResult,
-    node_id: NodeId | None = None,
-    library_refreshed: NodeId | None = None,
-) -> Reply:
-    code = _OUTCOME_EXIT.get(result.outcome, EXIT_FAILED)
-    error: dict[str, object] | None = None
-    if code != EXIT_OK:
-        error = {"kind": result.outcome, "message": result.message}
-    return Reply(
-        code,
-        _render.action_result_data(command, result, node_id, library_refreshed),
-        _render.action_result_text(result, node_id),
-        error,
-    )
-
-
-def _job_reply(command: str, view: JobView) -> Reply:
-    """The finished action job as a reply; a failed job is an internal error."""
-    if isinstance(view.result, NodeActionResult):
-        done = view.result
-        return _result_reply(command, done.result, done.node_id, done.library_refreshed)
-    message = view.error or "the job ended without a result"
-    return Reply(EXIT_FAILED, error={"kind": "failed", "message": message})
-
-
-@dataclass(frozen=True)
-class _PlannedCommand:
-    """How one planned command prepares and executes its action.
-
-    Args:
-        prepare: Calls the action's ``action_prepare_<name>`` on a node.
-        execute: Calls the action's execute call with a plan and answers.
-        conflict_question: The plan question ``--on-conflict`` answers.
-        conflict_choices: What ``--on-conflict`` may say for this command.
-    """
-
-    prepare: Callable[[Engine, argparse.Namespace, NodeId], ActionPlan]
-    execute: Callable[[Engine, Any, Answers], JobView]
-    conflict_question: str | None = None
-    conflict_choices: tuple[str, ...] = ()
-
-
-_PLANNED_COMMANDS: dict[str, _PlannedCommand] = {
-    "tidy": _PlannedCommand(
-        lambda engine, args, node_id: engine.action_prepare_tidy(node_id),
-        lambda engine, plan, answers: engine.action_tidy(plan, answers),
-        tidy.CONFLICTS_QUESTION,
-        ("skip",),
-    ),
-    "archive": _PlannedCommand(
-        lambda engine, args, node_id: engine.action_prepare_archive(node_id),
-        lambda engine, plan, answers: engine.action_archive(plan, answers),
-        archive.EXISTING_QUESTION,
-        ("skip",),
-    ),
-    "publish": _PlannedCommand(
-        lambda engine, args, node_id: engine.action_prepare_publish(node_id),
-        lambda engine, plan, answers: engine.action_publish(plan, answers),
-        publish.EXISTING_QUESTION,
-        ("skip", "replace"),
-    ),
-    "rename": _PlannedCommand(
-        lambda engine, args, node_id: engine.action_prepare_rename(
-            node_id, date=args.date, title=args.title, clear_title=args.no_title
-        ),
-        lambda engine, plan, answers: engine.action_rename(plan, answers),
-    ),
-    "new-batch": _PlannedCommand(
-        lambda engine, args, node_id: engine.action_prepare_new_batch(
-            node_id, date=args.date, title=args.title
-        ),
-        lambda engine, plan, answers: engine.action_new_batch(plan, answers),
-    ),
-}
-
-_DIRECT_COMMANDS: dict[str, Callable[[Engine, NodeId], ActionResult]] = {
-    "open": lambda engine, node_id: engine.action_open(node_id),
-    "cull": lambda engine, node_id: engine.action_cull(node_id),
-    "edit": lambda engine, node_id: engine.action_edit(node_id),
-}
-
-
-def _direct_action(ctx: _Context) -> Reply:
-    command = ctx.args.command
-    result = _DIRECT_COMMANDS[command](ctx.engine, ctx.target())
-    return _result_reply(command, result)
-
-
-def _answers(
-    command: _PlannedCommand, args: argparse.Namespace, plan: ActionPlan
-) -> Answers:
-    """The plan's answers from the command's flags; only for questions it asks."""
-    on_conflict = getattr(args, "on_conflict", None)
-    if on_conflict is None or command.conflict_question is None:
-        return {}
-    if on_conflict not in command.conflict_choices:
-        choices = ", ".join(command.conflict_choices)
-        raise CliError(
-            EXIT_USAGE,
-            "usage",
-            f"{args.command} does not support --on-conflict {on_conflict}; "
-            f"it supports: {choices}",
-        )
-    if command.conflict_question not in plan.questions:
-        return {}
-    return {command.conflict_question: on_conflict}
-
-
-def _planned_action(ctx: _Context) -> Reply:
-    args, engine = ctx.args, ctx.engine
-    command = _PLANNED_COMMANDS[args.command]
-    node_id = ctx.target()
-    plan = command.prepare(engine, args, node_id)
-    answers = _answers(command, args, plan)
-    if plan.nothing_to_do:
-        return Reply(
-            EXIT_OK,
-            _render.action_plan_data(args.command, node_id, plan, None),
-            _render.action_plan_text(plan, None),
-        )
-    confirm = _confirm_argv(args, node_id, plan.fingerprint)
-    plan_data = _render.action_plan_data(args.command, node_id, plan, confirm)
-    if not args.apply and args.confirm is None:
-        return Reply(
-            EXIT_OK,
-            plan_data,
-            _render.action_plan_text(plan, " ".join(_quote(a) for a in confirm)),
-        )
-    if args.confirm is not None and args.confirm != plan.fingerprint:
-        return _refused_plan_reply(
-            plan_data,
-            f"plan changed since {args.confirm} (now {plan.fingerprint}); "
-            "preview again",
-            "preview again, then confirm the new plan",
-        )
-    try:
-        command.execute(engine, plan, answers)
-    except ActionRefusedError as refused:
-        fix = None
-        if command.conflict_question in plan.questions:
-            choices = "|".join(command.conflict_choices)
-            fix = f"choose with --on-conflict {choices}"
-        return _refused_plan_reply(plan_data, refused.message, fix)
-    return _job_reply(args.command, _wait(ctx))
-
-
-def _refused_plan_reply(
-    plan_data: _render.Data, message: str, fix: str | None
-) -> Reply:
-    """A refused execution: the current plan as data, the reason as text."""
+def _refused(data: _render.Data, message: str, fix: str | None = None) -> Reply:
+    """A refused run: the plan as data, the reason as text."""
     error: dict[str, object] = {"kind": "refused", "message": message}
     lines = [f"refused: {message}"]
     if fix is not None:
         error["fix"] = fix
         lines.append(f"fix: {fix}")
-    return Reply(EXIT_REFUSED, plan_data, "\n".join(lines), error)
+    return Reply(EXIT_REFUSED, data, "\n".join(lines), error)
 
 
-_COMMANDS: dict[str, Callable[[_Context], Reply]] = {
-    "status": _status,
-    "config": _config,
-    "inspect": _inspect,
-    **{name: _direct_action for name in _DIRECT_COMMANDS},
-    **{name: _planned_action for name in _PLANNED_COMMANDS},
-}
+def _planned(ctx: _Context) -> Reply:
+    args = ctx.args
+    spec = _PLANNED[args.command]
+    request = _request(ctx)
+    choice = _choice(spec, args)
+    core = ctx.core()
+    preview = spec.prepare(core, request)
+    confirm = _confirm_argv(args, request, preview.fingerprint)
+    asks = preview.needs_confirmation
+    data = _render.preview_data(args.command, preview, confirm if asks else None)
+    if args.confirm is not None:
+        agreed = Fingerprint(args.confirm)
+    elif asks and not args.yes:
+        shown = " ".join(_quote(a) for a in confirm)
+        return Reply(EXIT_OK, data, _render.preview_text(preview, shown))
+    else:
+        agreed = preview.fingerprint
+
+    what = f"{args.command} {_render.shown(preview.path)}"
+    watch = ConsoleWatch(ctx.stderr, what)
+    try:
+        with stop_on_interrupt(watch):
+            report = spec.run(core, request, agreed, choice, watch)
+    except PlanChanged:
+        return _refused(
+            data,
+            f"plan changed since {agreed} (now {preview.fingerprint}); preview again",
+            "preview again, then confirm the new plan",
+        )
+    except Exception as error:
+        if _as_cli_error(error) is not None:
+            raise
+        log.exception("run_failed", command=args.command)
+        return Reply(
+            EXIT_FAILED,
+            _render.preview_data(args.command, preview, None),
+            "",
+            {"kind": "failed", "message": f"{type(error).__name__}: {error}"},
+        )
+    return _report_reply(args, spec, data, report, watch)
+
+
+def _report_reply(
+    args: argparse.Namespace,
+    spec: _Planned,
+    plan_data: _render.Data,
+    report: Any,
+    watch: ConsoleWatch,
+) -> Reply:
+    command = args.command
+    stopped = getattr(report, "stopped", None)
+    if watch.stopped:
+        outcome, code = "cancelled", EXIT_CANCELLED
+    elif getattr(report, "failed", ()):
+        outcome, code = "failed", EXIT_FAILED
+    elif stopped and spec.choices is not None:
+        allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
+        return _refused(
+            plan_data, f"stopped: {stopped}", f"choose with --on-conflict {allowed}"
+        )
+    else:
+        outcome, code = "ok", EXIT_OK
+    error: dict[str, object] | None = None
+    if code != EXIT_OK:
+        error = {"kind": outcome, "message": stopped or "some files failed"}
+    return Reply(
+        code,
+        _render.report_data(command, outcome, report),
+        _render.report_text(outcome, report),
+        error,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -525,68 +690,37 @@ _COMMANDS: dict[str, Callable[[_Context], Reply]] = {
 # ---------------------------------------------------------------------------
 
 
-def _not_ready(engine: Engine, error: EngineNotReadyError) -> CliError:
-    issues = engine.status_issues
-    message = f"engine is {error.status}: {error.detail}"
-    if issues and issues[0].key in engine.config_keys():
-        key = issues[0].key
-        value = "PATH" if key in ROOT_KEYS else "VALUE"
-        message = f"{message} (fix {key!r} first)"
-        return CliError(
-            EXIT_NOT_READY, "not_ready", message, f"{PROG} config set {key} {value}"
-        )
-    return CliError(EXIT_NOT_READY, "not_ready", message, f"{PROG} status")
-
-
-def _as_cli_error(engine: Engine, error: Exception) -> CliError | None:
+def _as_cli_error(error: Exception) -> CliError | None:
     match error:
-        case EngineNotReadyError():
-            return _not_ready(engine, error)
-        case NodeNotFoundError():
-            return CliError(
-                EXIT_NOT_FOUND,
-                "not_found",
-                f"no library node {error.node_id!r}",
-                f"{PROG} inspect to see the nodes",
-            )
-        case PathOutsideDarkroomError():
-            return CliError(
-                EXIT_NOT_FOUND,
-                "outside_darkroom",
-                f"{error.path} is outside the darkroom {error.root}",
-            )
-        case ActionNotAllowedError():
-            allowed = ", ".join(sorted(node_actions(error.kind)))
-            return CliError(
-                EXIT_REFUSED,
-                "not_allowed",
-                str(error),
-                f"actions for a {error.kind}: {allowed}",
-            )
+        case CliError():
+            return error
+        case OutsideDarkroomError():
+            return CliError(EXIT_NOT_FOUND, "outside_darkroom", str(error))
         case AmbiguousTargetError():
             return CliError(
                 EXIT_REFUSED,
                 "ambiguous",
                 str(error),
-                f"use {ID_PREFIX}{error.as_id} or ./{error.text}",
+                f"use {ID_PREFIX}{_render.ident(error.as_id)} or ./{error.text}",
             )
-        case EngineBusyError():
-            return CliError(EXIT_REFUSED, "busy", str(error))
-        case ActionRefusedError():
-            message = error.message
-            if error.details:
-                message = f"{message}\n{error.details}"
-            return CliError(EXIT_REFUSED, "refused", message)
-        case CliError():
-            return error
-        case JobCancelled():
-            return CliError(EXIT_CANCELLED, "cancelled", "cancelled by the user")
-        case ConfigValueError():
-            return CliError(EXIT_REFUSED, "invalid_value", str(error))
-        case UnknownConfigKeyError():
+        case NotReady():
+            key = next(iter(error.problems), None)
+            return _not_ready(f"the settings are not ready: {error}", key)
+        case SettingsUnreadable():
+            return _not_ready(f"the settings cannot be read: {error}", "file")
+        case NoSuchFolder():
             return CliError(
-                EXIT_REFUSED, "unknown_key", str(error), f"{PROG} config list"
+                EXIT_NOT_FOUND,
+                "not_found",
+                str(error),
+                f"{PROG} inspect to see the folders",
             )
+        case RunInProgress():
+            return CliError(EXIT_REFUSED, "busy", str(error))
+        case Refusal():
+            return CliError(EXIT_REFUSED, "refused", str(error))
+        case AppFailed():
+            return CliError(EXIT_FAILED, "failed", str(error))
     return None
 
 
@@ -613,14 +747,25 @@ def _emit(
             stderr.write(f"fix: {reply.error['fix']}\n")
 
 
-def _console_level(verbose: int) -> LogLevel:
-    return "WARNING" if verbose <= 0 else "INFO" if verbose == 1 else "DEBUG"
-
-
 def _command_name(args: argparse.Namespace) -> str:
     if args.command == "config":
         return f"config {args.config_command}"
     return args.command
+
+
+_COMMANDS: dict[str, Callable[[_Context], Reply]] = {
+    "status": _status,
+    "config": _config,
+    "inspect": _inspect,
+    "open": _direct,
+    "cull": _direct,
+    "edit": _direct,
+    **dict.fromkeys(_PLANNED, _planned),
+}
+
+
+def _console_level(verbose: int) -> str:
+    return "WARNING" if verbose <= 0 else "INFO" if verbose == 1 else "DEBUG"
 
 
 def run(
@@ -629,9 +774,21 @@ def run(
     cwd: Path,
     stdout: TextIO,
     stderr: TextIO,
-    make_engine: MakeEngine = default_engine,
+    logs_dir: Path | None = None,
+    data_dir: Path | None = None,
 ) -> int:
-    """Run one command; return its exit code. Never reads input."""
+    """Run one command; return its exit code. Never reads input.
+
+    Args:
+        argv: The command line without the program name.
+        cwd: The folder relative paths are read from.
+        stdout: Where the reply goes.
+        stderr: Where progress and errors go.
+        logs_dir: Where the app log and the run logs go; the user's log
+            folder for the app when not given.
+        data_dir: Where the run lock is kept; the user's data folder for
+            the app when not given.
+    """
     parser = build_parser()
     try:
         with redirect_stdout(stdout), redirect_stderr(stderr):
@@ -639,13 +796,15 @@ def run(
     except SystemExit as exit_:
         return EXIT_OK if exit_.code in (0, None) else EXIT_USAGE
 
-    config_path = cwd / Path(args.config).expanduser() if args.config else None
-    engine = make_engine(config_path, _console_level(args.verbose))
-    ctx = _Context(args, engine, cwd, stderr)
+    configure_logging(
+        args.log_level, logs_dir=logs_dir, console_level=_console_level(args.verbose)
+    )
+    config_dir = cwd / Path(args.config).expanduser() if args.config else None
+    ctx = _Context(args, cwd, stderr, open_setup(config_dir), logs_dir, data_dir)
     try:
         reply = _COMMANDS[args.command](ctx)
     except Exception as error:
-        cli_error = _as_cli_error(engine, error)
+        cli_error = _as_cli_error(error)
         if cli_error is None:
             raise
         info: dict[str, object] = {"kind": cli_error.kind, "message": cli_error.message}

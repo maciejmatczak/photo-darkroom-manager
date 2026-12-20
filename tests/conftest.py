@@ -109,6 +109,16 @@ def _isolate_environment(
         "photo_darkroom_manager.core.engine.default_logs_dir",
         lambda: tmp_path / "logs",
     )
+    for module, name, folder in (
+        ("compose.logging", "user_log_dir", "logs"),
+        ("compose", "user_log_dir", "logs"),
+        ("compose", "user_data_dir", "data"),
+        ("compose", "user_config_dir", "config"),
+    ):
+        monkeypatch.setattr(
+            f"photo_darkroom_manager.core.{module}.{name}",
+            lambda *_a, _folder=folder, **_k: str(tmp_path / _folder),
+        )
     yield
     reset_logging_state_for_tests()
 

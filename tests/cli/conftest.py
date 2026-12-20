@@ -30,6 +30,13 @@ class Cli:
     roots: Roots
     config: Path
     home: Path
+    logs: Path
+    data: Path
+
+    @property
+    def settings_file(self) -> Path:
+        """The settings file inside the config folder."""
+        return self.config / "config.yaml"
 
     def __call__(self, *argv: str, cwd: Path | None = None) -> Run:
         out, err = io.StringIO(), io.StringIO()
@@ -38,6 +45,8 @@ class Cli:
             cwd=cwd or self.home,
             stdout=out,
             stderr=err,
+            logs_dir=self.logs,
+            data_dir=self.data,
         )
         return Run(code, out.getvalue(), err.getvalue())
 
@@ -59,4 +68,7 @@ def home(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def cli(roots: Roots, tmp_path: Path, home: Path) -> Cli:
-    return Cli(roots, write_config(tmp_path / "config.yaml", roots), home)
+    config = tmp_path / "config"
+    config.mkdir()
+    write_config(config / "config.yaml", roots)
+    return Cli(roots, config, home, tmp_path / "logs", tmp_path / "data")
