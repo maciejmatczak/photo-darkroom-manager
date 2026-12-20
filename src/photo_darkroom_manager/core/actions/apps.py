@@ -107,7 +107,8 @@ def open_external_app(
     for editing or, by default, for culling.
 
     In *command*, ``{folder}`` stands for the folder and
-    ``{first_image_in_folder}`` for the first image directly in it, by name.
+    ``{first_image_in_folder}`` for the first image in it, by name, else in
+    its ``PHOTOS`` folder.
 
     Raises:
         ActionRefusedError: *folder* does not exist, or the command cannot
@@ -127,8 +128,8 @@ def open_external_app(
     except NoImageFound:
         raise ActionRefusedError(
             "No image found in folder",
-            "{first_image_in_folder} requires an image file as a direct "
-            "child of the folder (not inside subfolders such as PHOTOS/).",
+            "{first_image_in_folder} requires an image file in the folder "
+            "or in its PHOTOS/ folder.",
         ) from None
     except AppFailed as error:
         if not error.command:  # refused before a program was started

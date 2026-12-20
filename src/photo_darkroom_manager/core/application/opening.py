@@ -12,8 +12,8 @@ asking (``culling_enabled``, ``editing_enabled``); asking while off is a
 ``TemplateBroken``, and one that needs an image the folder does not hold
 with ``NoImageFound``, both before any program starts. A program that
 fails to start is the port's ``AppFailed``, not a refusal. The first
-image is looked up only when the template uses it, and only directly in
-the folder, by name.
+image is looked up only when the template uses it: the first by name
+directly in the folder, else the first by name in its ``PHOTOS`` (8j).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from photo_darkroom_manager.core.domain.command_template import (
     FOLDER,
     CommandTemplate,
 )
-from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.darkroom import PHOTOS_FOLDER, Darkroom
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.media import is_image
 from photo_darkroom_manager.core.domain.refusal import Refusal
@@ -47,12 +47,11 @@ class NotConfigured(Refusal):
 
 
 class NoImageFound(Refusal):
-    """The template needs an image directly in the folder, and it has none."""
+    """The template needs an image in the folder or its PHOTOS, and has none."""
 
     def __init__(self, path: DarkroomPath) -> None:
         super().__init__(
-            f"no image directly in {path.as_posix() or 'the darkroom'} "
-            "(not looked for in subfolders such as PHOTOS)"
+            f"no image in {path.as_posix() or 'the darkroom'} or in its PHOTOS folder"
         )
         self.path = path
 
@@ -131,10 +130,15 @@ class Opening:
         log.info(what, path=path.as_posix())
 
     def _first_image(self, path: DarkroomPath, folder: Path) -> Path:
-        try:
-            images = [f for f in folder.iterdir() if f.is_file() and is_image(f)]
-        except OSError:
-            images = []
-        if not images:
-            raise NoImageFound(path)
-        return min(images, key=lambda f: f.name)
+        for where in (folder, folder / PHOTOS_FOLDER):
+            images = _images_in(where)
+            if images:
+                return min(images, key=lambda f: f.name)
+        raise NoImageFound(path)
+
+
+def _images_in(folder: Path) -> list[Path]:
+    try:
+        return [f for f in folder.iterdir() if f.is_file() and is_image(f)]
+    except OSError:
+        return []

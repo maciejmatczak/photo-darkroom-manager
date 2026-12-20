@@ -124,10 +124,22 @@ def test_the_first_image_is_the_first_by_name_directly_in_the_folder(
     assert apps.started == [f"view {batch / 'a.jpg'}"]
 
 
-def test_no_image_directly_in_the_folder_is_refused(
+def test_without_an_image_in_the_folder_the_first_one_in_its_photos_is_used(
     darkroom: Darkroom, apps: FakeApps, batch: Path
 ) -> None:
+    write(batch / "PHOTOS" / "b.jpg")
     write(batch / "PHOTOS" / "a.jpg")
+    write(batch / "other" / "0.jpg")
+    opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
+    opening.for_culling(BATCH)
+    assert apps.started == [f"view {batch / 'PHOTOS' / 'a.jpg'}"]
+
+
+def test_no_image_in_the_folder_or_its_photos_is_refused(
+    darkroom: Darkroom, apps: FakeApps, batch: Path
+) -> None:
+    write(batch / "other" / "a.jpg")
+    write(batch / "PHOTOS" / "notes.txt")
     opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
     with pytest.raises(NoImageFound):
         opening.for_culling(BATCH)

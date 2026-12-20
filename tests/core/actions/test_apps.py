@@ -101,11 +101,21 @@ def test_the_first_image_by_name(
     assert started == [("view", str((tmp_path / "a.jpg").resolve()))]
 
 
-def test_no_image_directly_in_the_folder_is_refused(
+def test_without_an_image_in_the_folder_the_first_in_its_photos_is_used(
     tmp_path: Path, started: list[tuple[str, ...]]
 ) -> None:
     (tmp_path / "PHOTOS").mkdir()
+    (tmp_path / "PHOTOS" / "b.jpg").write_bytes(b"")
     (tmp_path / "PHOTOS" / "a.jpg").write_bytes(b"")
+    apps.open_external_app("view {first_image_in_folder}", tmp_path, Darkroom(tmp_path))
+    assert started == [("view", str((tmp_path / "PHOTOS" / "a.jpg").resolve()))]
+
+
+def test_no_image_in_the_folder_or_its_photos_is_refused(
+    tmp_path: Path, started: list[tuple[str, ...]]
+) -> None:
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "a.jpg").write_bytes(b"")
     with pytest.raises(ActionRefusedError, match="No image found"):
         apps.open_external_app(
             "view {first_image_in_folder}", tmp_path, Darkroom(tmp_path)
