@@ -591,3 +591,26 @@ gaps. Decided:
 
 `overview` and `setting_up` are not yet behind `Engine`: they move with the
 stateful tree and the config handling in M5.
+
+## 8k. Corrections from the migration (M5)
+
+The M5 session built `core/compose/`, the front door and the CLI on `Core`.
+It settled 8i #5 and reported eight deviations; all are accepted as the
+design:
+
+| # | Found | Decided |
+|---|---|---|
+| — | 8i #5: where `log_level` lives | A client preference: the CLI takes `--log-level` for the log file, beside `-v`/`-vv` for stderr. `config get log_level` is an unknown key; an old `log_level:` line is kept and ignored |
+| 1 | The front door exports more than the 8c/9j list | Also `Core`, `SettingUp`, `SettingsUnreadable`, `darkroom_path` and `DARKROOM`: a client needs them to build, set up and type its calls |
+| 2 | Where `RunLock` keeps its lock file | `build_core(..., data_dir)`; `configure_logging`'s `logs_dir` is optional |
+| 3 | What `--config` names | The settings folder, not the file; the `PHOTO_DARKROOM_MANAGER_CONFIG_PATH` override is gone from the CLI |
+| 4 | The front door has no call from a typed path to a `DarkroomPath` | The CLI reads typed paths lexically against `Settings.darkroom`; the old "spell each part as on disk" step is gone. Revisit if case differences on disk cause refusals |
+| 5 | `SettingUp` stores a whole `Settings` | The first `config set` gives all three areas together |
+| 6 | 9d's always-two-calls on a folder with nothing to do | Tidying a tidy folder reports "ok, 0 moved" instead of a "nothing to do" plan; `open`, `cull` and `edit` take neither `--apply` nor `--confirm` |
+| 7 | Acting on the wrong kind of folder | The use case's refusal: exit 3, kind `refused` (was `not_allowed`) |
+| 8 | Rename and new batch wrote a job log | They no longer do: only runs that move files keep a run log (7d) |
+
+The CLI's flags: `--yes` is the user's own yes (`--apply` stays as an
+alias), and `--confirm FINGERPRINT` runs a plan prepared in an earlier
+process (9b). `Engine`, `jobs.py` and `actions/` now serve only the GUI;
+`DEV.md` still describes the old CLI and is rewritten in M7.
