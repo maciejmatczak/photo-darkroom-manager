@@ -612,5 +612,28 @@ design:
 
 The CLI's flags: `--yes` is the user's own yes (`--apply` stays as an
 alias), and `--confirm FINGERPRINT` runs a plan prepared in an earlier
-process (9b). `Engine`, `jobs.py` and `actions/` now serve only the GUI;
-`DEV.md` still describes the old CLI and is rewritten in M7.
+process (9b). After M5 nothing outside the core used `Engine`, `jobs.py`
+or `actions/`; `DEV.md` still describes the old CLI and is rewritten in M7.
+
+## 8l. Corrections from the migration (M6)
+
+The M6 session deleted the old modules (`engine`, `jobs`, `actions/`,
+`library/`, `paths`, `file_utils`, `user_config`) and switched on the six
+contracts of 8d, unchanged; all six hold. Before deleting, it checked each
+old test against the new suites, and found two guards the new use cases had
+lost:
+
+| # | Found | Decided |
+|---|---|---|
+| 1 | Lost guard: tidy, archive, publish and open on a missing folder or a file (tidy said "cannot be read", archive raised `FileNotFoundError`, publish previewed an empty batch) | They refuse with `NoSuchFolder` (7 at a glance, refusals) |
+| 2 | Lost guard: starting a batch under a link that leads out of the darkroom | A new refusal, `LinkedOutside`, on both `prepare` and `run` |
+| 3 | `NoSuchFolder` lived in `application/overview`; R8 stops other use cases importing it | It moves to `domain/darkroom`. The front door also exports `NoSuchFolder` and `LinkedOutside` |
+| 4 | Renaming a missing batch raises `NotABatch("no such folder")`, unlike the other use cases | **Open**: align with `NoSuchFolder` or keep; the user decides |
+| 5 | `ArchivePreview.needs_confirmation` ignores clashes when nothing would move; publish counts them | **Open**: the user decides whether clashes alone need a confirmation (9d) |
+| 6 | Wording left by the old code | `InvalidName` is no longer a `ValueError`; log cleanup speaks of run logs, not job logs |
+
+The test count fell from 943 to 524: about 460 tests of the old modules
+went, each mapped to the new suite that covers it, and about 40 were added.
+`test_batch_workflow` became `tests/core/test_workflows.py`, through `Core`.
+Still open for the user: the unused `nicegui` dependency and the empty
+`gui/` package.

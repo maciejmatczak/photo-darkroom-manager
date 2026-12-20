@@ -1284,5 +1284,6 @@ preview and report.
 | `AreasOverlap` | `SettingUp.store` | 7k |
 | `NotReady(problems)` | `build_core`, given settings that fail `Settings.problems()` | 9j |
 | `RunInProgress(action, since)` | Every changing `run`, through `runs.exclusive` (8h) | 9g, 8h |
-| `NoSuchFolder` | `Overview.folder` | 8j |
+| `NoSuchFolder` | `Overview.folder`; `prepare` of tidy, archive, publish and open on a missing folder or a file (lives in `domain/darkroom`) | 8j, 8l |
+| `LinkedOutside` | `StartingBatch` `prepare` and `run`, when a link leads out of the darkroom | 8l |
 | `AreaUnreachable(area)` | `prepare` of publish, archive, rename-follow | 9h |
