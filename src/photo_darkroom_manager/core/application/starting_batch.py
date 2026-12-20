@@ -93,11 +93,14 @@ class StartingBatch:
                 the device has the name of a darkroom folder.
             NameTaken: The batch's name is taken in its year, or a file is
                 where the device or year folder must go.
+            LinkedOutside: The device or year folder is a link leading out
+                of the darkroom.
         """
         known = self.darkroom.device_named(device)
         batch = Batch.new(known or device, date, title)
         path = self.darkroom.path_for(batch)
         self._refuse_taken(path)
+        self.darkroom.require_inside(path)
         new_device = known is None
         return NewBatchPreview(
             path=path,

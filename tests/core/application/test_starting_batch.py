@@ -3,10 +3,15 @@
 from pathlib import Path
 
 import pytest
+from conftest import link_dir
 
 from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.domain.batch import BatchDate, InvalidName
-from photo_darkroom_manager.core.domain.darkroom import Darkroom, NameTaken
+from photo_darkroom_manager.core.domain.darkroom import (
+    Darkroom,
+    LinkedOutside,
+    NameTaken,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 from photo_darkroom_manager.core.domain.runs import PlanChanged, RunInProgress
@@ -155,3 +160,28 @@ def test_a_second_run_at_once_is_refused(
     with run_lock.held("archive"), pytest.raises(RunInProgress):
         starting.run("Camera", DATE, None, preview.fingerprint)
     assert not (camera / "2026" / "2026-10").exists()
+
+
+def test_a_device_linked_outside_the_darkroom_is_refused(
+    starting: StartingBatch, areas: Areas, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link_dir(areas.darkroom / "Camera", outside)
+    with pytest.raises(LinkedOutside, match="leads out of the darkroom"):
+        starting.prepare("Camera", DATE)
+    assert list(outside.iterdir()) == []
+
+
+def test_a_device_linked_outside_after_the_preview_is_refused(
+    starting: StartingBatch, camera: Path, areas: Areas, tmp_path: Path
+) -> None:
+    preview = starting.prepare("Camera", DATE)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (camera / "2026").rmdir()
+    camera.rmdir()
+    link_dir(areas.darkroom / "Camera", outside)
+    with pytest.raises(LinkedOutside):
+        starting.run("Camera", DATE, None, preview.fingerprint)
+    assert list(outside.iterdir()) == []

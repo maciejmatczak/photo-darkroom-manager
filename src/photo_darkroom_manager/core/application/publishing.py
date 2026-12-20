@@ -143,6 +143,7 @@ class Publishing:
 
         Raises:
             NotABatch: *path* is not a batch.
+            NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The showroom is not reachable.
             OSError: ``PUBLISH`` or the showroom folder cannot be read.
         """
@@ -170,6 +171,7 @@ class Publishing:
         Raises:
             RunInProgress: Another changing run is going on.
             NotABatch: *path* is not a batch.
+            NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The showroom is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
             OSError: The run log cannot be created.
@@ -216,6 +218,7 @@ class Publishing:
 
     def _plan(self, path: DarkroomPath) -> PublishPlan:
         batch = self.darkroom.batch_at(path)
+        self.darkroom.require_folder(path)
         require_reachable("showroom", self.showroom.root)
         return self.recipe.plan(batch)
 

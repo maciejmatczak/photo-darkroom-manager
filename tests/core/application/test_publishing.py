@@ -5,7 +5,11 @@ from pathlib import Path
 import pytest
 
 from photo_darkroom_manager.core.application.publishing import Publishing
-from photo_darkroom_manager.core.domain.darkroom import Darkroom, NotABatch
+from photo_darkroom_manager.core.domain.darkroom import (
+    Darkroom,
+    NoSuchFolder,
+    NotABatch,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.publish_recipe import PublishRecipe
 from photo_darkroom_manager.core.domain.runs import (
@@ -210,3 +214,11 @@ def test_a_second_run_at_once_is_refused(
     preview = publishing.prepare(BATCH)
     with run_lock.held("tidy"), pytest.raises(RunInProgress):
         publishing.run(BATCH, preview.fingerprint, STOP, watch)
+
+
+def test_a_missing_batch_is_refused_naming_it(
+    publishing: Publishing, areas: Areas
+) -> None:
+    with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
+        publishing.prepare(BATCH)
+    assert list(areas.showroom.iterdir()) == []

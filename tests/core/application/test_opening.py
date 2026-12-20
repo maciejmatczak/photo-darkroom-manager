@@ -13,7 +13,7 @@ from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
     TemplateBroken,
 )
-from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.darkroom import Darkroom, NoSuchFolder
 from photo_darkroom_manager.core.domain.darkroom_path import (
     DARKROOM,
     darkroom_path,
@@ -171,3 +171,11 @@ def test_a_program_that_fails_is_the_ports_error(
     assert raised.value.exit_code == 7
     with pytest.raises(AppFailed):
         _opening(darkroom, apps).in_file_manager(BATCH)
+
+
+def test_a_removed_folder_is_refused_naming_it(
+    darkroom: Darkroom, apps: FakeApps
+) -> None:
+    with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
+        _opening(darkroom, apps).in_file_manager(BATCH)
+    assert apps.shown == []

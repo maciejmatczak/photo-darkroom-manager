@@ -196,6 +196,7 @@ class Archiving:
 
         Raises:
             NotABatch: *path* is not a batch or a folder in one.
+            NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             OSError: The folder, or a folder of the archive, cannot be read.
         """
@@ -223,6 +224,7 @@ class Archiving:
         Raises:
             RunInProgress: Another changing run is going on.
             NotABatch: *path* is not a batch or a folder in one.
+            NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
             OSError: The folder cannot be read, or the run log created.
@@ -274,10 +276,10 @@ class Archiving:
 
     def _plan(self, path: DarkroomPath) -> ArchivePlan:
         folder = self.darkroom.folder_at(path)
+        source = self.darkroom.require_folder(path)
         require_reachable("archive", self.archive.root)
         archive_path = self.archive.path_for(folder)
         planner = _Planner(self.darkroom, self.archive.root)
-        source = self.darkroom.on_disk(path)
         relative = archive_path.relative_to(self.archive.root).parts
         for leaf in _leaves(source):
             planner.place(leaf, relative + leaf.relative_to(source).parts)

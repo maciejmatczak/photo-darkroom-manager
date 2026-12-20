@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from photo_darkroom_manager.core.application.tidying import Tidying
-from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.darkroom import Darkroom, NoSuchFolder
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 from photo_darkroom_manager.core.domain.runs import (
@@ -219,3 +219,15 @@ def test_left_alone_files_are_in_the_preview_and_the_report(
     assert {a.file.name for a in preview.left_alone} == {"same.jpg", "same.mp4"}
     report = tidying.run(BATCH, preview.fingerprint, StopOrSkip.STOP, watch)
     assert report.left_alone == preview.left_alone
+
+
+def test_a_missing_folder_is_refused_naming_it(tidying: Tidying, batch: Path) -> None:
+    gone = darkroom_path("Camera/2026/2026-10 Gone")
+    with pytest.raises(NoSuchFolder, match="2026-10 Gone"):
+        tidying.prepare(gone)
+
+
+def test_a_file_is_not_a_folder_to_tidy(tidying: Tidying, batch: Path) -> None:
+    write(batch / "a.jpg")
+    with pytest.raises(NoSuchFolder):
+        tidying.prepare(BATCH / "a.jpg")

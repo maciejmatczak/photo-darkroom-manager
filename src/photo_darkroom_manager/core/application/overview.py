@@ -32,18 +32,9 @@ from photo_darkroom_manager.core.domain.folder_view import (
     FolderView,
 )
 from photo_darkroom_manager.core.domain.media import MediaKind, kind_of
-from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
 
-__all__ = ["NoSuchFolder", "Overview"]
-
-
-class NoSuchFolder(Refusal):
-    """There is no folder at the path, so there is nothing to show."""
-
-    def __init__(self, path: DarkroomPath) -> None:
-        super().__init__(f"no such folder: {path.as_posix() or 'the darkroom'}")
-        self.path = path
+__all__ = ["Overview"]
 
 
 class Overview:
@@ -83,8 +74,7 @@ class Overview:
         Raises:
             NoSuchFolder: There is no folder at *path*.
         """
-        if not self._darkroom.on_disk(path).is_dir():
-            raise NoSuchFolder(path)
+        self._darkroom.require_folder(path)
         return self._view(path, folder_kind(path))
 
     def actions(self, folder: FolderView) -> frozenset[Action]:

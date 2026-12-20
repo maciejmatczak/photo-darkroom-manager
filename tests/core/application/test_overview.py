@@ -2,8 +2,8 @@
 
 import pytest
 
-from photo_darkroom_manager.core.application.overview import NoSuchFolder, Overview
-from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.application.overview import Overview
+from photo_darkroom_manager.core.domain.darkroom import Darkroom, NoSuchFolder
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
 from photo_darkroom_manager.core.domain.folder_view import (
     Action,

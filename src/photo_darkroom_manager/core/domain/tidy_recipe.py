@@ -127,11 +127,16 @@ class TidyRecipe:
         self.darkroom = darkroom
 
     def plan(self, path: DarkroomPath) -> TidyPlan:
-        """The plan for tidying *path* and every folder below it."""
+        """The plan for tidying *path* and every folder below it.
+
+        Raises:
+            NoSuchFolder: There is no folder at *path*.
+        """
         if PUBLISH_FOLDER in path.parts:
             return TidyPlan(path)
+        folder = self.darkroom.require_folder(path)
         planner = _Planner(self.darkroom)
-        planner.walk(self.darkroom.on_disk(path))
+        planner.walk(folder)
         return planner.plan(path)
 
     def is_untidy(self, path: DarkroomPath) -> bool:

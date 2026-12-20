@@ -35,7 +35,9 @@ __all__ = [
     "Darkroom",
     "DarkroomPath",
     "InvalidName",
+    "LinkedOutside",
     "NameTaken",
+    "NoSuchFolder",
     "NotABatch",
     "OutsideDarkroom",
     "folder_kind",
@@ -70,6 +72,24 @@ class NameTaken(Refusal):
         super().__init__(f"{path.as_posix()}: the name is taken by {taken_by}")
         self.path = path
         self.taken_by = taken_by
+
+
+class NoSuchFolder(Refusal):
+    """There is no folder at the path; nothing changed."""
+
+    def __init__(self, path: DarkroomPath) -> None:
+        super().__init__(f"no such folder: {path.as_posix() or 'the darkroom'}")
+        self.path = path
+
+
+class LinkedOutside(Refusal):
+    """A folder on the way to the path is a link that leads out of the
+    darkroom; nothing changed."""
+
+    def __init__(self, path: DarkroomPath, leads_to: Path) -> None:
+        super().__init__(f"{path.as_posix()}: leads out of the darkroom, to {leads_to}")
+        self.path = path
+        self.leads_to = leads_to
 
 
 class OutsideDarkroom(ValueError):
@@ -155,6 +175,28 @@ class Darkroom:
         if path.is_absolute() or ".." in path.parts:
             raise OutsideDarkroom(Path(path), self.root)
         return self.root.joinpath(*path.parts)
+
+    def require_folder(self, path: DarkroomPath) -> Path:
+        """The full path of the folder at *path*.
+
+        Raises:
+            NoSuchFolder: There is no folder at *path*.
+        """
+        folder = self.on_disk(path)
+        if not folder.is_dir():
+            raise NoSuchFolder(path)
+        return folder
+
+    def require_inside(self, path: DarkroomPath) -> None:
+        """Refuse *path* when a folder on the way is a link leading out of
+        the darkroom, so nothing is ever made outside it.
+
+        Raises:
+            LinkedOutside: The folders of *path* that exist lead out.
+        """
+        resolved = self.on_disk(path).resolve()
+        if not resolved.is_relative_to(self.root.resolve()):
+            raise LinkedOutside(path, resolved)
 
     def id_of(self, path: Path) -> DarkroomPath:
         """The darkroom path of the full *path*, spelled as on disk.

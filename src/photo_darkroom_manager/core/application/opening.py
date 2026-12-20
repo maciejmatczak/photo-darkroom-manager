@@ -92,9 +92,10 @@ class Opening:
         """Show the folder at *path* in the system's file manager.
 
         Raises:
+            NoSuchFolder: There is no folder at *path*.
             AppFailed: The file manager cannot be started.
         """
-        self.apps.show_folder(self.darkroom.on_disk(path))
+        self.apps.show_folder(self.darkroom.require_folder(path))
         log.info("open", path=path.as_posix())
 
     def for_culling(self, path: DarkroomPath) -> None:

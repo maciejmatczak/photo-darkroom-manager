@@ -10,7 +10,11 @@ from photo_darkroom_manager.core.application.archiving import (
     Archiving,
 )
 from photo_darkroom_manager.core.domain.archive import Archive
-from photo_darkroom_manager.core.domain.darkroom import Darkroom, NotABatch
+from photo_darkroom_manager.core.domain.darkroom import (
+    Darkroom,
+    NoSuchFolder,
+    NotABatch,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.runs import (
     STOPPED_ON_CLASHES,
@@ -218,3 +222,11 @@ def test_a_second_run_at_once_is_refused(
     preview = archiving.prepare(BATCH)
     with run_lock.held("publish"), pytest.raises(RunInProgress):
         archiving.run(BATCH, preview.fingerprint, StopOrSkip.STOP, watch)
+
+
+def test_a_missing_batch_is_refused_naming_it(
+    archiving: Archiving, areas: Areas
+) -> None:
+    with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
+        archiving.prepare(BATCH)
+    assert list(areas.archive.iterdir()) == []

@@ -33,9 +33,6 @@ from photo_darkroom_manager.core.application.opening import (
     NoImageFound,
     NotConfigured,
 )
-from photo_darkroom_manager.core.application.overview import (
-    NoSuchFolder,
-)
 from photo_darkroom_manager.core.application.publishing import (
     PublishPreview,
     PublishReport,
@@ -76,7 +73,9 @@ from photo_darkroom_manager.core.domain.command_template import (
     TemplateBroken,
 )
 from photo_darkroom_manager.core.domain.darkroom import (
+    LinkedOutside,
     NameTaken,
+    NoSuchFolder,
     NotABatch,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import (
@@ -150,6 +149,7 @@ __all__ = [
     "LeftAlone",
     "NOT_SET_UP",
     "NameChange",
+    "LinkedOutside",
     "NameTaken",
     "NewBatchPreview",
     "NewBatchReport",
