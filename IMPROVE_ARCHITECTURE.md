@@ -1,5 +1,9 @@
 # Architecture Improvement Candidates
 
+> **History.** Every candidate below is about modules that the core redesign
+> removed. See [docs/architecture.md](docs/architecture.md) for the present
+> structure.
+
 Deepening opportunities surfaced by `improve-codebase-architecture`. Each
 candidate is described in terms of **locality** and **leverage** — see
 `.agents/skills/improve-codebase-architecture/LANGUAGE.md` for vocabulary.

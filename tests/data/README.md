@@ -3,7 +3,7 @@
 This directory contains a **small on-disk fixture filesystem** that mirrors how
 the app operates with three roots:
 
-- **`darkroom/`**: scanned by the GUI
+- **`darkroom/`**: scanned by the app
 - **`showroom/`**: publish destination
 - **`archive/`**: archive destination
 

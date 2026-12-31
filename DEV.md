@@ -67,7 +67,7 @@ subject, or use merge strategies that satisfy the hook).
 is installed with the project by `uv sync`; run it as `uv run darkroom`
 from the repository, or as `.venv/Scripts/darkroom` (Windows) or
 `.venv/bin/darkroom` from anywhere, for example inside the darkroom. There
-is no GUI on this branch.
+is no GUI yet.
 
 ```bash
 uv run darkroom --help
@@ -107,10 +107,10 @@ To keep the three folders somewhere else, set
 `PHOTO_DARKROOM_MANAGER_HOME` to a folder; an empty value counts as not set.
 It wins over `.dev/`, for installed versions too.
 
-Only an installed version (`uv tool install`) uses your user folders; until
-the redesign is merged, the command in [README.md](README.md) installs the old
-app. The run lock is kept in `data/`, so a development run and an installed
-one don't exclude each other; never point a development run at real photos.
+Only an installed version (`uv tool install`, see [README.md](README.md)) uses
+your user folders. The run lock is kept in `data/`, so a development run and
+an installed one don't exclude each other; never point a development run at
+real photos.
 
 `--config DIR` changes only the settings folder: logs and the run lock stay
 where they would be without it.
@@ -265,11 +265,11 @@ new folder in `core` must be added to the layers contract.
 
 ## CI
 
-On pushes to `main` / `dev` / `dev-core-split` and on all pull requests,
-GitHub Actions runs separate jobs: **Lint** (`ruff check`), **Format**
-(`ruff format --check`), **Typecheck** (`ty check`), **Import contracts**
-(`lint-imports`) and **Test** (`pytest`). That mirrors the local checks
-even if someone skips hooks (`--no-verify`).
+On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
+separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
+**Typecheck** (`ty check`), **Import contracts** (`lint-imports`) and
+**Test** (`pytest`). That mirrors the local checks even if someone skips
+hooks (`--no-verify`).
 
 ---
 
@@ -281,8 +281,5 @@ even if someone skips hooks (`--no-verify`).
 ## Branches
 
 - `main`: releases.
-- `dev`: day-to-day fixes and small features; must stay shippable.
-- `dev-core-split`: long-lived redesign line (core / GUI / CLI split).
-  Redesign work lands there; `dev` is merged into it regularly. See
-  [AGENTS.md](AGENTS.md) for its rules. Enable
-  `git config rerere.enabled true` to reuse conflict resolutions.
+- `dev`: the base for all work, and what the install command in
+  [README.md](README.md) installs; must stay shippable.

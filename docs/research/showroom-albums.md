@@ -89,8 +89,7 @@ could seed a draft Immich album.
   identical files, block different ones?).
 - Existing showroom content: migrate once before investing in Immich albums,
   or freeze it as a legacy import path?
-- Where it lands: core concepts (`batch.yaml` in the library index, album
-  listing as a query, publish prepare asking for an album) on
-  `dev-core-split`, planned as Phase 5 of the
-  [roadmap](../core-split/ROADMAP.md); a GUI-only version on `dev` only if
-  relief is urgent.
+- Where it lands: in the core (`batch.yaml` read with the batch, album
+  listing as a query, publishing asking for an album), so every frontend
+  gets it. First sketched as Phase 5 of the old
+  [roadmap](../core-split/ROADMAP.md).

@@ -1,5 +1,8 @@
 # Frontend–core coupling map (Phase 0)
 
+> **History.** The core named here is gone. Still useful for building the new
+> GUI: it lists what the old one needed.
+
 What the GUI (`src/photo_darkroom_manager/gui/`) expects from the core today,
 as of commit `e8cae90` on `dev-core-split`. This is a snapshot used as input
 for Phase 1 of [ROADMAP.md](ROADMAP.md), not a spec. Each finding ends

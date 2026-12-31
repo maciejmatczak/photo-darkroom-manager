@@ -40,7 +40,7 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
 | 9. Complexity review | Done (9a-9j): every finding settled |
-| Migration (8g) | M1-M7 merged (last 6c5a186); six contracts on; corrections recorded (8h-8n); M8 next |
+| Migration (8g) | Done: M1-M7 merged, six contracts on, corrections recorded (8h-8n). M8 (rclone) postponed until a usable GUI exists |
 
 ## Working rules
 
@@ -60,6 +60,9 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
   rclone adapter; adoption waits on whether rclone keeps the promises.*
   *Phase 9: rclone is the next feature after the redesign (M8), checked by
   the transfer contract suite.*
+  *After M7 (the user's decision): postponed. The built-in transfer does
+  the job, so the redesign merges back without M8, then the GUI is built;
+  rclone comes after the app is usable.*
 - **Settings vs runtime values seeded from settings** (Phase 7): depends on
   the client's lifetime, for example the log level. *Phase 7k: the log
   level belongs to the client, not to the core's settings.*

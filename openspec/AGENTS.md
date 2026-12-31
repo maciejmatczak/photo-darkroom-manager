@@ -1,5 +1,10 @@
 # Specs: what and how
 
+> **Out of date since the core redesign.** The specs in `engine/` describe an
+> engine and jobs that no longer exist; use
+> [docs/architecture.md](../docs/architecture.md) instead. Those in `app/`
+> were not checked against the new core. Update a spec before building on it.
+
 Specs live in two layers. Each requirement belongs to exactly one.
 
 ## app/: what the user gets

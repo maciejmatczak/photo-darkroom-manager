@@ -155,9 +155,9 @@ def photo_setup(tmp_path: Path, data_dir: Path) -> PhotoSetup:
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """Mark every test ``contract`` unless it is explicitly ``internal``.
 
-    ``contract`` tests pin user-visible behaviour the core redesign must keep;
-    ``internal`` tests cover private helpers or behaviour planned to change
-    (see docs/core-split/ROADMAP.md, Phase 0). Select with ``-m contract``.
+    ``contract`` tests pin user-visible behaviour a redesign must keep;
+    ``internal`` tests cover private helpers or behaviour planned to change.
+    Select with ``-m contract``.
     """
     for item in items:
         if item.get_closest_marker("internal") is None:

@@ -1,53 +1,87 @@
 # photo-darkroom-manager
 
-Micro helper for moving photo files around.
+Moves photos from the darkroom, where you work on them, to the showroom and
+the archive. [BIG_PICTURE.md](BIG_PICTURE.md) explains the idea behind it.
+
+The app is a command line tool for now. A new graphical interface is planned;
+[the old one](#the-old-graphical-app) can still be installed.
 
 ## Installation
 
-```bash
-# First installation
-uv tool install --python 3.13 git+https://github.com/maciejmatczak/photo-darkroom-manager
+Install [uv](https://docs.astral.sh/uv/), then:
 
-# Upgrade
-uv tool upgrade photo-darkroom-manager
+```bash
+uv tool install --python 3.13 git+https://github.com/maciejmatczak/photo-darkroom-manager
 ```
 
-After installation, run **`photo-darkroom-manager`** or **`dr-mng`** to open the GUI (native window). On first launch, configure darkroom, showroom, and archive paths; settings are stored under the platform user config directory (or the path in `PHOTO_DARKROOM_MANAGER_CONFIG_PATH` if set).
+Later, `uv tool upgrade photo-darkroom-manager` brings the newest version.
 
-## Concepts
+## First steps
 
-Refer to [BIG_PICTURE.md](BIG_PICTURE.md) for the conceptual overview.
+The command is `darkroom`, or `dr` for short. Tell it once where your three
+folders are; they must exist:
 
-## Using the app
+```bash
+darkroom config set darkroom D:/Photos/darkroom showroom D:/Photos/showroom archive D:/Photos/archive
+darkroom status
+```
 
-The GUI shows your darkroom as a tree of devices, years, and batches. A
-**batch** is a dated folder (`YYYY-MM[-DD][ title]`) of work from one device;
-its name can stay provisional.
+Then, for each batch of photos:
 
-- **New Batch** (toolbar, or on a device row with that device preselected)
-  creates `DEVICE/YEAR/BATCH/PUBLISH/`. Choose an existing device folder or
-  type a new device name.
-- On a batch or subfolder: **Tidy** (move photos/videos into `PHOTOS` /
-  `VIDEOS`) and **Archive** (merge into the archive tree).
-- On a batch: **Publish** (move files from `PUBLISH` into the showroom) and
-  **Rename**. Rename changes only the darkroom folder.
+```bash
+darkroom new-batch Camera --date 2026-10 --title Walk
+darkroom inspect "id:Camera/2026/2026-10 Walk"
+darkroom tidy "id:Camera/2026/2026-10 Walk"
+darkroom publish "id:Camera/2026/2026-10 Walk"
+darkroom archive "id:Camera/2026/2026-10 Walk"
+```
 
-The darkroom is organized by device; archive and showroom are organized by
+| Command | What it does |
+| --- | --- |
+| `new-batch` | Creates a batch with its `PUBLISH` folder |
+| `inspect` | Shows a folder: its files, what is untidy, what you can do |
+| `tidy` | Sorts photos into `PHOTOS` and videos into `VIDEOS` |
+| `publish` | Moves the files in `PUBLISH` to the showroom |
+| `archive` | Moves the batch to the archive |
+| `rename` | Changes a batch's date or title, in the darkroom only |
+| `open`, `cull`, `edit` | Opens a folder, or your culling or editing app |
+
+A command that changes files first shows its plan and the command that
+carries it out; nothing changes until you run that. `--yes` skips the
+preview. Nothing is overwritten unless you ask for it.
+
+[DEV.md](DEV.md#commands) describes the commands in full: targets, clashes,
+logs, JSON output and exit codes.
+
+## Folders
+
+A **batch** is a dated folder (`YYYY-MM[-DD][ title]`) of work from one
+device. The darkroom is organized by device; the showroom and the archive by
 year and batch, with one folder per device inside:
 
 ```text
-darkroom/Camera/2024/2024-01 Vacation/PUBLISH/
-showroom/2024/2024-01 Vacation/Camera/
-archive/2024/2024-01 Vacation/Camera/
+darkroom/Camera/2026/2026-10 Walk/PUBLISH/
+showroom/2026/2026-10 Walk/Camera/
+archive/2026/2026-10 Walk/Camera/
 ```
 
-**Example:** publishing the batch above moves files from its `PUBLISH/` to
-`showroom/2024/2024-01 Vacation/Camera/`.
+Versions before batches used `darkroom/YEAR/ALBUM/DEVICE/`. Move such folders
+to `darkroom/DEVICE/YEAR/BATCH/` by hand; the app does not migrate them.
 
-**Migrating from albums:** earlier versions used
-`darkroom/YEAR/ALBUM/DEVICE/`. Move existing folders to
-`darkroom/DEVICE/YEAR/BATCH/` by hand; the app does not migrate them.
+## The old graphical app
+
+The last version with a graphical interface is tagged `last-old-gui`:
+
+```bash
+uv tool install --force --python 3.13 git+https://github.com/maciejmatczak/photo-darkroom-manager@last-old-gui
+```
+
+It starts with `photo-darkroom-manager` or `dr-mng` and gets no fixes. Both
+versions use the same settings file, but only one can be installed at a time.
+The new one ignores `PHOTO_DARKROOM_MANAGER_CONFIG_PATH`; give it the folder
+of the settings file with `--config` instead.
 
 ## Development
 
-Install [uv](https://docs.astral.sh/uv/), then `uv sync --group dev` and install pre-commit hooks (including `commit-msg` for conventional commits). See [DEV.md](DEV.md) for the full workflow and CI notes.
+[DEV.md](DEV.md) covers setup, checks and CI,
+[docs/architecture.md](docs/architecture.md) how the code is organized.

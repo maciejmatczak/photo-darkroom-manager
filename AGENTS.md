@@ -85,18 +85,9 @@ that port's shared tests in `tests/core/ports/`.
 
 `docs/core-split/legacy-gui` is the old GUI, kept for reference only.
 
-## Branching (redesign line)
+## Branching
 
-This checkout is on `dev-core-split`, a long-lived side line for the core
-redesign. Expect breaking changes here.
-
-- Treat `dev-core-split` as the base branch: redesign work lands here, not
-  on `dev` or `main`.
-- Fix a bug found during the redesign here only. The architecture differs
-  too much from `dev` to carry fixes across.
-- Sync by merging `dev` into `dev-core-split` (`git merge dev`). Never rebase
-  this branch and never merge it back into `dev` until the redesign is done.
-- When a fix merged from `dev` touches a module deleted here, reapply it by
-  hand in the new core, so it isn't lost in conflict resolution.
-- The redesign ends with one PR `dev-core-split` -> `dev`; then the branch is
-  deleted.
+- `dev` is the base branch: cut feature branches from it and open pull
+  requests against it. `main` holds releases.
+- Next is the GUI, a new frontend over the core. The rclone transfer comes
+  after the app is usable with it.

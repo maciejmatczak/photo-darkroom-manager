@@ -1,5 +1,11 @@
 # Roadmap: `dev-core-split`
 
+> **History.** This plan guided the core split until the design analysis
+> replaced its engine and jobs with the core described in
+> [architecture.md](../architecture.md). The order is now: merge into `dev`,
+> then the GUI, then rclone. The ideas of Phase 5 (albums) are still open;
+> the package split, asked in Phase 7, is settled: one package.
+
 The direction for this branch: a strong, self-contained core that owns all
 darkroom logic and state, with every frontend (CLI first, GUI later) as a thin
 client over it. When working on the core, you should not have to think about
