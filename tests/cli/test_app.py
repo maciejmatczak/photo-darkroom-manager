@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
+from conftest import write_config
 
 from cli.conftest import BATCH, Cli, Run
 from photo_darkroom_manager.cli import main, run
@@ -766,3 +767,23 @@ def test_a_run_refused_for_clashes_names_them(
     assert out.code == 3
     assert "Clashes: 1\n" in out.out
     assert "a.jpg" in out.out
+
+
+def test_the_rclone_transfer_is_refused_until_it_is_built(cli: Cli) -> None:
+    out = cli("config", "set", "transfer", "rclone")
+    assert out.code == 3, out
+    assert "set transfer to builtin" in out.err
+    assert _ok(cli("--json", "status"))["result"]["status"] == "ready"
+
+
+def test_a_stored_rclone_transfer_is_reported_with_its_fix(cli: Cli) -> None:
+    write_config(cli.settings_file, cli.roots, transfer="rclone")
+    status = cli("status")
+    assert status.code == 0
+    assert "status: invalid" in status.out
+    assert "set transfer to builtin" in status.out
+    refused = cli("tidy", "id:")
+    assert refused.code == 4
+    assert "fix: darkroom config set transfer builtin" in refused.err
+    assert cli("config", "set", "transfer", "builtin").code == 0
+    assert _ok(cli("--json", "status"))["result"]["status"] == "ready"

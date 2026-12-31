@@ -3,7 +3,8 @@ when they are good enough to run.
 
 Promises: ``problems`` names every setting that stops the core from
 running and why: areas that are the same folder or inside one another,
-and a darkroom that is not a reachable folder. An unreachable showroom or
+a darkroom that is not a reachable folder, and a transfer the app cannot
+carry out (``unavailable``). An unreachable showroom or
 archive is not a problem here: only the use cases that need it refuse
 (``AreaUnreachable``). ``problems`` reads the disk and changes nothing.
 """
@@ -23,6 +24,7 @@ __all__ = [
     "AreaUnreachable",
     "AreasOverlap",
     "NotReady",
+    "SettingUnavailable",
     "Settings",
     "TransferKind",
     "require_reachable",
@@ -42,6 +44,14 @@ class TransferKind(Enum):
 
 class AreasOverlap(Refusal):
     """Two areas are the same folder, or one is inside another."""
+
+    def __init__(self, problems: Mapping[str, str]) -> None:
+        super().__init__("; ".join(f"{k}: {v}" for k, v in problems.items()))
+        self.problems = dict(problems)
+
+
+class SettingUnavailable(Refusal):
+    """A setting asks for something this version of the app cannot do."""
 
     def __init__(self, problems: Mapping[str, str]) -> None:
         super().__init__("; ".join(f"{k}: {v}" for k, v in problems.items()))
@@ -110,6 +120,13 @@ class Settings:
                     found.setdefault(other, f"inside the {name}")
         return found
 
+    def unavailable(self) -> dict[str, str]:
+        """The settings that ask for something the app cannot do yet."""
+        # Migration step M8 adds the rclone adapter and removes this check.
+        if self.transfer is TransferKind.RCLONE:
+            return {"transfer": "rclone is not built yet; set transfer to builtin"}
+        return {}
+
     def problems(self) -> dict[str, str]:
         """Every setting that stops the core from running, with why."""
         found = self.overlaps()
@@ -118,4 +135,5 @@ class Settings:
                 found["darkroom"] = f"folder does not exist: {self.darkroom}"
             elif not self.darkroom.is_dir():
                 found["darkroom"] = f"not a folder: {self.darkroom}"
-        return {name: found[name] for name in AREAS if name in found}
+        found |= self.unavailable()
+        return {name: found[name] for name in (*AREAS, "transfer") if name in found}

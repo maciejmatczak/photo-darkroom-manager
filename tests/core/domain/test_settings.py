@@ -58,3 +58,13 @@ def test_an_area_that_is_not_a_folder_is_unreachable(tmp_path: Path) -> None:
     with pytest.raises(AreaUnreachable, match="showroom") as refused:
         require_reachable("showroom", tmp_path / "offline")
     assert refused.value.area == "showroom"
+
+
+def test_the_rclone_transfer_is_a_problem_until_it_is_built(tmp_path: Path) -> None:
+    roots = [tmp_path / name for name in ("darkroom", "showroom", "archive")]
+    for root in roots:
+        root.mkdir()
+    darkroom, showroom, archive = roots
+    settings = Settings(darkroom, showroom, archive, transfer=TransferKind.RCLONE)
+    assert list(settings.problems()) == ["transfer"]
+    assert "set transfer to builtin" in settings.problems()["transfer"]

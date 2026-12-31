@@ -123,7 +123,8 @@ case shares one run lock. `Core` holds no state of its own: build a new one
 when the settings change.
 
 The transfer is `BuiltinTransfer`. An rclone transfer is planned (migration
-step M8); until then, `transfer: rclone` in the settings cannot be built.
+step M8); until then, `transfer: rclone` is a settings problem, and
+`SettingUp.store` refuses it (`SettingUnavailable`).
 
 ## How a changing use case works
 

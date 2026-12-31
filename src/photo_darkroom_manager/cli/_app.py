@@ -141,6 +141,8 @@ class _Context:
 def _not_ready(message: str, key: str | None = None) -> CliError:
     if key in ROOT_KEYS:
         fix = f"{PROG} config set {key} PATH"
+    elif key == "transfer":
+        fix = f"{PROG} config set transfer builtin"
     elif key in CONFIG_KEYS:
         fix = f"{PROG} config set {key} VALUE"
     elif key is None:

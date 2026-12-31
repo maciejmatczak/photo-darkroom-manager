@@ -8,8 +8,9 @@ failing. Which settings are good enough to run is the domain's rule
 Promises: ``check`` changes nothing and never touches the showroom or the
 archive: an unreachable one is not a problem here (9h), because a NAS that
 is offline must not stop the user from configuring. ``store`` refuses only
-areas that overlap (``AreasOverlap``), before writing anything; anything
-else wrong is stored and reported in the state it returns. A store that
+areas that overlap (``AreasOverlap``) and settings the app cannot carry out
+(``SettingUnavailable``), before writing anything; anything else wrong is
+stored and reported in the state it returns. A store that
 exists but cannot be read is reported as a state whose problems name each
 setting at fault (``state``), never guessed.
 """
@@ -24,7 +25,11 @@ from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
     TemplateBroken,
 )
-from photo_darkroom_manager.core.domain.settings import AreasOverlap, Settings
+from photo_darkroom_manager.core.domain.settings import (
+    AreasOverlap,
+    Settings,
+    SettingUnavailable,
+)
 from photo_darkroom_manager.core.ports.settings_store import (
     SettingsStore,
     SettingsUnreadable,
@@ -107,11 +112,16 @@ class SettingUp:
         Raises:
             AreasOverlap: Two areas are the same folder or one is inside
                 another; nothing was stored.
+            SettingUnavailable: A setting asks for what the app cannot do;
+                nothing was stored.
             OSError: The store cannot be written.
         """
         overlaps = settings.overlaps()
         if overlaps:
             raise AreasOverlap(overlaps)
+        unavailable = settings.unavailable()
+        if unavailable:
+            raise SettingUnavailable(unavailable)
         self.settings_store.save(settings)
         log.info("settings_stored")
         return self.check(settings)

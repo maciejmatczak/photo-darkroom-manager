@@ -1,5 +1,6 @@
 """Tests for setting up: the state of the settings, and storing them."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,12 @@ from photo_darkroom_manager.core.application.setting_up import (
     SettingUp,
 )
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
-from photo_darkroom_manager.core.domain.settings import AreasOverlap, Settings
+from photo_darkroom_manager.core.domain.settings import (
+    AreasOverlap,
+    Settings,
+    SettingUnavailable,
+    TransferKind,
+)
 from photo_darkroom_manager.core.ports.settings_store import (
     FILE,
     SettingsUnreadable,
@@ -135,3 +141,11 @@ def test_an_unreadable_store_is_reported_per_setting(
     assert state.problems == {"darkroom": "missing", FILE: "bad"}
     with pytest.raises(SettingsUnreadable):
         setting_up.current()
+
+
+def test_an_unavailable_transfer_is_not_stored(
+    setting_up: SettingUp, store: FakeStore, settings: Settings
+) -> None:
+    with pytest.raises(SettingUnavailable, match="set transfer to builtin"):
+        setting_up.store(replace(settings, transfer=TransferKind.RCLONE))
+    assert store.saved == []

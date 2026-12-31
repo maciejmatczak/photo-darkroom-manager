@@ -113,6 +113,7 @@ from photo_darkroom_manager.core.domain.settings import (
     AreaUnreachable,
     NotReady,
     Settings,
+    SettingUnavailable,
     TransferKind,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import (
@@ -170,6 +171,7 @@ __all__ = [
     "RunInProgress",
     "RunWatch",
     "Setting",
+    "SettingUnavailable",
     "SettingUp",
     "Settings",
     "SettingsUnreadable",
