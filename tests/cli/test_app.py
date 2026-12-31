@@ -723,3 +723,46 @@ def test_a_new_batch_names_the_device_as_spelled_on_disk(cli: Cli) -> None:
     cli.batch(node_id="Phone/2026/2026-12")
     out = _ok(cli("--json", "new-batch", "phone", "--date", "2027-01"))
     assert out["result"]["path"] == "Phone/2027/2027-01"
+
+
+def test_an_archive_with_only_clashes_names_them(cli: Cli) -> None:
+    batch = cli.batch("a.jpg")
+    archived = cli.roots.archive / ARCHIVED
+    archived.mkdir(parents=True)
+    (archived / "a.jpg").write_bytes(b"old")
+    out = cli("archive", ".", cwd=batch)
+    assert out.code == 3
+    assert out.out.startswith("refused: stopped: clashes, as chosen")
+    assert "Clashes: 1\n" in out.out
+    assert f"{BATCH}/a.jpg (taken by " in out.out
+
+
+def test_an_archive_with_only_blocked_files_names_what_blocks(cli: Cli) -> None:
+    batch = cli.batch("PHOTOS/a.jpg")
+    archived = cli.roots.archive / ARCHIVED
+    archived.mkdir(parents=True)
+    (archived / "PHOTOS").write_bytes(b"a file")
+    out = cli("archive", ".", cwd=batch)
+    assert out.code == 3
+    assert "Blocked: 1\n" in out.out
+    assert "keeps 1 file(s) out" in out.out
+
+
+@pytest.mark.parametrize(
+    ("command", "files", "taken"),
+    [
+        ("tidy", ("a.jpg", "PHOTOS/a.jpg"), None),
+        ("publish", ("PUBLISH/a.jpg",), "2026/2026-10 Walk/Camera/a.jpg"),
+    ],
+)
+def test_a_run_refused_for_clashes_names_them(
+    cli: Cli, command: str, files: tuple[str, ...], taken: str | None
+) -> None:
+    batch = cli.batch(*files)
+    if taken:
+        (cli.roots.showroom / taken).parent.mkdir(parents=True)
+        (cli.roots.showroom / taken).write_bytes(b"old")
+    out = cli(command, ".", "--yes", cwd=batch)
+    assert out.code == 3
+    assert "Clashes: 1\n" in out.out
+    assert "a.jpg" in out.out

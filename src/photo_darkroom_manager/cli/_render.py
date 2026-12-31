@@ -153,6 +153,19 @@ Preview = (
 Report = TidyReport | PublishReport | ArchiveReport | RenameReport | NewBatchReport
 
 
+def _tidy_clashes(p: TidyPreview) -> list[str]:
+    return _list(
+        "Clashes",
+        _reasons(
+            p.clashes,
+            lambda c: (
+                f"{c.file.as_posix()} → {c.target.as_posix()} "
+                f"(taken by {c.taken_by.as_posix()})"
+            ),
+        ),
+    )
+
+
 def _tidy_text(p: TidyPreview) -> list[str]:
     if not (p.photos or p.videos or p.clashes):
         head = [f"Nothing to tidy in {shown(p.path)}"]
@@ -163,21 +176,19 @@ def _tidy_text(p: TidyPreview) -> list[str]:
         ]
     return [
         *head,
-        *_list(
-            "Clashes",
-            _reasons(
-                p.clashes,
-                lambda c: (
-                    f"{c.file.as_posix()} → {c.target.as_posix()} "
-                    f"(taken by {c.taken_by.as_posix()})"
-                ),
-            ),
-        ),
+        *_tidy_clashes(p),
         *_list(
             "Left alone",
             _reasons(p.left_alone, lambda a: f"{a.file.as_posix()} ({a.reason})"),
         ),
     ]
+
+
+def _file_clashes(p: PublishPreview | ArchivePreview) -> list[str]:
+    return _list(
+        "Clashes",
+        _reasons(p.clashes, lambda c: f"{c.file.as_posix()} (taken by {c.taken_by})"),
+    )
 
 
 def _publish_text(p: PublishPreview) -> list[str]:
@@ -191,16 +202,23 @@ def _publish_text(p: PublishPreview) -> list[str]:
         ]
     return [
         *head,
-        *_list(
-            "Clashes",
-            _reasons(
-                p.clashes,
-                lambda c: f"{c.file.as_posix()} (taken by {c.taken_by})",
-            ),
-        ),
+        *_file_clashes(p),
         *_list(
             "Left alone",
             _reasons(p.left_alone, lambda a: f"{a.file.as_posix()} ({a.reason})"),
+        ),
+    ]
+
+
+def _archive_held_back(p: ArchivePreview) -> list[str]:
+    return [
+        *_file_clashes(p),
+        *_list(
+            "Blocked",
+            _reasons(
+                p.blockers,
+                lambda b: f"{b.archive_file} keeps {b.holds_back} file(s) out",
+            ),
         ),
     ]
 
@@ -216,20 +234,7 @@ def _archive_text(p: ArchivePreview) -> list[str]:
         ]
     return [
         *head,
-        *_list(
-            "Clashes",
-            _reasons(
-                p.clashes,
-                lambda c: f"{c.file.as_posix()} (taken by {c.taken_by})",
-            ),
-        ),
-        *_list(
-            "Blocked",
-            _reasons(
-                p.blockers,
-                lambda b: f"{b.archive_file} keeps {b.holds_back} file(s) out",
-            ),
-        ),
+        *_archive_held_back(p),
     ]
 
 
@@ -265,6 +270,18 @@ def preview_text(preview: Preview, confirm: str | None) -> str:
     if confirm is not None:
         lines.append(f"run it: {confirm}")
     return "\n".join(lines)
+
+
+_HELD_BACK_TEXT: dict[type, Callable[[Any], list[str]]] = {
+    TidyPreview: _tidy_clashes,
+    PublishPreview: _file_clashes,
+    ArchivePreview: _archive_held_back,
+}
+
+
+def held_back_text(preview: Preview) -> list[str]:
+    """The files that would stop a run: clashes, and what blocks an archive."""
+    return _HELD_BACK_TEXT[type(preview)](preview)
 
 
 def preview_data(action: str, preview: Preview, confirm: Sequence[str] | None) -> Data:

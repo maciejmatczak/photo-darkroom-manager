@@ -194,8 +194,8 @@ With clashes, a run is refused (exit 3) and nothing moves, unless
 Any other combination is a usage error (exit 2). Add `--on-conflict` to
 the preview, and the printed `run it` line carries it. Nothing is ever
 overwritten without `replace`. When an archive has only clashes and
-nothing else to move, it is refused without a preview; `--json` lists the
-clashes.
+nothing else to move, it is refused without a preview. A run refused for
+clashes lists them, in text and in `--json`.
 
 ### Runs, progress and Ctrl+C
 

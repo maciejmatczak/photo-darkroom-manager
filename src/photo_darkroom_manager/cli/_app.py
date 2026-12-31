@@ -605,10 +605,16 @@ def _confirm_argv(args: argparse.Namespace, preview: Any) -> list[str]:
     return [*argv, "--confirm", preview.fingerprint]
 
 
-def _refused(data: _render.Data, message: str, fix: str | None = None) -> Reply:
-    """A refused run: the plan as data, the reason as text."""
+def _refused(
+    data: _render.Data,
+    message: str,
+    fix: str | None = None,
+    held_back: Sequence[str] = (),
+) -> Reply:
+    """A refused run: the plan as data; as text the reason, and the files in
+    *held_back* that caused it."""
     error: dict[str, object] = {"kind": "refused", "message": message}
-    lines = [f"refused: {message}"]
+    lines = [f"refused: {message}", *held_back]
     if fix is not None:
         error["fix"] = fix
         lines.append(f"fix: {fix}")
@@ -654,12 +660,13 @@ def _planned(ctx: _Context) -> Reply:
             "",
             {"kind": "failed", "message": f"{type(error).__name__}: {error}"},
         )
-    return _report_reply(args, spec, data, report, watch)
+    return _report_reply(args, spec, preview, data, report, watch)
 
 
 def _report_reply(
     args: argparse.Namespace,
     spec: _Planned,
+    preview: Any,
     plan_data: _render.Data,
     report: Any,
     watch: ConsoleWatch,
@@ -673,7 +680,10 @@ def _report_reply(
     elif stopped and spec.choices is not None:
         allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
         return _refused(
-            plan_data, f"stopped: {stopped}", f"choose with --on-conflict {allowed}"
+            plan_data,
+            f"stopped: {stopped}",
+            f"choose with --on-conflict {allowed}",
+            _render.held_back_text(preview),
         )
     else:
         outcome, code = "ok", EXIT_OK
