@@ -1,4 +1,13 @@
-"""The ``darkroom`` (alias ``dr``) command-line tool over the core's front door."""
+"""The ``darkroom`` (alias ``dr``) command-line tool over the core's front door.
+
+Owns how a user or an agent talks to the core in a terminal: parsing the
+command line and the targets typed in it, asking through ``--yes`` and
+``--confirm``, progress and Ctrl+C, and the text, JSON and exit codes that
+come back. It decides no darkroom rule.
+
+May import: ``photo_darkroom_manager.core`` (the front door, nothing
+inside it), the standard library and ``structlog``; never ``gui``.
+"""
 
 from __future__ import annotations
 

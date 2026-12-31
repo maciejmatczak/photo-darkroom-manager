@@ -3,11 +3,13 @@
 A client (``cli``, ``gui``) builds the core and calls its services::
 
     setup = open_setup()
-    settings = setup.current()
-    state = setup.check(settings) if settings else NOT_SET_UP
-    core = build_core(settings) if state.ready else None
-    preview = core.tidying.prepare(path)
-    report = core.tidying.run(path, preview.fingerprint, StopOrSkip.SKIP, watch)
+    if setup.state().ready:  # else show state().problems
+        core = build_core(setup.current())
+        preview = core.tidying.prepare(path)
+        # ask the user here, if preview.needs_confirmation
+        report = core.tidying.run(
+            path, preview.fingerprint, StopOrSkip.SKIP, watch
+        )
 
 One rule for clients: ask the user when a preview's ``needs_confirmation``
 says so, unless the user said yes in advance (a ``--yes`` flag); never

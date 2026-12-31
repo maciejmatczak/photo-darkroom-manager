@@ -5,9 +5,10 @@ Owns the knowledge the use cases share: where a batch lives in each area
 which files are photos or videos (``media``), the two recipes that plan
 work (``tidy_recipe``, ``publish_recipe``), the folder tree a client shows
 (``folder_view``), command templates (``command_template``), the settings
-and their rules (``settings``), and the vocabulary of every run (``move``,
-``fingerprint``, ``runs``). It reads the disk where a rule needs to look,
-and never changes it.
+and their rules (``settings``), how a folder is named across the core
+(``darkroom_path``), the base of every refusal (``refusal``), and the
+vocabulary of every run (``move``, ``fingerprint``, ``runs``). It reads
+the disk where a rule needs to look, and never changes the user's files.
 
 May import: ``core.filesystem`` and the standard library, nothing else.
 Each module is imported by its own name; this package exports nothing.
