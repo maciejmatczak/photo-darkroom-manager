@@ -1,0 +1,135 @@
+<!--
+  One folder of the tree: arrow, icon by kind, name, counts, and the buttons
+  of the three areas. A folder that is not a batch says why instead of counts
+  and has only what the server allows on it.
+-->
+<script lang="ts">
+  import { AREAS } from "$blocks/area/areas";
+  import { Icon, type IconName } from "$blocks/icon";
+  import { rowButtons, type Slot } from "$tree/buttons";
+  import { whyNotABatch } from "$tree/folders";
+  import type { FolderKind } from "$server/types";
+  import type { Row } from "$tree/rows";
+
+  import { AREA_CELL, TREE_GRID } from "./grid";
+  import TreeAction from "./tree-action.svelte";
+  import TreeCounts from "./tree-counts.svelte";
+
+  let {
+    row,
+    biggestBatch,
+    onToggle,
+  }: { row: Row; biggestBatch: number; onToggle: (row: Row) => void } =
+    $props();
+
+  const folder = $derived(row.folder);
+  const buttons = $derived(rowButtons(folder));
+
+  const KIND_ICONS: Record<FolderKind, IconName> = {
+    darkroom: "folder",
+    device: "device",
+    year: "year",
+    batch: "batch",
+    publish: "upload",
+    bucket: "photo",
+    subfolder: "folder",
+    unrecognised: "odd",
+  };
+  const icon = $derived(
+    folder.kind === "bucket" && folder.name.toUpperCase() === "VIDEOS"
+      ? "video"
+      : KIND_ICONS[folder.kind],
+  );
+
+  // Higher levels stand out more; what is inside a batch stands back.
+  const LOOKS = {
+    darkroom: "",
+    device: "bg-accent text-[18px]",
+    year: "bg-muted",
+    batch: "",
+    publish: "text-muted-foreground text-[14px]",
+    bucket: "text-muted-foreground text-[14px]",
+    subfolder: "text-muted-foreground text-[14px]",
+    unrecognised: "text-muted-foreground",
+  };
+</script>
+
+{#snippet cell(area: keyof typeof AREAS, slots: Slot[])}
+  <div
+    class={[AREA_CELL, AREAS[area].colour, "bg-(--area)/7 max-mid:min-h-11"]}
+  >
+    {#each slots as button, place (place)}
+      {#if button}
+        <TreeAction {button} />
+      {:else}
+        <span class="w-8 flex-none"></span>
+      {/if}
+    {/each}
+    {#if area === "darkroom" && folder.kind === "unrecognised"}
+      <span class="text-muted-foreground text-[13px] leading-tight">
+        {whyNotABatch(row.parent)}
+      </span>
+    {/if}
+  </div>
+{/snippet}
+
+<!-- Rows out of sight are not laid out: a big tree stays quick. -->
+<div
+  class={[
+    TREE_GRID,
+    LOOKS[folder.kind],
+    "[content-visibility:auto] [contain-intrinsic-size:auto_45px]",
+    "max-mid:[contain-intrinsic-size:auto_89px] hover:shadow-[inset_4px_0_var(--foreground)]",
+  ]}
+>
+  <div
+    class="flex min-w-0 items-center gap-2 py-1.5 pr-2.5"
+    style:padding-left="{row.depth * 24}px"
+  >
+    <button
+      type="button"
+      class={[
+        "hover:bg-accent text-foreground flex flex-none rounded-md p-1.25",
+        "focus-visible:outline-ring outline-none focus-visible:outline-2",
+        !folder.children.length && "invisible",
+      ]}
+      aria-expanded={row.open}
+      aria-label="Folders in {folder.name}"
+      onclick={() => onToggle(row)}
+    >
+      <Icon
+        name="open"
+        class={["size-3.75 transition-transform", row.open && "rotate-90"]}
+      />
+    </button>
+    <Icon
+      name={icon}
+      class={[
+        folder.kind === "device" ? "size-5.75" : "size-4.5",
+        folder.kind === "unrecognised" && "text-darkroom",
+      ]}
+    />
+    <span
+      class={[
+        "min-w-0 wrap-anywhere",
+        folder.kind === "batch" ? "text-foreground font-semibold" : "font-bold",
+      ]}
+    >
+      {folder.name}
+    </span>
+  </div>
+  <div
+    class="text-foreground grid grid-cols-[1.2fr_1fr_1fr] content-center
+      gap-x-1.5 gap-y-0.5 px-2.5 py-1 text-[15px] tabular-nums max-mid:col-span-2"
+  >
+    {#if folder.total}
+      <TreeCounts
+        total={folder.total}
+        biggest={folder.kind === "batch" ? biggestBatch : undefined}
+      />
+    {/if}
+  </div>
+  {@render cell("darkroom", buttons.darkroom)}
+  {@render cell("showroom", buttons.showroom)}
+  {@render cell("archive", buttons.archive)}
+</div>

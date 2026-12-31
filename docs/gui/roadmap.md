@@ -22,7 +22,7 @@ One decision at a time. Each answer becomes a document in this folder.
 The order is by risk: the first steps prove the library and the hardest flow,
 the later ones repeat it. Part 1 may change the details.
 
-- [ ] **B1. A window that shows the darkroom.** Read only: the tree, counts,
+- [x] **B1. A window that shows the darkroom.** Read only: the tree, counts,
       filters, refresh. Settings that are not ready show their reasons.
       Extend the import contract that keeps UI libraries out of `core` to the
       chosen ones ([stack.md](stack.md)), and add one for

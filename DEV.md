@@ -295,13 +295,14 @@ Its source is `src/photo_darkroom_manager/gui/page`. Run these there:
 | `npm run build` | Build into `../built/`, which the server serves |
 | `npm run build -- --watch` | Build again on each change; then reload |
 | `npm run check` | Type check (`svelte-check`) |
+| `npm test` | Tests of the plain TypeScript in `tree/` (Vitest) |
 | `npm run types` | Write `server/types.ts` from the API's description |
 | `npm run types:check` | Fail when that file is out of date |
 
 Python is the source of the data shapes: after changing what `server/api.py`
 sends, or a core value it sends, run `npm run types` and commit the file. The
 pre-commit hooks run `types:check` on changes to `core/` or `server/`, and
-`check` on changes to the page; both need `npm ci` done.
+`check` and `test` on changes to the page; all need `npm ci` done.
 
 New shadcn-svelte blocks are added with `npx shadcn-svelte@latest add NAME`;
 they land in `blocks/`.
@@ -325,8 +326,8 @@ contracts under `[tool.importlinter]` in `pyproject.toml`; a new folder in
 On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
 **Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
-**Test** (`pytest`), **Page** (types up to date, `svelte-check`, page and
-wheel build) and **Install without Node** (installs that wheel and gets the
+**Test** (`pytest`), **Page** (types up to date, `svelte-check`, page tests,
+page and wheel build) and **Install without Node** (installs that wheel and gets the
 page from it). That mirrors the local checks even if someone skips
 hooks (`--no-verify`).
 

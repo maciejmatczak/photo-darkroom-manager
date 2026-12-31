@@ -71,6 +71,10 @@ refusing requests without the key. A built package installed without Node.
 
   So the tree starts folded, and its buttons share one tooltip.
 
-Not tested yet: the shared tooltip, installing from a package that GitHub
-built, closing the window during a run, and how closely the building blocks
-match the [mockup](mockup.html).
+  The tree as built (B1), on 600 batches fully open (2,222 rows): the first
+  version took 0.9 s to draw, mostly for an icon component per button. Its
+  icons are now drawn once and pointed at, and rows out of sight are not laid
+  out: 0.3 to 0.4 s, without a virtual list.
+
+Not tested yet: installing from a package that GitHub built, and closing the
+window during a run.

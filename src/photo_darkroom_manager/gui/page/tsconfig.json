@@ -15,7 +15,8 @@
       "$blocks": ["./blocks"],
       "$blocks/*": ["./blocks/*"],
       "$screens/*": ["./screens/*"],
-      "$server/*": ["./server/*"]
+      "$server/*": ["./server/*"],
+      "$tree/*": ["./tree/*"]
     }
   },
   "include": [
@@ -24,6 +25,7 @@
     "blocks/**/*.ts",
     "blocks/**/*.svelte",
     "screens/**/*.svelte",
-    "server/**/*.ts"
+    "server/**/*.ts",
+    "tree/**/*.ts"
   ]
 }

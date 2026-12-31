@@ -1,5 +1,6 @@
 <!-- Which screen shows, and the one tooltip. -->
 <script lang="ts">
+  import { IconSprite } from "$blocks/icon";
   import { Tooltip } from "$blocks/tooltip";
   import BlocksScreen from "$screens/BlocksScreen.svelte";
   import HomeScreen from "$screens/HomeScreen.svelte";
@@ -15,3 +16,4 @@
   <HomeScreen />
 {/if}
 <Tooltip />
+<IconSprite />

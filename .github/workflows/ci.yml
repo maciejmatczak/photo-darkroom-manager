@@ -137,6 +137,9 @@ jobs:
       - name: svelte-check
         run: npm run check
 
+      - name: Page tests
+        run: npm test
+
       - name: Build page
         run: npm run build
 

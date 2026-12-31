@@ -4,6 +4,8 @@
 <script lang="ts">
   import type { Component } from "svelte";
 
+  import { NUMBER } from "$blocks/utils";
+
   let {
     icon: Icon,
     value,
@@ -15,7 +17,7 @@
   <Icon class="text-muted-foreground size-6.5" aria-hidden="true" />
   <div>
     <b class="block text-[22px] leading-tight font-semibold tabular-nums">
-      {value.toLocaleString("en")}
+      {NUMBER.format(value)}
     </b>
     <span class="text-muted-foreground text-[13px]">{label}</span>
   </div>

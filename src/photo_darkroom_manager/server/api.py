@@ -3,7 +3,7 @@
 Core values go out as JSON as they are, so a renamed field in the core
 changes the page's types (generated from ``describe_api``). The one thing
 added: each folder carries the actions the core allows on it, because the
-page asks and never guesses.
+page asks and never guesses, and its name, so the page takes no path apart.
 
 Promises: nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, in one place.
@@ -32,8 +32,10 @@ __all__ = ["create_api", "describe_api"]
 
 @dataclass(frozen=True, kw_only=True)
 class FolderWithActions(FolderView):
-    """The core's ``FolderView``, plus what can be done to each folder."""
+    """The core's ``FolderView``, plus its name and what can be done to it."""
 
+    # Shadows the core's property, which would not be sent as a field.
+    name: str = ""
     actions: frozenset[Action]
     children: tuple[FolderWithActions, ...] = ()
 
@@ -88,7 +90,7 @@ def _with_actions(
     values["children"] = tuple(
         _with_actions(child, actions_of) for child in folder.children
     )
-    return FolderWithActions(**values, actions=actions_of(folder))
+    return FolderWithActions(**values, name=folder.name, actions=actions_of(folder))
 
 
 def _serve_page(api: FastAPI, page: Path) -> None:

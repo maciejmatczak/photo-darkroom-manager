@@ -50,6 +50,7 @@ will enforce both.
 | `page/design/` | Design values: colours, sizes, spacing |
 | `page/blocks/` | Building blocks: button, dialog, section, tree row |
 | `page/screens/` | The tree, one batch, preview, run, result, settings |
+| `page/tree/` | Works out what the tree shows: order, filters, buttons |
 | `page/server/` | Talks to the server; holds the generated types |
 | `built/` | The finished page, made by Vite; never edited or committed |
 
@@ -112,9 +113,11 @@ number but never cause a wrong move.
 | --- | --- |
 | Server | Python tests, with the real core on temporary folders |
 | Page | A type check on every commit |
+| Page's logic | Few tests of behaviour (Vitest) for `page/tree/` |
 | Main flows | A few click-throughs in a real browser, from B3 on: tidy, publish with a clash, stop |
 | Look | The page of building blocks, checked by eye |
 | Window | By hand, from a short list: open, close, ask before closing |
 
 Page components have no tests of their own: the page draws and asks, and
-decides nothing. Logic that appears there moves to the server or gets a test.
+decides nothing. Logic that appears there moves to the server or gets a test;
+it lives in plain TypeScript modules, not in components.

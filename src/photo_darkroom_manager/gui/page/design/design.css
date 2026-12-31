@@ -29,6 +29,13 @@
   --archive: light-dark(#2f6172, #8cc0d2);
   --on-area: light-dark(#fff, #1b1819);
 
+  /* The bar at the top is dark in both. */
+  --bar: #2a2526;
+  --bar-foreground: #f3eeec;
+  --bar-border: #544b4c;
+  --bar-hover: #3a3334;
+  --bar-ink: #ff8a6b;
+
   /* The names shadcn-svelte's blocks also ask for. */
   --card: var(--background);
   --card-foreground: var(--foreground);
@@ -67,6 +74,15 @@
   --color-showroom: var(--showroom);
   --color-archive: var(--archive);
   --color-on-area: var(--on-area);
+  --color-bar: var(--bar);
+  --color-bar-foreground: var(--bar-foreground);
+  --color-bar-border: var(--bar-border);
+  --color-bar-hover: var(--bar-hover);
+  --color-bar-ink: var(--bar-ink);
+
+  /* Below "wide" buttons drop their words; below "mid" a row takes two lines. */
+  --breakpoint-mid: 831px;
+  --breakpoint-wide: 1181px;
 
   --radius-sm: 4px;
   --radius-md: 6px;

@@ -22,6 +22,7 @@ export interface FolderWithActions {
   untidy_here: number;
   untidy_total: number;
   children: FolderWithActions[];
+  name: string;
   actions: Action[];
 }
 export interface RefusalReply {

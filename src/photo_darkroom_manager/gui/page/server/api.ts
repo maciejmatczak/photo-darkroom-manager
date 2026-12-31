@@ -13,7 +13,9 @@ export class Refused extends Error {
 }
 
 async function read<Reply>(address: string): Promise<Reply> {
-  const response = await fetch(address);
+  const response = await fetch(address).catch(() => {
+    throw new Error("The app did not answer.");
+  });
   if (response.status === 409) {
     throw new Refused((await response.json()) as RefusalReply);
   }

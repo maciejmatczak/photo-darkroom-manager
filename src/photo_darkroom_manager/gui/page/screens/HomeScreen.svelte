@@ -1,63 +1,57 @@
 <!--
-  The first screen of the skeleton: the darkroom's totals and devices when
-  set up, else what is wrong with each setting. The tree replaces it.
+  Home: reads the settings' state and the darkroom, and shows the tree, or
+  what stands in its way. A refresh keeps the old tree until the new one is
+  there, and when reading fails.
 -->
 <script lang="ts">
-  import { BrushCleaning, Image, Video } from "@lucide/svelte";
+  import { RotateCw } from "@lucide/svelte";
 
-  import { Count } from "$blocks/count";
-  import { Section } from "$blocks/section";
+  import { AppBar } from "$blocks/app-bar";
+  import { Button } from "$blocks/button";
+  import { Notice } from "$blocks/notice";
+  import SettingsNotReady from "$screens/SettingsNotReady.svelte";
+  import TreeScreen from "$screens/TreeScreen.svelte";
   import { readDarkroom, readSetup } from "$server/api";
+  import type { FolderWithActions, SetupState } from "$server/types";
 
-  async function load() {
-    const setup = await readSetup();
-    return { setup, darkroom: setup.ready ? await readDarkroom() : null };
+  let setup = $state.raw<SetupState>();
+  let darkroom = $state.raw<FolderWithActions>();
+  let reading = $state(false);
+  let problem = $state("");
+
+  async function read() {
+    if (reading) return;
+    reading = true;
+    try {
+      const state = await readSetup();
+      if (state.ready) darkroom = await readDarkroom();
+      else if (darkroom) {
+        const reasons = Object.entries(state.problems).map((p) => p.join(": "));
+        throw new Error(reasons.join("; ") || "The app is not set up.");
+      }
+      setup = state;
+      problem = "";
+    } catch (error) {
+      problem = error instanceof Error ? error.message : String(error);
+    } finally {
+      reading = false;
+    }
   }
+  read();
 </script>
 
-<main class="mx-auto max-w-3xl p-6">
-  {#await load()}
-    <p class="text-muted-foreground">Reading…</p>
-  {:then { setup, darkroom }}
-    {#if darkroom}
-      <Section area="darkroom">
-        <div class="flex flex-wrap gap-x-9 gap-y-3">
-          <Count icon={Image} value={darkroom.total?.photos ?? 0} label="photos" />
-          <Count icon={Video} value={darkroom.total?.videos ?? 0} label="videos" />
-          <Count
-            icon={BrushCleaning}
-            value={darkroom.untidy_total}
-            label="untidy files"
-          />
-        </div>
-        <h3 class="mt-5 mb-1 font-semibold">Devices</h3>
-        <ul>
-          {#each darkroom.children.filter((c) => c.kind === "device") as device (device.path)}
-            <li>{device.path}</li>
-          {:else}
-            <li class="text-muted-foreground">No devices yet.</li>
-          {/each}
-        </ul>
-      </Section>
-    {:else}
-      <h1 class="mb-3 text-2xl font-semibold">
-        {Object.keys(setup.problems).length
-          ? "The settings need fixing"
-          : "Not set up yet"}
-      </h1>
-      <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        {#each Object.entries(setup.problems) as [setting, problem] (setting)}
-          <dt class="font-semibold">{setting}</dt>
-          <dd>{problem}</dd>
-        {/each}
-      </dl>
-      <p class="mt-3">
-        Until the app has a settings screen, set it up in a terminal with
-        <code class="bg-muted rounded-sm px-1">darkroom config set</code>, then
-        start the app again.
-      </p>
-    {/if}
-  {:catch error}
-    <p role="alert" class="text-destructive">{error.message}</p>
-  {/await}
-</main>
+{#if darkroom}
+  <TreeScreen {darkroom} {reading} {problem} onRefresh={read} />
+{:else if setup && !setup.ready}
+  <SettingsNotReady {setup} {reading} {problem} onRefresh={read} />
+{:else}
+  <AppBar actions={[]} />
+  {#if reading}
+    <Notice>Reading the darkroom…</Notice>
+  {:else}
+    <Notice title="The darkroom could not be read" problem>
+      <p>{problem}</p>
+      <Button variant="outline" onclick={read}><RotateCw />Try again</Button>
+    </Notice>
+  {/if}
+{/if}

@@ -40,6 +40,8 @@ def test_tree_with_counts_and_actions(client, set_up, darkroom_root):
     assert tree["untidy_total"] == 1
     assert walk["path"] == "Camera/2026/2026-10 Walk"
     assert walk["kind"] == "batch"
+    assert walk["name"] == "2026-10 Walk"
+    assert tree["name"] == ""
     assert sorted(device["actions"]) == ["new_batch", "open"]
     # No cull or edit command is set.
     assert sorted(walk["actions"]) == [

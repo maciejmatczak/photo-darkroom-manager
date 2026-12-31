@@ -16,6 +16,7 @@ export default defineConfig({
       $blocks: folder("blocks"),
       $screens: folder("screens"),
       $server: folder("server"),
+      $tree: folder("tree"),
     },
   },
   build: {

@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "vite build",
+    "test": "vitest run",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "types": "node scripts/write-types.mjs",
     "types:check": "node scripts/write-types.mjs --check"
@@ -27,6 +28,7 @@
     "tailwindcss": "^4.3.5",
     "tw-animate-css": "^1.5.0",
     "typescript": "~6.0",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   }
 }
