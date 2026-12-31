@@ -653,3 +653,17 @@ user's folders.
 | 4 | 8e's wiring sketch lacks `darkroom`, `run_lock` and, for `Publishing`, `showroom` | The code holds |
 | 5 | 8f: a new setting touches `Settings` and `compose` | Also `cli/_app.py`, which lists and parses the keys |
 | 6 | The contracts enforce R2 only for `nicegui` and `webview`, and R3 not for outside libraries | These parts rest on review |
+
+## 8n. Corrections before M8
+
+Four bugs found while rewriting `DEV.md` and by M7, and one found while
+fixing them.
+
+| # | Found | Decided |
+|---|---|---|
+| 1 | A path typed in another letter case was used as typed, so publishing `phone/...` created `phone` in the showroom (8k #4) | Every use case first spells the path as on disk: `Darkroom.spelled_as_on_disk`. `Opening`'s methods return that path, for the client to show |
+| 2 | On a case-sensitive system a bare name read from the current folder still needs the case on disk | Accepted: `./name` and `id:` work |
+| 3 | Publish and archive run logs were named after the target's full path, cut before the batch | Named by the darkroom path, like tidy; the target is in the log's first line. The path part is still cut at 60 characters |
+| 4 | A run refused for clashes did not say which files clash (8l #5) | The CLI lists them, and what blocks an archive |
+| 5 | `transfer: rclone` was accepted before its adapter exists | `Settings.unavailable()` is part of `problems()`, and `SettingUp.store` refuses it with a new refusal, `SettingUnavailable`. M8 removes the check, and the refusal if nothing else uses it |
+| 6 | A folder stored as `publish` was published from on Windows, but tidied as an ordinary subfolder | `PUBLISH`, `PHOTOS` and `VIDEOS` count in any letter case (the user's decision), and an existing one is used as it is spelled |

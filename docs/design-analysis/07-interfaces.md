@@ -1282,6 +1282,7 @@ preview and report.
 | `NotConfigured`, `TemplateBroken`, `NoImageFound` | Opening | 7j |
 | `AppFailed` | `ExternalApps` | 7j |
 | `AreasOverlap` | `SettingUp.store` | 7k |
+| `SettingUnavailable` | `SettingUp.store`, for a setting the app cannot carry out yet | 8n |
 | `NotReady(problems)` | `build_core`, given settings that fail `Settings.problems()` | 9j |
 | `RunInProgress(action, since)` | Every changing `run`, through `runs.exclusive` (8h) | 9g, 8h |
 | `NoSuchFolder` | `Overview.folder`; `prepare` of tidy, archive, publish and open on a missing folder or a file (lives in `domain/darkroom`) | 8j, 8l |
