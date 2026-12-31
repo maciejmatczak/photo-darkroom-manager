@@ -8,11 +8,12 @@ it is done.
 
 One decision at a time. Each answer becomes a document in this folder.
 
-- [ ] **D1. Screens.** What you see first, how you reach a batch, and where
-      its actions, preview, progress and result appear.
-- [ ] **D2. UI library.** Chosen by what the screens need: a long list or
-      tree, updates during a run, the look, and how the app is installed and
-      started on Windows.
+- [x] **D1. Screens.** What you see first, how you reach a batch, and where
+      its actions, preview, progress and result appear:
+      [screens.md](screens.md).
+- [ ] **D2. UI library.** Chosen by what the screens need: a long
+      tree with buttons on every row, updates during a run, the look, and how
+      the app is installed and started on Windows.
 - [ ] **D3. Structure of `gui/`.** Its modules, how file work stays off the
       UI thread, how the folders in a report's `changed` are read again
       without closing open folders, and what is tested without a window.
@@ -22,13 +23,14 @@ One decision at a time. Each answer becomes a document in this folder.
 The order is by risk: the first steps prove the library and the hardest flow,
 the later ones repeat it. Part 1 may change the details.
 
-- [ ] **B1. A window that shows the darkroom.** Read only: folders, counts,
-      what needs attention, refresh. Settings that are not ready show their
-      reasons. Extend the import contract that keeps UI libraries out of
-      `core` to the chosen library.
+- [ ] **B1. A window that shows the darkroom.** Read only: the tree, counts,
+      filters, refresh. First add to the core: how many files are untidy.
+      Settings that are not ready show their reasons. Extend the import
+      contract that keeps UI libraries out of `core` to the chosen library.
 - [ ] **B2. Open, cull, edit.** The first actions, without a preview. Shows
       how a refusal and a failed program look. First add to the core: whether
       a batch has a folder in the showroom and in the archive, and opening it.
+      Also the page of one batch.
 - [ ] **B3. Tidy, from start to end.** Preview, confirmation, clashes (stop or
       skip), progress, stop, result, and reading the changed folders again.
       This is the action flow that the next steps reuse.
@@ -36,6 +38,7 @@ the later ones repeat it. Part 1 may change the details.
       clashes and what blocks an archive. A publish clash can be an older
       export or another device's photo, so show both files side by side with
       date and size, let the user open them, and never preselect "replace".
+      First add to the core: those dates and sizes, and opening either photo.
 - [ ] **B5. New batch and rename.** Forms with the reason next to a bad date
       or title. After this step the goal is reached for an app that is
       already set up.

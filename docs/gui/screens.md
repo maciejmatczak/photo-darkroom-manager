@@ -1,0 +1,116 @@
+# The screens
+
+Agreed in December 2026. [mockup.html](mockup.html) shows them with made-up
+data: download it and open it in a browser. It is a drawing, not source code.
+Where the two differ, this page wins.
+
+## The idea
+
+**The tree is home.** It shows the whole darkroom, with every action on its
+row, so you see the situation at a glance and act without selecting first.
+Clicking a batch's name opens that batch alone, for working on one shoot.
+
+Two other ideas were drawn and rejected: a list of batches beside the selected
+one. The list stayed on screen where it made no sense (settings, a run), and
+every action needed a selection first.
+
+## Rules for every screen
+
+- **One thing at a time.** Settings, preview, run and result each fill the
+  window. Only the tree shows the tree. New batch and rename are small
+  dialogs.
+- **Three sections, always in this order:** darkroom, showroom, archive. Each
+  has its own colour and icon, on every screen.
+- **A button's look says its state.** Filled: something waits, with the number
+  of files. Outlined: available. Faded: nothing to do, with the reason in its
+  tooltip.
+- **No invented workflow.** The app shows counts from the disk. It never says
+  what stage a batch is in, and never sorts by it.
+- **Icons with words.** A narrow window may drop the words, never the tooltip.
+- Light or dark follows Windows.
+
+## The tree
+
+One row per folder: device, year, batch, and the folders in a batch.
+
+| Part of the row | Shows |
+| --- | --- |
+| Name | An icon for the kind of folder, and an arrow to open it |
+| Counts | Photos, videos and other files, in it and below it; for a batch, a bar with its size next to the biggest batch |
+| Darkroom | Open; rename, tidy, cull, edit; new batch on a device |
+| Showroom | Publish; open the album |
+| Archive | Archive; open the folder in the archive |
+
+- Which buttons a row has comes from `core.overview.actions`. Cull and edit
+  are left out when their command is not set.
+- **Order:** by name, A to Z. Clicking the heading reverses it.
+- **Top:** totals for the darkroom, then open all, close all, refresh,
+  settings and new batch.
+- **Filters:** untidy, to publish, not a batch, each with its number of
+  batches, and a search by name. A filter hides rows; it never moves them.
+- Devices and years start open, batches closed. A folder stays open or closed
+  when a part of the tree is read again. This is not kept between starts.
+- **A folder that is not a batch** stays in its place, marked, with what is
+  wrong and only the open button. It has no counts: the core does not look
+  inside it.
+
+## One batch
+
+The same information and buttons as its row, larger: counts, the three
+sections with a line of text each, and its folders as tree rows. It adds the
+name of another device that shares the album. The archive section says so when
+`PUBLISH` still holds files.
+
+## A changing action
+
+Tidy, publish and archive share one flow:
+
+1. **Preview.** From where to where, how many files, and the files left alone
+   with the reason. Clashes are listed. The main button names the number:
+   "Publish 8 files".
+2. **Run.** The count, the file being moved, one tile per file (a bar when
+   there are too many), and "Stop after this file".
+3. **End.** If every file moved, back to where you started, with a line at the
+   bottom: "12 files tidied", and a button for the report. If a file was
+   skipped, failed or not reached, the result screen opens instead.
+
+**Clashes.** Leaving our file where it is comes preselected; Cancel is the
+core's "stop". One choice covers all clashes of a run.
+
+- Publish also offers "replace", never preselected. Each clash shows both
+  files side by side with date and size, and opens either photo, because it
+  can be an older export or another device's photo.
+- Archive also lists what blocks it: a file where a folder must go.
+
+**During a run** you can leave its screen. A bar at the bottom shows the
+progress on every other screen. Open, cull and edit still work; anything that
+changes files waits. When the run ends while you are elsewhere, the bar says so
+and nothing jumps.
+
+**A "no" from the core** (`Refusal`) shows its message where you clicked, and
+changes nothing. `PlanChanged` shows the new preview.
+
+## New batch and rename
+
+A dialog with the date and an optional title, and the resulting path as you
+type; a new batch also has the device, known or new. A name that cannot be used
+shows the reason next to its field. The dialog shows what will happen, so its
+button is the confirmation.
+
+## Settings
+
+Darkroom, showroom and archive, then the cull and edit commands. A wrong value
+keeps its text and shows its reason; the other values stay. This is also the
+first screen when the app is not set up yet.
+
+## What the core must add
+
+| Needed | Today | Step |
+| --- | --- | --- |
+| How many files are untidy in a folder | Only yes or no | B1 |
+| Whether a batch has an album and an archive folder, and opening them | No call | B2 |
+| Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |
+| Date and size of both files in a clash | Only their paths | B4 |
+
+The files waiting to be published are the count of the batch's `PUBLISH`
+folder, which the tree already has.

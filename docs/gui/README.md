@@ -7,6 +7,7 @@ What the core offers it is in [architecture.md](../architecture.md).
 | --- | --- |
 | This page | What version one must do |
 | [roadmap.md](roadmap.md) | The steps, in order |
+| [screens.md](screens.md) | The screens and how they behave, with a [mockup](mockup.html) |
 
 Each design decision gets its own document here once it is agreed.
 
@@ -24,9 +25,9 @@ It must:
 - open a batch's folder in the showroom and in the archive
 - edit the settings, with the reason next to each bad value
 
-The core already does all of this except opening the showroom and archive
-folders, which needs a small new call. The rest is frontend work. If a screen
-seems to need a new darkroom rule, the rule belongs in the core.
+The core already does almost all of this; [screens.md](screens.md) lists the
+small things it must add. The rest is frontend work. If a screen seems to need
+a new darkroom rule, the rule belongs in the core.
 
 ## Not in version one
 
