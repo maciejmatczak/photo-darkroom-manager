@@ -127,11 +127,13 @@ class TidyRecipe:
         self.darkroom = darkroom
 
     def plan(self, path: DarkroomPath) -> TidyPlan:
-        """The plan for tidying *path* and every folder below it.
+        """The plan for tidying *path* and every folder below it; the plan's
+        ``path`` is spelled as on disk.
 
         Raises:
             NoSuchFolder: There is no folder at *path*.
         """
+        path = self.darkroom.spelled_as_on_disk(path)
         if PUBLISH_FOLDER in path.parts:
             return TidyPlan(path)
         folder = self.darkroom.require_folder(path)

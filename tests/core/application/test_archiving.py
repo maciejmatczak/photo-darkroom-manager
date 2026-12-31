@@ -230,3 +230,16 @@ def test_a_missing_batch_is_refused_naming_it(
     with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
         archiving.prepare(BATCH)
     assert list(areas.archive.iterdir()) == []
+
+
+def test_a_batch_typed_in_another_case_archives_as_spelled_on_disk(
+    archiving: Archiving, batch: Path, archived: Path, watch
+) -> None:
+    write(batch / "a.jpg")
+    typed = darkroom_path("camera/2026/2026-10 walk")
+    preview = archiving.prepare(typed)
+    assert preview.path.as_posix() == BATCH.as_posix()
+    assert str(preview.archive_path) == str(archived)
+    report = archiving.run(typed, preview.fingerprint, StopOrSkip.STOP, watch)
+    assert report.path.as_posix() == BATCH.as_posix()
+    assert str(report.archive_path) == str(archived)

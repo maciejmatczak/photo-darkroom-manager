@@ -222,3 +222,16 @@ def test_a_missing_batch_is_refused_naming_it(
     with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
         publishing.prepare(BATCH)
     assert list(areas.showroom.iterdir()) == []
+
+
+def test_a_batch_typed_in_another_case_publishes_as_spelled_on_disk(
+    publishing: Publishing, publish: Path, target: Path, watch
+) -> None:
+    write(publish / "a.jpg")
+    typed = darkroom_path("camera/2026/2026-10 walk")
+    preview = publishing.prepare(typed)
+    assert preview.path.as_posix() == BATCH.as_posix()
+    assert str(preview.showroom_path) == str(target)
+    report = publishing.run(typed, preview.fingerprint, STOP, watch)
+    assert report.path.as_posix() == BATCH.as_posix()
+    assert [p.as_posix() for p in report.changed] == [BATCH.as_posix()]

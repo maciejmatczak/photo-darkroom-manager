@@ -179,3 +179,17 @@ def test_a_removed_folder_is_refused_naming_it(
     with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
         _opening(darkroom, apps).in_file_manager(BATCH)
     assert apps.shown == []
+
+
+def test_a_folder_typed_in_another_case_opens_as_spelled_on_disk(
+    areas: Areas, darkroom: Darkroom, apps: FakeApps
+) -> None:
+    write(areas.darkroom / BATCH / "a.jpg")
+    command = CommandTemplate("app {folder}")
+    opening = Opening(darkroom, apps, command, command)
+    typed = darkroom_path("camera/2026/2026-10 walk")
+    assert opening.in_file_manager(typed).as_posix() == BATCH.as_posix()
+    assert opening.for_culling(typed).as_posix() == BATCH.as_posix()
+    assert opening.for_editing(typed).as_posix() == BATCH.as_posix()
+    assert str(apps.shown[0]) == str(areas.darkroom / BATCH)
+    assert all(str(areas.darkroom / BATCH) in line for line in apps.started)

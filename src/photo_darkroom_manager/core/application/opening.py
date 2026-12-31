@@ -1,7 +1,8 @@
 """Opening: handing a folder to the file manager, a cull app or an edit app.
 
 All three hand a folder to another program and read nothing back: no
-preview, no plan, no report, nothing changes on disk. The use case
+preview, no plan, no report, nothing changes on disk. Each call gives back
+the folder's path spelled as on disk, for the client to show. The use case
 renders the user's command template for the folder; the port is given a
 command ready to run.
 
@@ -88,17 +89,19 @@ class Opening:
         """True when a command for editing is set."""
         return self.edit_command is not None
 
-    def in_file_manager(self, path: DarkroomPath) -> None:
+    def in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
         """Show the folder at *path* in the system's file manager.
 
         Raises:
             NoSuchFolder: There is no folder at *path*.
             AppFailed: The file manager cannot be started.
         """
+        path = self.darkroom.spelled_as_on_disk(path)
         self.apps.show_folder(self.darkroom.require_folder(path))
         log.info("open", path=path.as_posix())
+        return path
 
-    def for_culling(self, path: DarkroomPath) -> None:
+    def for_culling(self, path: DarkroomPath) -> DarkroomPath:
         """Open the folder at *path* in the culling app.
 
         Raises:
@@ -107,28 +110,30 @@ class Opening:
             NoImageFound: The command needs an image the folder lacks.
             AppFailed: The program cannot be started, or exits at once.
         """
-        self._start("cull", self.cull_command, path)
+        return self._start("cull", self.cull_command, path)
 
-    def for_editing(self, path: DarkroomPath) -> None:
+    def for_editing(self, path: DarkroomPath) -> DarkroomPath:
         """Open the folder at *path* in the editing app.
 
         Raises:
             NotConfigured, TemplateBroken, NoImageFound, AppFailed: As
                 ``for_culling``, for the editing command.
         """
-        self._start("edit", self.edit_command, path)
+        return self._start("edit", self.edit_command, path)
 
     def _start(
         self, what: str, template: CommandTemplate | None, path: DarkroomPath
-    ) -> None:
+    ) -> DarkroomPath:
         if template is None:
             raise NotConfigured(what)
+        path = self.darkroom.spelled_as_on_disk(path)
         folder = self.darkroom.on_disk(path)
         values = {FOLDER: folder}
         if FIRST_IMAGE in template.tokens:
             values[FIRST_IMAGE] = self._first_image(path, folder)
         self.apps.start(template.render(values))
         log.info(what, path=path.as_posix())
+        return path
 
     def _first_image(self, path: DarkroomPath, folder: Path) -> Path:
         for where in (folder, folder / PHOTOS_FOLDER):

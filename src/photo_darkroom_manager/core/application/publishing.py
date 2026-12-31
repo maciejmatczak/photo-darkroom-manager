@@ -147,6 +147,7 @@ class Publishing:
             AreaUnreachable: The showroom is not reachable.
             OSError: ``PUBLISH`` or the showroom folder cannot be read.
         """
+        path = self.darkroom.spelled_as_on_disk(path)
         plan = self._plan(path)
         return PublishPreview(
             path=path,
@@ -177,6 +178,7 @@ class Publishing:
             OSError: The run log cannot be created.
         """
         with exclusive(self.run_lock, ACTION):
+            path = self.darkroom.spelled_as_on_disk(path)
             plan = self._plan(path)
             if fingerprint(plan) != agreed:
                 raise PlanChanged(path)

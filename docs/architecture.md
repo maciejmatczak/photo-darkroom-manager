@@ -95,6 +95,10 @@ if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
 `needs_confirmation` says so, unless the user said yes in advance (a `--yes`
 flag); never decide alone that no question is needed.
 
+A client may type a folder in any letter case: each use case first spells the
+path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
+`core.opening`'s answers carry that spelling. Show those, not the typed one.
+
 `core.overview` reads the darkroom as a `FolderView` tree, and a report's
 `changed` names the folders to read again. `core.opening` opens a folder in
 another program. Neither has a preview. `open_setup()` works before there are

@@ -155,7 +155,7 @@ class Tidying:
         with exclusive(self.run_lock, ACTION):
             plan = self.recipe.plan(path)
             if fingerprint(plan) != agreed:
-                raise PlanChanged(path)
+                raise PlanChanged(plan.path)
             if plan.clashes and choice is StopOrSkip.STOP:
                 return self._report(plan, TransferResult(), stopped_on_clashes=True)
             moves = plan.photos + plan.videos

@@ -160,3 +160,17 @@ def test_a_second_run_at_once_is_refused(
     with run_lock.held("tidy"), pytest.raises(RunInProgress):
         renaming.run(BATCH, change, preview.fingerprint)
     assert batch.is_dir()
+
+
+def test_a_batch_typed_in_another_case_is_renamed_as_spelled_on_disk(
+    renaming: Renaming, batch: Path, areas: Areas
+) -> None:
+    typed = darkroom_path("camera/2026/2026-10 walk")
+    preview = renaming.prepare(typed, NameChange(title="Hike"))
+    assert preview.path.as_posix() == BATCH.as_posix()
+    assert preview.new_path.as_posix() == "Camera/2026/2026-10 Hike"
+    report = renaming.run(typed, NameChange(title="Hike"), preview.fingerprint)
+    assert report.path.as_posix() == BATCH.as_posix()
+    assert [p.name for p in (areas.darkroom / "Camera" / "2026").iterdir()] == [
+        "2026-10 Hike"
+    ]

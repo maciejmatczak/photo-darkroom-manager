@@ -69,11 +69,12 @@ class Overview:
         return self.folder(DARKROOM)
 
     def folder(self, path: DarkroomPath) -> FolderView:
-        """The folder at *path* and everything below it.
+        """The folder at *path* and everything below it, spelled as on disk.
 
         Raises:
             NoSuchFolder: There is no folder at *path*.
         """
+        path = self._darkroom.spelled_as_on_disk(path)
         self._darkroom.require_folder(path)
         return self._view(path, folder_kind(path))
 

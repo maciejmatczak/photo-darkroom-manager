@@ -231,3 +231,23 @@ def test_a_file_is_not_a_folder_to_tidy(tidying: Tidying, batch: Path) -> None:
     write(batch / "a.jpg")
     with pytest.raises(NoSuchFolder):
         tidying.prepare(BATCH / "a.jpg")
+
+
+def test_a_folder_typed_in_another_case_is_tidied_as_spelled_on_disk(
+    tidying: Tidying, batch: Path, watch
+) -> None:
+    write(batch / "a.jpg")
+    typed = darkroom_path("camera/2026/2026-10 walk")
+    preview = tidying.prepare(typed)
+    assert preview.path.as_posix() == BATCH.as_posix()
+    report = tidying.run(typed, preview.fingerprint, StopOrSkip.STOP, watch)
+    assert report.path.as_posix() == BATCH.as_posix()
+    assert [p.as_posix() for p in report.changed] == [BATCH.as_posix()]
+
+
+def test_publish_typed_in_another_case_is_still_not_tidied(
+    tidying: Tidying, batch: Path
+) -> None:
+    write(batch / "PUBLISH" / "a.jpg")
+    typed = darkroom_path("Camera/2026/2026-10 Walk/publish")
+    assert tidying.prepare(typed).photos == 0

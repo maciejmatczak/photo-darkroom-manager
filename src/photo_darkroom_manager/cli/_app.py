@@ -451,13 +451,13 @@ def _direct(ctx: _Context) -> Reply:
     opening = ctx.core().opening
     path = ctx.target()
     if command == "open":
-        opening.in_file_manager(path)
+        path = opening.in_file_manager(path)
         text = f"ok: opened {_render.shown(path)}"
     elif command == "cull":
-        opening.for_culling(path)
+        path = opening.for_culling(path)
         text = f"ok: started culling {_render.shown(path)}"
     else:
-        opening.for_editing(path)
+        path = opening.for_editing(path)
         text = f"ok: started editing {_render.shown(path)}"
     data = {
         "kind": "result",
@@ -477,7 +477,6 @@ def _direct(ctx: _Context) -> Reply:
 class _Request:
     """What the user asked for, parsed; each command reads its own part."""
 
-    target: str
     path: DarkroomPath = DARKROOM
     change: NameChange = NameChange()
     device: str = ""
@@ -546,7 +545,6 @@ def _request(ctx: _Context) -> _Request:
     if args.command == "new-batch":
         device = device_name(args.target, ctx.cwd, ctx.settings().darkroom)
         return _Request(
-            target=device,
             device=device,
             date=BatchDate.parse(args.date),
             title=args.title,
@@ -556,7 +554,7 @@ def _request(ctx: _Context) -> _Request:
     if args.command == "rename":
         date = BatchDate.parse(args.date) if args.date else None
         change = NameChange(date, args.title, args.no_title)
-    return _Request(target=ID_PREFIX + _render.ident(path), path=path, change=change)
+    return _Request(path=path, change=change)
 
 
 def _choice(spec: _Planned, args: argparse.Namespace) -> Any:
@@ -584,13 +582,18 @@ def _quote(arg: str) -> str:
     return '"' + arg.replace('"', '\\"') + '"'
 
 
-def _confirm_argv(args: argparse.Namespace, request: _Request, fp: str) -> list[str]:
+def _confirm_argv(args: argparse.Namespace, preview: Any) -> list[str]:
+    """The command that runs *preview*, naming things as the core spells them."""
+    if args.command == "new-batch":
+        target = preview.batch.device
+    else:
+        target = ID_PREFIX + _render.ident(preview.path)
     argv = [PROG]
     if args.json:
         argv.append("--json")
     if args.config:
         argv += ["--config", args.config]
-    argv += [args.command, request.target]
+    argv += [args.command, target]
     if getattr(args, "date", None):
         argv += ["--date", args.date]
     if getattr(args, "title", None) is not None:
@@ -599,7 +602,7 @@ def _confirm_argv(args: argparse.Namespace, request: _Request, fp: str) -> list[
         argv.append("--no-title")
     if getattr(args, "on_conflict", None):
         argv += ["--on-conflict", args.on_conflict]
-    return [*argv, "--confirm", fp]
+    return [*argv, "--confirm", preview.fingerprint]
 
 
 def _refused(data: _render.Data, message: str, fix: str | None = None) -> Reply:
@@ -619,7 +622,7 @@ def _planned(ctx: _Context) -> Reply:
     choice = _choice(spec, args)
     core = ctx.core()
     preview = spec.prepare(core, request)
-    confirm = _confirm_argv(args, request, preview.fingerprint)
+    confirm = _confirm_argv(args, preview)
     asks = preview.needs_confirmation
     data = _render.preview_data(args.command, preview, confirm if asks else None)
     if args.confirm is not None:

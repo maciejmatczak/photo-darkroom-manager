@@ -704,3 +704,22 @@ def test_a_changing_run_leaves_its_own_log(cli: Cli) -> None:
     batch = cli.batch("a.jpg")
     assert cli("tidy", ".", "--yes", cwd=batch).code == 0
     assert [p for p in (cli.logs / "runs").iterdir() if "_tidy_" in p.name]
+
+
+def test_another_letter_case_is_spelled_as_on_disk(cli: Cli) -> None:
+    cli.batch("PUBLISH/a.jpg", node_id="Phone/2026/2026-12")
+    typed = "id:phone/2026/2026-12"
+    preview = _ok(cli("--json", "publish", typed))["result"]
+    assert preview["id"] == "Phone/2026/2026-12"
+    assert preview["confirm"][-3] == "id:Phone/2026/2026-12"
+    opened = cli("publish", typed, "--yes")
+    assert opened.code == 0, opened
+    assert "Phone/2026/2026-12" in opened.out
+    devices = [p.name for p in (cli.roots.showroom / "2026/2026-12").iterdir()]
+    assert devices == ["Phone"]
+
+
+def test_a_new_batch_names_the_device_as_spelled_on_disk(cli: Cli) -> None:
+    cli.batch(node_id="Phone/2026/2026-12")
+    out = _ok(cli("--json", "new-batch", "phone", "--date", "2027-01"))
+    assert out["result"]["path"] == "Phone/2027/2027-01"

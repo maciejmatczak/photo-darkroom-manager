@@ -232,7 +232,7 @@ class Archiving:
         with exclusive(self.run_lock, ACTION):
             plan = self._plan(path)
             if fingerprint(plan) != agreed:
-                raise PlanChanged(path)
+                raise PlanChanged(plan.path)
             held_back = bool(plan.clashes or plan.blockers)
             if held_back and choice is StopOrSkip.STOP:
                 return self._report(plan, TransferResult(), stopped=True)
@@ -275,6 +275,7 @@ class Archiving:
             return self._report(plan, result, kept=tuple(kept), log=run_log.path)
 
     def _plan(self, path: DarkroomPath) -> ArchivePlan:
+        path = self.darkroom.spelled_as_on_disk(path)
         folder = self.darkroom.folder_at(path)
         source = self.darkroom.require_folder(path)
         require_reachable("archive", self.archive.root)

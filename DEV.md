@@ -145,9 +145,10 @@ A TARGET is an id or a folder in the darkroom:
 `inspect` without a target shows the current folder when it is in the
 darkroom, and the darkroom otherwise.
 
-**Known problem:** type names in the same letter case as on disk. Another
-case finds the folder on Windows, but is then used as typed: publishing
-`id:phone/...` creates `phone` in the showroom, not `Phone`.
+Letter case does not matter for folders that exist: the core uses their
+spelling on disk, in the showroom, the archive and the output. The one
+exception is a bare name read from the current folder on a case-sensitive
+system, which needs the case on disk; start it with `./` instead.
 
 ### Preview, then run
 

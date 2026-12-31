@@ -148,3 +148,20 @@ def test_a_folder_typed_in_lower_case_gets_its_name_on_disk(tmp_path: Path) -> N
     assert Darkroom(tmp_path).id_of(typed) == darkroom_path(
         "Camera/2026/2026-10 Walk/PUBLISH"
     )
+
+
+@pytest.mark.parametrize(
+    ("typed", "spelled"),
+    [
+        ("", ""),
+        ("camera/2026/2026-10 walk", "Camera/2026/2026-10 Walk"),
+        ("CAMERA/2026/2026-10 walk/publish", "Camera/2026/2026-10 Walk/PUBLISH"),
+        ("camera/2027/new", "Camera/2027/new"),
+    ],
+)
+def test_existing_folders_take_their_spelling_on_disk(
+    tmp_path: Path, typed: str, spelled: str
+) -> None:
+    (tmp_path / "Camera" / "2026" / "2026-10 Walk" / "PUBLISH").mkdir(parents=True)
+    path = Darkroom(tmp_path).spelled_as_on_disk(darkroom_path(typed))
+    assert path.as_posix() == darkroom_path(spelled).as_posix()

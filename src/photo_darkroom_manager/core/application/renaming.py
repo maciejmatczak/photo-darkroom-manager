@@ -104,6 +104,7 @@ class Renaming:
             InvalidName: The new name cannot be a batch's.
             NameTaken: Another folder or file has the new name.
         """
+        path = self.darkroom.spelled_as_on_disk(path)
         batch = self.darkroom.batch_at(path)
         if not self.darkroom.on_disk(path).is_dir():
             raise NoSuchFolder(path)
@@ -130,11 +131,12 @@ class Renaming:
         """
         with exclusive(self.run_lock, ACTION):
             preview = self.prepare(path, change)
+            path = preview.path
             if preview.fingerprint != agreed:
                 raise PlanChanged(path)
             if preview.unchanged:
                 return RenameReport(path, path, ())
-            old = self.darkroom.on_disk(preview.path)
+            old = self.darkroom.on_disk(path)
             new = self.darkroom.on_disk(preview.new_path)
             folders.rename(old, new)
         log.info("renamed", path=path.as_posix(), new_path=preview.new_path.as_posix())

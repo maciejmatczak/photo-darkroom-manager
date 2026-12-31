@@ -5,9 +5,12 @@ Owns the darkroom's own folder names (``PUBLISH``, ``PHOTOS``,
 its folder, in both directions.
 
 Promises: a ``DarkroomPath`` handed out is relative to the darkroom and
-spelled as on disk where the folders exist; a path that is not a batch,
-or not in one, is refused with ``NotABatch`` and never guessed. A batch
-filed under a year folder other than its date's is not a batch.
+spelled as on disk where the folders exist; a path typed by a client is
+given that spelling by ``spelled_as_on_disk``, which every use case does
+first, so another letter case never reaches an area or a report; a path
+that is not a batch, or not in one, is refused with ``NotABatch`` and
+never guessed. A batch filed under a year folder other than its date's
+is not a batch.
 Recognising a kind reads nothing; the rest reads folder listings and
 never changes the disk.
 """
@@ -176,6 +179,24 @@ class Darkroom:
             raise OutsideDarkroom(Path(path), self.root)
         return self.root.joinpath(*path.parts)
 
+    def spelled_as_on_disk(self, path: DarkroomPath) -> DarkroomPath:
+        """*path* with each existing folder spelled as on disk.
+
+        A part that is the same name as a folder on disk takes that folder's
+        spelling; a part with no such folder, and all below it, stay as given.
+
+        Raises:
+            OutsideDarkroom: As ``on_disk``.
+        """
+        self.on_disk(path)
+        folder = self.root
+        spelled: list[str] = []
+        for part in path.parts:
+            name = find_same_name(_folder_names(folder), part) or part
+            spelled.append(name)
+            folder = folder / name
+        return DarkroomPath(PurePosixPath(*spelled))
+
     def require_folder(self, path: DarkroomPath) -> Path:
         """The full path of the folder at *path*.
 
@@ -216,13 +237,8 @@ class Darkroom:
             os.path.normcase(p) for p in root_parts
         ]:
             raise OutsideDarkroom(path, self.root)
-        folder = self.root
-        spelled: list[str] = []
-        for part in path_parts[len(root_parts) :]:
-            name = find_same_name(_folder_names(folder), part) or part
-            spelled.append(name)
-            folder = folder / name
-        return DarkroomPath(PurePosixPath(*spelled))
+        below = PurePosixPath(*path_parts[len(root_parts) :])
+        return self.spelled_as_on_disk(DarkroomPath(below))
 
     def folder_at(self, path: DarkroomPath) -> BatchFolder:
         """The batch folder at *path*: a batch, or a folder in one.

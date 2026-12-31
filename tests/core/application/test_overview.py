@@ -136,3 +136,10 @@ def test_actions_ask_the_view_not_the_disk(overview: Overview) -> None:
         darkroom_path("Camera/2026/2026-01 Gone"), FolderKind.BATCH, Counts()
     )
     assert Action.RENAME in overview.actions(gone)
+
+
+def test_a_folder_typed_in_another_case_is_shown_as_spelled_on_disk(
+    overview: Overview, tree: Areas
+) -> None:
+    view = overview.folder(darkroom_path("camera/2026/2026-10 walk"))
+    assert view.path.as_posix() == BATCH.as_posix()
