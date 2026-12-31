@@ -71,10 +71,12 @@ is no GUI on this branch.
 
 ```bash
 uv run darkroom --help
-uv run darkroom config set darkroom D:/Photos/darkroom \
-  showroom D:/Photos/showroom archive D:/Photos/archive
+uv run darkroom config set darkroom D:/scratch/darkroom \
+  showroom D:/scratch/showroom archive D:/scratch/archive
 uv run darkroom status
 ```
+
+The three folders must exist. Use throwaway ones: see below.
 
 The first `config set` must give all three areas together; later ones can
 change any setting alone. `config list` shows every setting and
@@ -91,10 +93,26 @@ Global options go before the command:
 | `-v`, `-vv` | Log more on stderr (info, debug); warnings by default |
 | `--log-level LEVEL` | Level of the log file (default `INFO`) |
 
-`--config` redirects only the settings: logs and the run lock stay in the
-user's folders. To try things out on a throwaway darkroom without touching
-those, call `photo_darkroom_manager.cli._app.run` with its `logs_dir` and
-`data_dir`, as `tests/cli/` does.
+### Development runs are isolated
+
+Code running from a source checkout (`uv run darkroom`, an editable
+install) never uses your own settings, logs or run lock. They are kept in
+`config/`, `logs/` and `data/` under `.dev/` in the checkout, which Git
+ignores. Each checkout and worktree has its own, so the first run in one
+says it is not set up: give it its own `config set`, on throwaway folders.
+The settings are what decides which photos a command moves.
+
+To keep the three folders somewhere else, set
+`PHOTO_DARKROOM_MANAGER_HOME` to a folder; an empty value counts as not set.
+It wins over `.dev/`, for installed versions too.
+
+Manage your real photos with the version installed by `uv tool install`
+(see [README.md](README.md)): it uses your user folders. The run lock is
+kept in `data/`, so a development run and an installed one don't exclude
+each other; never point a development run at real photos.
+
+`--config DIR` changes only the settings folder: logs and the run lock stay
+where they would be without it.
 
 ### Commands
 
@@ -196,7 +214,9 @@ writes to that folder.
 
 ### Logs
 
-Both kinds are in the user's log folder:
+Both kinds are in the logs folder: `.dev/logs/` in a source checkout,
+`logs/` under `PHOTO_DARKROOM_MANAGER_HOME` when it is set, and otherwise
+the user's log folder.
 
 - **Run logs**, in `runs/`: one file for each tidy, publish or archive that
   moves files, named `{date}_{time}_{action}_{path}.log`. The result

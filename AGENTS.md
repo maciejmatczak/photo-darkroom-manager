@@ -29,6 +29,9 @@ uv run pre-commit run --all-files
 
 The second runs Ruff, ty and the import contracts (`lint-imports`).
 
+The app never uses the real user folders during development: runs from the
+repo use `.dev/` ([DEV.md](DEV.md)).
+
 ## Architecture
 
 `cli` and `gui` are frontends over `core`; `gui` is an empty placeholder.

@@ -104,6 +104,10 @@ settings.
 
 `core/compose/__init__.py` is the one place that knows every concrete class.
 
+`core/compose/app_folders.py` alone decides where the settings, logs and data
+folders are when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`,
+else under `.dev/` in a source checkout, else the user's folders.
+
 - `open_setup(config_dir=None)` builds `SettingUp` on `YamlSettingsStore`.
 - `build_core(settings, log_dir=None, data_dir=None)` refuses settings with
   problems (`NotReady`), then builds the domain services, then the adapters,
