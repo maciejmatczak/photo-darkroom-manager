@@ -223,7 +223,7 @@ def _view() -> FolderView:
         DarkroomPath(BATCH / "PHOTOS"), FolderKind.BUCKET, Counts(2, 0, 0)
     )
     return FolderView.of(
-        BATCH, FolderKind.BATCH, Counts(1, 0, 0), untidy=True, children=(photos,)
+        BATCH, FolderKind.BATCH, Counts(1, 0, 0), untidy_here=1, children=(photos,)
     )
 
 
@@ -237,7 +237,7 @@ def test_a_folder_view_in_json_counts_children_beyond_the_depth() -> None:
     assert data["kind"] == "batch"
     assert data["files"] == {"photos": 1, "videos": 0, "other": 0}
     assert data["total"] == {"photos": 3, "videos": 0, "other": 0}
-    assert data["untidy"] is True
+    assert (data["untidy_here"], data["untidy_total"]) == (1, 1)
     assert data["actions"] == ["open", "tidy"]
     assert data["child_count"] == 1
     assert "children" not in data
@@ -248,9 +248,56 @@ def test_a_folder_view_in_text() -> None:
     lines = text.splitlines()
     assert lines[0] == f"{BATCH}  [batch]"
     assert "  files total: 3 photos, 0 videos, 0 other" in lines
-    assert "  untidy: files to tidy directly here" in lines
+    assert "  untidy: 1 file to tidy directly here" in lines
     assert "  actions: open, tidy" in lines
     assert "    PHOTOS  [bucket]  2 photos, 0 videos, 0 other" in lines
+
+
+@pytest.mark.parametrize(
+    ("here", "below", "view_line", "tree_mark"),
+    [
+        (0, 0, None, ""),
+        (
+            3,
+            0,
+            "  untidy: 3 files to tidy directly here",
+            "  untidy: 3 files",
+        ),
+        (
+            3,
+            2,
+            "  untidy: 3 files to tidy directly here, 5 with those below",
+            "  untidy: 3 files, 5 with those below",
+        ),
+        (
+            0,
+            1,
+            "  needs attention: 1 file to tidy below",
+            "  needs attention: 1 file below",
+        ),
+    ],
+)
+def test_untidy_files_in_text(
+    here: int, below: int, view_line: str | None, tree_mark: str
+) -> None:
+    child = FolderView.of(
+        DarkroomPath(BATCH / "sub"),
+        FolderKind.SUBFOLDER,
+        Counts(),
+        untidy_here=below,
+    )
+    batch = FolderView.of(
+        BATCH, FolderKind.BATCH, Counts(), untidy_here=here, children=(child,)
+    )
+    year = FolderView.of(
+        DarkroomPath(BATCH.parent), FolderKind.YEAR, Counts(), children=(batch,)
+    )
+    lines = _render.view_text(batch, _actions, 0).splitlines()
+    marked = [x for x in lines if x.startswith(("  untidy", "  needs attention"))]
+    assert marked == ([] if view_line is None else [view_line])
+    counts = "0 photos, 0 videos, 0 other"
+    expected = f"    {BATCH.name}  [batch]  {counts}{tree_mark}"
+    assert expected in _render.view_text(year, _actions, 1).splitlines()
 
 
 def test_an_unrecognised_folder_has_no_counts() -> None:

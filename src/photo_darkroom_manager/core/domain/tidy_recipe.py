@@ -147,22 +147,25 @@ class TidyRecipe:
         planner.walk(folder)
         return planner.plan(path)
 
-    def is_untidy(self, path: DarkroomPath) -> bool:
-        """True if tidy would move a file directly in *path*.
+    def untidy_files_in(self, path: DarkroomPath) -> int:
+        """How many files directly in *path* are not where they belong.
 
-        Files left alone do not count: tidying could not change them. An
-        unreadable folder is not untidy.
+        Every file of a group counts, sidecars too, and so does a file whose
+        target is not free: it still waits. Files left alone do not count:
+        tidying could not change them. ``PUBLISH``, a missing folder and an
+        unreadable one give 0.
         """
         if _in_publish(path):
-            return False
+            return 0
         folder = self.darkroom.on_disk(path)
         try:
-            return any(
-                g.kind is not None and _target_folder(folder, g.kind) is not None
+            return sum(
+                len(g.files)
                 for g in _groups(folder)
+                if g.kind is not None and _target_folder(folder, g.kind) is not None
             )
         except OSError:
-            return False
+            return 0
 
 
 class _Planner:

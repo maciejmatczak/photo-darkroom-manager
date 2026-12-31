@@ -135,14 +135,22 @@ def test_planning_changes_nothing_and_repeats(tmp_path: Path, batch: Path) -> No
     assert sorted(tmp_path.rglob("*")) == before
 
 
+def test_every_file_that_waits_is_counted(tmp_path: Path, batch: Path) -> None:
+    _files(batch, "shot.jpg", "shot.xmp", "clip.mov", "notes.txt")
+    _files(batch, "taken.jpg", "PHOTOS/taken.jpg", "live.heic", "live.mov")
+    recipe = TidyRecipe(Darkroom(tmp_path))
+    assert recipe.untidy_files_in(darkroom_path(BATCH)) == 4
+    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/PHOTOS")) == 0
+
+
 def test_untidy_looks_at_the_folder_itself_only(tmp_path: Path, batch: Path) -> None:
     _files(batch, "sub/a.jpg", "PUBLISH/b.jpg", "x/live.jpg", "x/live.mov")
     recipe = TidyRecipe(Darkroom(tmp_path))
-    assert not recipe.is_untidy(darkroom_path(BATCH))
-    assert recipe.is_untidy(darkroom_path(f"{BATCH}/sub"))
-    assert not recipe.is_untidy(darkroom_path(f"{BATCH}/PUBLISH"))
-    assert not recipe.is_untidy(darkroom_path(f"{BATCH}/x"))
-    assert not recipe.is_untidy(darkroom_path(f"{BATCH}/missing"))
+    assert recipe.untidy_files_in(darkroom_path(BATCH)) == 0
+    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/sub")) == 1
+    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/PUBLISH")) == 0
+    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/x")) == 0
+    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/missing")) == 0
 
 
 @pytest.mark.parametrize("path", [BATCH, f"{BATCH}/publish"])
@@ -152,7 +160,7 @@ def test_publish_is_never_tidied_in_any_letter_case(
     _files(batch, "publish/edit.jpg")
     assert _plan(tmp_path, path) == TidyPlan(darkroom_path(path))
     recipe = TidyRecipe(Darkroom(tmp_path))
-    assert not recipe.is_untidy(darkroom_path(f"{BATCH}/publish"))
+    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/publish")) == 0
 
 
 def test_buckets_are_known_in_any_letter_case(tmp_path: Path, batch: Path) -> None:

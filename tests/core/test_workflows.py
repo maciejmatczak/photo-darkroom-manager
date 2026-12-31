@@ -89,7 +89,43 @@ def test_a_new_batch_is_seen_from_the_darkroom_down(core: Core, areas: Settings)
         path,
     ]
     assert all(v.total == Counts(photos=1) for v in (view, device, year, batch))
-    assert all(v.needs_attention for v in (view, device, year, batch))
+    assert all(v.untidy_total == 1 for v in (view, device, year, batch))
+
+
+def test_the_untidy_count_is_what_tidy_would_move_or_clash(core: Core, areas: Settings):
+    batch = _new_batch(core, "Camera", BatchDate(2026, 10), "Walk")
+    folder = areas.darkroom / batch
+    for name in (
+        "loose.jpg",
+        "shot.jpg",
+        "shot.xmp",
+        "VIDEOS/wrong.jpg",
+        "sub/a.jpg",
+        "sub/b.mp4",
+        "sub/deeper/c.jpg",
+        "taken.jpg",
+        "PHOTOS/taken.jpg",
+        "twice.jpg",
+        "VIDEOS/twice.jpg",
+        "live.heic",
+        "live.mov",
+        "PUBLISH/edit.jpg",
+        "PUBLISH/sub/edit.jpg",
+        "sub/PUBLISH/edit.jpg",
+        "PHOTOS/deep/d.jpg",
+        "notes.txt",
+    ):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(name.encode())
+
+    views = [core.overview.folder(batch)]
+    for view in views:
+        views.extend(view.children)
+    for view in views:
+        preview = core.tidying.prepare(view.path)
+        waiting = preview.photos + preview.videos + len(preview.clashes)
+        assert view.untidy_total == waiting, view.path
+    assert views[0].untidy_total == 11
 
 
 def test_devices_share_an_album_and_archive_apart(core: Core, areas: Settings):

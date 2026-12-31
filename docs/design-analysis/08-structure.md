@@ -667,3 +667,10 @@ fixing them.
 | 4 | A run refused for clashes did not say which files clash (8l #5) | The CLI lists them, and what blocks an archive |
 | 5 | `transfer: rclone` was accepted before its adapter exists | `Settings.unavailable()` is part of `problems()`, and `SettingUp.store` refuses it with a new refusal, `SettingUnavailable`. M8 removes the check, and the refusal if nothing else uses it |
 | 6 | A folder stored as `publish` was published from on Windows, but tidied as an ordinary subfolder | `PUBLISH`, `PHOTOS` and `VIDEOS` count in any letter case (the user's decision), and an existing one is used as it is spelled |
+
+## 8o. Corrections from the GUI build (B1)
+
+The GUI's Tidy button shows how many files wait, so a yes or no is no longer
+enough. `TidyRecipe.is_untidy(path)` is now `untidy_files_in(path)`, a number,
+and `FolderView` holds `untidy_here` and `untidy_total` in place of `untidy`
+and `needs_attention`. These replace the sketches in 7 and above.

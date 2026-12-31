@@ -34,9 +34,12 @@ def test_every_folder_can_be_opened() -> None:
     assert all(kind.allows(Action.OPEN) for kind in FolderKind)
 
 
-def _leaf(path: str, photos: int, *, untidy: bool = False) -> FolderView:
+def _leaf(path: str, photos: int, *, untidy_here: int = 0) -> FolderView:
     return FolderView.of(
-        darkroom_path(path), FolderKind.SUBFOLDER, Counts(photos), untidy=untidy
+        darkroom_path(path),
+        FolderKind.SUBFOLDER,
+        Counts(photos),
+        untidy_here=untidy_here,
     )
 
 
@@ -57,15 +60,35 @@ def test_totals_add_up_and_skip_unrecognised_folders() -> None:
     tree = _tree()
     assert tree.total == Counts(6, 1, 1)
     assert tree.children[1].total is None
-    assert not tree.needs_attention
+    assert tree.untidy_total == 0
+
+
+def test_untidy_files_add_up_the_tree() -> None:
+    batch = FolderView.of(
+        darkroom_path("C/2026/2026-10"),
+        FolderKind.BATCH,
+        Counts(2),
+        untidy_here=2,
+        children=(
+            _leaf("C/2026/2026-10/a", 3, untidy_here=3),
+            _leaf("C/2026/2026-10/b", 4, untidy_here=4),
+        ),
+    )
+    year = FolderView.of(
+        darkroom_path("C/2026"), FolderKind.YEAR, Counts(), children=(batch,)
+    )
+    assert (batch.untidy_here, batch.untidy_total) == (2, 9)
+    assert (year.untidy_here, year.untidy_total) == (0, 9)
+    after = year.replaced(_leaf("C/2026/2026-10/a", 1, untidy_here=1))
+    assert (after.untidy_total, after.children[0].untidy_total) == (7, 7)
+    assert after.children[0].untidy_here == 2
 
 
 def test_a_replaced_part_updates_the_sums_above_it() -> None:
-    tree = _tree().replaced(_leaf("C/2026/2026-10/a", 10, untidy=True))
+    tree = _tree().replaced(_leaf("C/2026/2026-10/a", 10, untidy_here=10))
     assert tree.total == Counts(14, 1, 1)
-    assert tree.needs_attention
-    assert not tree.untidy
-    assert tree.children[0].needs_attention
+    assert (tree.untidy_here, tree.untidy_total) == (0, 10)
+    assert tree.children[0].untidy_total == 10
 
 
 def test_a_new_folder_is_added_under_its_parent() -> None:

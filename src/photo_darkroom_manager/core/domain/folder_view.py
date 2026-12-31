@@ -1,13 +1,13 @@
 """The folder view: the darkroom tree as a client shows it, and its sums.
 
 Owns what each kind of folder allows (``FolderKind.allows``), and how
-counts and attention marks add up the tree.
+counts of files, untidy ones too, add up the tree.
 
 Promises: a view is immutable; its ``total`` is always its own counts plus
-its children's totals, and ``needs_attention`` is true exactly when it or a
-folder below is untidy, however the tree was assembled. An unrecognised
-folder has no counts and adds nothing to its parent. Nothing here reads
-the disk.
+its children's totals, and ``untidy_total`` its own ``untidy_here`` plus
+theirs, however the tree was assembled. An unrecognised folder has no
+counts and no untidy files, and adds nothing to its parent. Nothing here
+reads the disk.
 """
 
 from __future__ import annotations
@@ -91,15 +91,15 @@ class FolderView:
     """One folder of the tree, with everything below it.
 
     Build one with ``of``, which works out ``total`` and
-    ``needs_attention``; ``replaced`` swaps in a part read again.
+    ``untidy_total``; ``replaced`` swaps in a part read again.
 
     Args:
         path: The folder's id in the darkroom.
         kind: What the folder is; ``kind.allows`` says what can be done.
         here: Files directly in it; ``None`` when unrecognised.
         total: Files in it and below; ``None`` when unrecognised.
-        untidy: True when tidy would move a file directly in it.
-        needs_attention: True when it or a folder below is untidy.
+        untidy_here: Files directly in it that are not where they belong.
+        untidy_total: Such files in it and below.
         children: The folders directly in it, by name.
     """
 
@@ -107,8 +107,8 @@ class FolderView:
     kind: FolderKind
     here: Counts | None
     total: Counts | None
-    untidy: bool
-    needs_attention: bool
+    untidy_here: int
+    untidy_total: int
     children: tuple[FolderView, ...] = ()
 
     @classmethod
@@ -118,7 +118,7 @@ class FolderView:
         kind: FolderKind,
         here: Counts | None,
         *,
-        untidy: bool = False,
+        untidy_here: int = 0,
         children: tuple[FolderView, ...] = (),
     ) -> FolderView:
         """A view of *path* whose sums are worked out from *children*."""
@@ -127,8 +127,8 @@ class FolderView:
             for child in children:
                 if child.total is not None:
                     total += child.total
-        needs_attention = untidy or any(c.needs_attention for c in children)
-        return cls(path, kind, here, total, untidy, needs_attention, children)
+        untidy_total = untidy_here + sum(c.untidy_total for c in children)
+        return cls(path, kind, here, total, untidy_here, untidy_total, children)
 
     @property
     def name(self) -> str:
@@ -162,6 +162,6 @@ class FolderView:
             self.path,
             self.kind,
             self.here,
-            untidy=self.untidy,
+            untidy_here=self.untidy_here,
             children=tuple(children),
         )

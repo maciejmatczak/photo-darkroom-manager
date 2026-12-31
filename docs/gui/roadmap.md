@@ -23,7 +23,7 @@ The order is by risk: the first steps prove the library and the hardest flow,
 the later ones repeat it. Part 1 may change the details.
 
 - [ ] **B1. A window that shows the darkroom.** Read only: the tree, counts,
-      filters, refresh. First add to the core: how many files are untidy.
+      filters, refresh.
       Settings that are not ready show their reasons. Extend the import
       contract that keeps UI libraries out of `core` to the chosen ones
       ([stack.md](stack.md)), and add one for `gui` > `server` > `core`.

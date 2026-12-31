@@ -70,23 +70,22 @@ def test_an_unrecognised_folder_has_a_name_and_kind_only(
     misc = overview.folder(darkroom_path("Camera/misc"))
     assert misc.kind is FolderKind.UNRECOGNISED
     assert (misc.here, misc.total, misc.children) == (None, None, ())
-    assert not misc.needs_attention
+    assert (misc.untidy_here, misc.untidy_total) == (0, 0)
     assert overview.darkroom().total == Counts(photos=2, videos=1, other=2)
 
 
-def test_untidy_here_and_attention_up_the_tree(overview: Overview, tree: Areas) -> None:
+def test_untidy_files_are_counted_up_the_tree(overview: Overview, tree: Areas) -> None:
     write(tree.darkroom / BATCH / "new.jpg")
     view = overview.darkroom()
     batch = overview.folder(BATCH)
-    assert batch.untidy
-    assert not overview.folder(BATCH / "PUBLISH").untidy
-    assert not overview.folder(BATCH / "PHOTOS").untidy
-    assert view.needs_attention
-    assert not view.untidy
+    assert (batch.untidy_here, batch.untidy_total) == (1, 1)
+    assert overview.folder(BATCH / "PUBLISH").untidy_total == 0
+    assert overview.folder(BATCH / "PHOTOS").untidy_total == 0
+    assert (view.untidy_here, view.untidy_total) == (0, 1)
 
 
-def test_a_tidy_darkroom_needs_no_attention(overview: Overview, tree: Areas) -> None:
-    assert not overview.darkroom().needs_attention
+def test_a_tidy_darkroom_has_no_untidy_files(overview: Overview, tree: Areas) -> None:
+    assert overview.darkroom().untidy_total == 0
 
 
 def test_a_part_read_again_replaces_its_old_self(

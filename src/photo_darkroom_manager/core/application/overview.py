@@ -8,7 +8,8 @@ the sums out again (``FolderView.replaced``).
 Promises: nothing is changed, and no run lock is taken. A folder that is
 not part of the layout is shown by name and kind only: it is never
 walked into, and has no counts. Files are counted by what they are
-(photo, video, other), directly in a folder and, in ``total``, below it.
+(photo, video, other), directly in a folder and, in ``total``, below it;
+so are the untidy files of a batch and the folders in it.
 A folder that cannot be read counts as empty. ``actions`` answers from
 the kind and the settings only, never from the disk, so it is cheap to
 ask when drawing menus; whether the showroom or archive is reachable is
@@ -42,7 +43,7 @@ class Overview:
 
     Args:
         darkroom: The darkroom: where each folder is on disk.
-        recipe: Says which folders are untidy.
+        recipe: Counts each folder's untidy files.
         culling: True when a command for culling is set.
         editing: True when a command for editing is set.
     """
@@ -100,13 +101,13 @@ class Overview:
             path,
             kind,
             _count(folder),
-            untidy=self._untidy(path, kind),
+            untidy_here=self._untidy_here(path, kind),
             children=children,
         )
 
-    def _untidy(self, path: DarkroomPath, kind: FolderKind) -> bool:
+    def _untidy_here(self, path: DarkroomPath, kind: FolderKind) -> int:
         in_a_batch = kind in (FolderKind.BATCH, FolderKind.BUCKET, FolderKind.SUBFOLDER)
-        return in_a_batch and self.recipe.is_untidy(path)
+        return self.recipe.untidy_files_in(path) if in_a_batch else 0
 
 
 def _subfolder_names(folder: Path) -> list[str]:

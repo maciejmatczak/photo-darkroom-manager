@@ -88,6 +88,21 @@ def _counts_text(counts: Counts | None) -> str:
     return f"{counts.photos} photos, {counts.videos} videos, {counts.other} other"
 
 
+def _files_text(number: int) -> str:
+    return f"{number} file" if number == 1 else f"{number} files"
+
+
+def _untidy_text(view: FolderView, *, to_tidy_here: str, to_tidy_below: str) -> str:
+    """What waits to be tidied in and below *view*; empty when nothing does."""
+    here, total = view.untidy_here, view.untidy_total
+    if here:
+        with_below = f", {total} with those below" if total > here else ""
+        return f"untidy: {_files_text(here)}{to_tidy_here}{with_below}"
+    if total:
+        return f"needs attention: {_files_text(total)}{to_tidy_below}"
+    return ""
+
+
 def view_data(
     view: FolderView, actions: Callable[[FolderView], frozenset[Action]], depth: int
 ) -> Data:
@@ -98,8 +113,8 @@ def view_data(
         "kind": view.kind.value,
         "files": _counts_data(view.here),
         "total": _counts_data(view.total),
-        "untidy": view.untidy,
-        "needs_attention": view.needs_attention,
+        "untidy_here": view.untidy_here,
+        "untidy_total": view.untidy_total,
         "actions": sorted(actions(view)),
         "child_count": len(view.children),
     }
@@ -116,10 +131,11 @@ def view_text(
         f"  files here: {_counts_text(view.here)}",
         f"  files total: {_counts_text(view.total)}",
     ]
-    if view.untidy:
-        lines.append("  untidy: files to tidy directly here")
-    elif view.needs_attention:
-        lines.append("  needs attention: something below is untidy")
+    untidy = _untidy_text(
+        view, to_tidy_here=" to tidy directly here", to_tidy_below=" to tidy below"
+    )
+    if untidy:
+        lines.append(f"  {untidy}")
     lines.append(f"  actions: {', '.join(sorted(actions(view)))}")
     if view.children:
         lines.append("  children:")
@@ -130,7 +146,8 @@ def view_text(
 
 def _tree_lines(view: FolderView, depth: int, indent: int, out: list[str]) -> None:
     pad = "  " * indent
-    mark = "  untidy" if view.untidy else "  needs attention" * view.needs_attention
+    untidy = _untidy_text(view, to_tidy_here="", to_tidy_below=" below")
+    mark = f"  {untidy}" if untidy else ""
     out.append(
         f"{pad}{view.name}  [{view.kind.value}]  {_counts_text(view.total)}{mark}"
     )

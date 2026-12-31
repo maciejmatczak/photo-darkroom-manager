@@ -112,7 +112,6 @@ first screen when the app is not set up yet.
 
 | Needed | Today | Step |
 | --- | --- | --- |
-| How many files are untidy in a folder | Only yes or no | B1 |
 | Whether a batch has an album and an archive folder, and opening them | No call | B2 |
 | Whether a run is going on, before starting one | Only a refusal | B3 |
 | Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |

@@ -217,13 +217,15 @@ def test_batch_with_depth_one(cli: Cli) -> None:
     result = _ok(cli("--json", "inspect", "--depth", "1", cwd=batch))["result"]
     assert result["id"] == BATCH
     assert result["total"]["photos"] == 3
-    assert result["untidy"] is True
+    assert (result["untidy_here"], result["untidy_total"]) == (1, 2)
     (photos,) = result["children"]
     assert photos["name"] == "PHOTOS"
     assert photos["child_count"] == 1
     assert "children" not in photos
 
     text = cli("inspect", "--depth", "1", cwd=batch).out
+    assert "  untidy: 1 file to tidy directly here, 2 with those below" in text
+    assert "0 videos, 0 other  needs attention: 1 file below" in text
     assert "PHOTOS  [bucket]  2 photos" in text
     assert "deep" not in text
     assert "… 1 more below" in text
