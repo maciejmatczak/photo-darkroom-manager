@@ -5,10 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "photo-darkroom-manager"
 version = "0.1.0"
-description = "Add your description here"
+description = "Moves photos from the darkroom to the showroom and the archive"
 readme = "README.md"
 requires-python = "~=3.13.0"
 dependencies = [
+    # structlog's coloured console output needs it on Windows.
+    "colorama~=0.4.6; sys_platform == 'win32'",
     "platformdirs~=4.9.4",
     "pydantic~=2.12.5",
     "pyyaml~=6.0.3",
@@ -102,7 +104,7 @@ modules = ["photo_darkroom_manager.core.adapters.*"]
 testpaths = ["tests"]
 addopts = ["--strict-markers"]
 markers = [
-    "contract: user-visible behaviour the core redesign must keep",
+    "contract: user-visible behaviour a redesign must keep",
     "internal: private helpers or behaviour planned to change",
 ]
 

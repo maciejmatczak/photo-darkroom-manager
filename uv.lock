@@ -165,6 +165,7 @@ name = "photo-darkroom-manager"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "pyyaml" },
@@ -182,6 +183,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "colorama", marker = "sys_platform == 'win32'", specifier = "~=0.4.6" },
     { name = "platformdirs", specifier = "~=4.9.4" },
     { name = "pydantic", specifier = "~=2.12.5" },
     { name = "pyyaml", specifier = "~=6.0.3" },
