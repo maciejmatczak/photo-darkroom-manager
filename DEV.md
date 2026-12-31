@@ -106,10 +106,10 @@ To keep the three folders somewhere else, set
 `PHOTO_DARKROOM_MANAGER_HOME` to a folder; an empty value counts as not set.
 It wins over `.dev/`, for installed versions too.
 
-Manage your real photos with the version installed by `uv tool install`
-(see [README.md](README.md)): it uses your user folders. The run lock is
-kept in `data/`, so a development run and an installed one don't exclude
-each other; never point a development run at real photos.
+Only an installed version (`uv tool install`) uses your user folders; until
+the redesign is merged, the command in [README.md](README.md) installs the old
+app. The run lock is kept in `data/`, so a development run and an installed
+one don't exclude each other; never point a development run at real photos.
 
 `--config DIR` changes only the settings folder: logs and the run lock stay
 where they would be without it.

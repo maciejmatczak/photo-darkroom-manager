@@ -35,12 +35,12 @@ FOLDERS: dict[str, Callable[[], Path]] = {
 }
 
 
-def _fake_checkout(root: Path, project: str = "photo-darkroom-manager") -> Path:
+def _fake_checkout(root: Path) -> Path:
     """A source tree under *root*; return its package folder."""
     package = root / "src" / "photo_darkroom_manager"
     package.mkdir(parents=True)
     (root / "pyproject.toml").write_text(
-        f'[project]\nname = "{project}"\n', encoding="utf-8"
+        '[project]\nname = "photo-darkroom-manager"\n', encoding="utf-8"
     )
     return package
 
@@ -100,47 +100,33 @@ def _installed_wheel(root: Path) -> Path:
     return package
 
 
-def _other_project(root: Path) -> Path:
-    return _fake_checkout(root, project="something-else")
-
-
-def _no_pyproject(root: Path) -> Path:
-    package = _fake_checkout(root)
-    (root / "pyproject.toml").unlink()
-    return package
-
-
-def _broken_pyproject(root: Path) -> Path:
-    package = _fake_checkout(root)
-    (root / "pyproject.toml").write_bytes(b"\xff[project")
-    return package
-
-
-def _pyproject_without_a_project_table(root: Path) -> Path:
-    package = _fake_checkout(root)
-    (root / "pyproject.toml").write_text('project = "text"\n', encoding="utf-8")
-    return package
-
-
 @pytest.mark.parametrize("name", FOLDERS)
-@pytest.mark.parametrize(
-    "make_package",
-    [
-        _installed_wheel,
-        _other_project,
-        _no_pyproject,
-        _broken_pyproject,
-        _pyproject_without_a_project_table,
-    ],
-)
-def test_outside_a_checkout_the_user_folders_are_used(
+@pytest.mark.parametrize("pyproject", [None, b"<<<<<<< HEAD\n[project"])
+def test_a_checkout_with_a_damaged_pyproject_is_still_isolated(
     name: str,
-    make_package: Callable[[Path], Path],
+    pyproject: bytes | None,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     user_folders: dict[str, Path],
 ) -> None:
-    _install_package_at(monkeypatch, make_package(tmp_path / "root"))
+    root = tmp_path / "checkout"
+    _install_package_at(monkeypatch, _fake_checkout(root))
+    if pyproject is None:
+        (root / "pyproject.toml").unlink()
+    else:
+        (root / "pyproject.toml").write_bytes(pyproject)
+    monkeypatch.delenv(HOME_VARIABLE)
+    assert FOLDERS[name]() == root / ".dev" / name
+
+
+@pytest.mark.parametrize("name", FOLDERS)
+def test_an_installed_wheel_uses_the_user_folders(
+    name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    user_folders: dict[str, Path],
+) -> None:
+    _install_package_at(monkeypatch, _installed_wheel(tmp_path / "root"))
     monkeypatch.delenv(HOME_VARIABLE)
     assert FOLDERS[name]() == user_folders[name]
 

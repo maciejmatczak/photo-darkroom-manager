@@ -10,9 +10,8 @@ The only module that decides these folders, and the only one that imports
    the same three under ``<checkout>/.dev/``;
 3. the user's folders for the app.
 
-Promise: code running from a source checkout never gets a user's folder
-while its ``pyproject.toml`` can be read. A check that cannot be made counts
-as "not a checkout"; it never raises.
+Promise: code running from a source checkout never gets a user's folder,
+whatever state the checkout's files are in (a merge conflict, for example).
 
 Asking for a folder creates nothing.
 """
@@ -20,7 +19,6 @@ Asking for a folder creates nothing.
 from __future__ import annotations
 
 import os
-import tomllib
 from pathlib import Path
 
 import platformdirs
@@ -60,13 +58,10 @@ def _under_app_home(name: str) -> Path | None:
 
 
 def _source_checkout() -> Path | None:
-    """The root of the source checkout the package is imported from, if any."""
+    """The root of the source checkout the package is imported from, if any.
+
+    The package lies in a folder named ``src`` only in a checkout; an
+    installed one lies in ``site-packages``.
+    """
     source = PACKAGE_FOLDER.parent
-    if PACKAGE_FOLDER.name != "photo_darkroom_manager" or source.name != "src":
-        return None
-    try:
-        with (source.parent / "pyproject.toml").open("rb") as file:
-            project = tomllib.load(file)["project"]["name"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    return source.parent if project == APP_NAME else None
+    return source.parent if source.name == "src" else None
