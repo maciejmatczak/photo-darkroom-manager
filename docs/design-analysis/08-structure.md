@@ -628,12 +628,13 @@ lost:
 | 1 | Lost guard: tidy, archive, publish and open on a missing folder or a file (tidy said "cannot be read", archive raised `FileNotFoundError`, publish previewed an empty batch) | They refuse with `NoSuchFolder` (7 at a glance, refusals) |
 | 2 | Lost guard: starting a batch under a link that leads out of the darkroom | A new refusal, `LinkedOutside`, on both `prepare` and `run` |
 | 3 | `NoSuchFolder` lived in `application/overview`; R8 stops other use cases importing it | It moves to `domain/darkroom`. The front door also exports `NoSuchFolder` and `LinkedOutside` |
-| 4 | Renaming a missing batch raises `NotABatch("no such folder")`, unlike the other use cases | **Open**: align with `NoSuchFolder` or keep; the user decides |
-| 5 | `ArchivePreview.needs_confirmation` ignores clashes when nothing would move; publish counts them | **Open**: the user decides whether clashes alone need a confirmation (9d) |
+| 4 | Renaming a missing batch raises `NotABatch("no such folder")`, unlike the other use cases | `NoSuchFolder`, like the other use cases (the user's decision); `NotABatch` now means only a folder that is not a batch |
+| 5 | `ArchivePreview.needs_confirmation` ignores clashes when nothing would move; publish counts them | **Intended** (the user's decision): an archive never replaces a clash, so a run with clashes alone changes nothing and needs no yes; publish can replace clashes, so it asks (9d) |
 | 6 | Wording left by the old code | `InvalidName` is no longer a `ValueError`; log cleanup speaks of run logs, not job logs |
 
 The test count fell from 943 to 524: about 460 tests of the old modules
 went, each mapped to the new suite that covers it, and about 40 were added.
 `test_batch_workflow` became `tests/core/test_workflows.py`, through `Core`.
-Still open for the user: the unused `nicegui` dependency and the empty
-`gui/` package.
+The unused `nicegui` and `pywebview` dependencies are dropped (the user's
+decision). The empty `gui/` package stays, with the contracts that name
+it, as the place for a future frontend over `Core`.
