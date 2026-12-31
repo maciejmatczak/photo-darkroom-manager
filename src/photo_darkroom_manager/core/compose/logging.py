@@ -30,8 +30,6 @@ RETENTION_DAYS = 30
 APP_LOGGER_NAME = "photo_darkroom_manager"
 LOG_FILE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{6}_\d+\.log$")
 
-THIRD_PARTY_LOGGERS = ("nicegui", "uvicorn", "uvicorn.error", "uvicorn.access")
-
 _configured = False
 _log_file_path: Path | None = None
 _file_handler: logging.Handler | None = None
@@ -84,8 +82,6 @@ def _apply_log_levels(level_name: str, console_name: str | None) -> None:
         _stderr_handler.setLevel(console)
     logging.getLogger().setLevel(min(level, console))
     logging.getLogger(APP_LOGGER_NAME).setLevel(min(level, console))
-    for name in THIRD_PARTY_LOGGERS:
-        logging.getLogger(name).setLevel(logging.WARNING)
 
 
 def configure_logging(
