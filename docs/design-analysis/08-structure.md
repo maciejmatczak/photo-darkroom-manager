@@ -638,3 +638,18 @@ went, each mapped to the new suite that covers it, and about 40 were added.
 The unused `nicegui` and `pywebview` dependencies are dropped (the user's
 decision). The empty `gui/` package stays, with the contracts that name
 it, as the place for a future frontend over `Core`.
+
+## 8m. Corrections from the migration (M7)
+
+M7 wrote `docs/architecture.md`, which describes the code as it is and wins
+over the sketches above. After it, development runs were isolated from the
+user's folders.
+
+| # | Found | Decided |
+|---|---|---|
+| 1 | A run from the repo read the user's real settings and wrote to their real logs and run lock; `--config` redirects only the settings | `compose/app_folders` alone decides the three folders: an explicit argument, then `PHOTO_DARKROOM_MANAGER_HOME`, then `.dev/` in a source checkout, then the user's folders. Automatic (the user's decision): a variable someone must remember guarantees nothing |
+| 2 | The run lock lives in the data folder | "Changing runs never overlap" holds for processes that share a data folder; a development run and an installed one do not |
+| 3 | 8c's caller example starts with `setup.current()`, which raises on a broken settings file | `setup.state()` first (8j #7) |
+| 4 | 8e's wiring sketch lacks `darkroom`, `run_lock` and, for `Publishing`, `showroom` | The code holds |
+| 5 | 8f: a new setting touches `Settings` and `compose` | Also `cli/_app.py`, which lists and parses the keys |
+| 6 | The contracts enforce R2 only for `nicegui` and `webview`, and R3 not for outside libraries | These parts rest on review |
