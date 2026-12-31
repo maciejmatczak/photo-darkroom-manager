@@ -5,9 +5,10 @@ batch's folder, into another year folder when the year changes (created
 if missing). The batch owns its name format; the darkroom says where a
 batch belongs.
 
-Promises: ``prepare`` changes nothing; it refuses a path that is not an
-existing batch (``NotABatch``), a name that cannot be a batch's
-(``InvalidName``), and a name another folder or file has, ignoring case
+Promises: ``prepare`` changes nothing; it refuses a path that is not a
+batch (``NotABatch``), a batch that is not there (``NoSuchFolder``), a
+name that cannot be a batch's (``InvalidName``), and a name another
+folder or file has, ignoring case
 (``NameTaken``); changing only the letter case of the batch's own name is
 allowed. ``run`` holds the run lock, plans again under it, and refuses
 with ``PlanChanged`` before changing anything when the plan is not the
@@ -25,7 +26,7 @@ from photo_darkroom_manager.core.domain.batch import NameChange
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NameTaken,
-    NotABatch,
+    NoSuchFolder,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
@@ -98,13 +99,14 @@ class Renaming:
         """What renaming the batch at *path* by *change* would do.
 
         Raises:
-            NotABatch: *path* is not a batch, or no such folder exists.
+            NotABatch: *path* is not a batch.
+            NoSuchFolder: No folder is at *path*.
             InvalidName: The new name cannot be a batch's.
             NameTaken: Another folder or file has the new name.
         """
         batch = self.darkroom.batch_at(path)
         if not self.darkroom.on_disk(path).is_dir():
-            raise NotABatch(path, "no such folder")
+            raise NoSuchFolder(path)
         new_path = self.darkroom.path_for(batch.renamed(change))
         self._refuse_taken(path, new_path)
         return RenamePreview(
@@ -122,7 +124,7 @@ class Renaming:
 
         Raises:
             RunInProgress: Another changing run is going on.
-            NotABatch, InvalidName, NameTaken: As ``prepare``.
+            NotABatch, NoSuchFolder, InvalidName, NameTaken: As ``prepare``.
             PlanChanged: The plan is no longer the one *agreed* to.
             OSError: The folder could not be renamed; it keeps its name.
         """

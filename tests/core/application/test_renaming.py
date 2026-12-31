@@ -6,7 +6,12 @@ import pytest
 
 from photo_darkroom_manager.core.application.renaming import Renaming
 from photo_darkroom_manager.core.domain.batch import BatchDate, InvalidName, NameChange
-from photo_darkroom_manager.core.domain.darkroom import Darkroom, NameTaken, NotABatch
+from photo_darkroom_manager.core.domain.darkroom import (
+    Darkroom,
+    NameTaken,
+    NoSuchFolder,
+    NotABatch,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 from photo_darkroom_manager.core.domain.runs import PlanChanged, RunInProgress
@@ -123,7 +128,7 @@ def test_a_path_that_is_not_a_batch_is_refused(
 
 
 def test_a_missing_batch_is_refused(renaming: Renaming) -> None:
-    with pytest.raises(NotABatch, match="no such folder"):
+    with pytest.raises(NoSuchFolder):
         renaming.prepare(BATCH, NameChange(title="Hike"))
 
 
