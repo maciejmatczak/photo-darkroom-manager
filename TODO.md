@@ -5,10 +5,8 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Now
 
-- [ ] **Build the new GUI**, a frontend over the core. Design it first: what
-      the first usable version needs, the screens, the UI library, and how
-      `gui/` is organized. [The old GUI](docs/legacy-gui/README.md) is the
-      reference; delete it when the new one replaces it.
+- [ ] **Build the new GUI**, a frontend over the core. The steps and their
+      order are in the [GUI roadmap](docs/gui/roadmap.md).
 
 ## Next, once the app is usable
 

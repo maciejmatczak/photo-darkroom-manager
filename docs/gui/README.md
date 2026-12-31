@@ -1,0 +1,36 @@
+# The GUI
+
+A new window over the core, replacing [the old GUI](../legacy-gui/README.md).
+What the core offers it is in [architecture.md](../architecture.md).
+
+| Document | Holds |
+| --- | --- |
+| This page | What version one must do |
+| [roadmap.md](roadmap.md) | The steps, in order |
+
+Each design decision gets its own document here once it is agreed.
+
+## Version one
+
+**Goal:** take a shoot from "new batch" to "archived" without a terminal.
+
+It must:
+
+- show the darkroom, with counts and what needs attention
+- create, rename, tidy, publish and archive
+- show a preview before a change, with its clashes as a list
+- show progress, and stop a run
+- open a folder in the file manager, the cull app and the edit app
+- open a batch's folder in the showroom and in the archive
+- edit the settings, with the reason next to each bad value
+
+The core already does all of this except opening the showroom and archive
+folders, which needs a small new call. The rest is frontend work. If a screen
+seems to need a new darkroom rule, the rule belongs in the core.
+
+## Not in version one
+
+- **Out of scope:** thumbnails. The cull app shows the photos.
+- **Later:** the drop-off folder (sorting new files into batches). The core
+  knows nothing about it, so it needs its own design.
+- **Later:** albums and rclone, see [TODO.md](../../TODO.md).
