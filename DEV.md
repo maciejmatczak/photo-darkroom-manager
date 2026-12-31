@@ -11,7 +11,7 @@
 From the repository root:
 
 1. **Install dependencies** (runtime + dev tools: Ruff, ty, import-linter,
-   pre-commit):
+   pytest, pre-commit):
 
    ```bash
    uv sync --group dev
@@ -40,6 +40,7 @@ From the repository root:
    uv run ruff format .
    uv run ty check
    uv run lint-imports
+   uv run pytest
    ```
 
 ## Day to day
@@ -49,6 +50,7 @@ From the repository root:
   message** must follow
   [Conventional Commits](https://www.conventionalcommits.org/) (e.g.
   `feat: …`, `fix: …`, `chore: …`).
+- Run `uv run pytest` before you commit: the hooks don't run the tests.
 - Run `uv run pre-commit run --all-files` anytime you want local hooks on
   the full tree without committing.
 - Run `uv run ruff check .`, `uv run ruff format .`, or `uv run ty check`
@@ -59,48 +61,48 @@ From the repository root:
 be conventional; align with your team (e.g. squash with a conventional
 subject, or use merge strategies that satisfy the hook).
 
-## Running the GUI (dev mode)
-
-Start the GUI in your browser with hot reload enabled:
-
-```bash
-uv run python -m photo_darkroom_manager.gui.gui_app
-```
-
-This opens the app at `http://localhost:8090` in your default browser.
-Any file change triggers an automatic reload — no restart needed.
-
-> The production entry point (`photo-darkroom-manager` / `dr-mng`)
-> launches a native window instead. Use the command above during
-> development only.
-
-## Running the CLI (experimental)
+## Running the CLI
 
 `darkroom` (short name `dr`) drives the core from a shell or an agent. It
 is installed with the project by `uv sync`; run it as `uv run darkroom`
 from the repository, or as `.venv/Scripts/darkroom` (Windows) or
-`.venv/bin/darkroom` from anywhere, for example inside the darkroom.
+`.venv/bin/darkroom` from anywhere, for example inside the darkroom. There
+is no GUI on this branch.
 
 ```bash
 uv run darkroom --help
+uv run darkroom config set darkroom D:/Photos/darkroom \
+  showroom D:/Photos/showroom archive D:/Photos/archive
 uv run darkroom status
-uv run darkroom config set darkroom D:/Photos/darkroom
-uv run darkroom config set showroom D:/Photos/showroom
-uv run darkroom config set archive D:/Photos/archive
 ```
 
-`--config PATH` picks another configuration file; otherwise
-`$PHOTO_DARKROOM_MANAGER_CONFIG_PATH` or the user configuration folder is
-used. `config list` shows every key, `config get KEY` one value, and
-`config set KEY VALUE` validates, stores and saves in one step.
+The first `config set` must give all three areas together; later ones can
+change any setting alone. `config list` shows every setting and
+`config get KEY` one value. The settings are `darkroom`, `showroom`,
+`archive`, `cull_command`, `edit_command` and `transfer` (only `builtin`
+works until the rclone adapter exists).
+
+Global options go before the command:
+
+| Option | What it does |
+| --- | --- |
+| `--config DIR` | Use the `config.yaml` in this folder |
+| `--json` | Print one JSON document |
+| `-v`, `-vv` | Log more on stderr (info, debug); warnings by default |
+| `--log-level LEVEL` | Level of the log file (default `INFO`) |
+
+`--config` redirects only the settings: logs and the run lock stay in the
+user's folders. To try things out on a throwaway darkroom without touching
+those, call `photo_darkroom_manager.cli._app.run` with its `logs_dir` and
+`data_dir`, as `tests/cli/` does.
 
 ### Commands
 
 | Command | What it does |
 | --- | --- |
-| `status` | Whether the engine is ready, and what to fix |
+| `status` | Whether the settings are ready, and what to fix |
 | `config list \| get \| set` | Show or change settings |
-| `inspect [TARGET] [--depth N]` | A node: files, issues, actions, children |
+| `inspect [TARGET] [--depth N]` | A folder: files, actions, children |
 | `open`, `cull`, `edit TARGET` | Open the folder, or the configured app |
 | `tidy`, `publish`, `archive TARGET` | Move files; preview first |
 | `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch |
@@ -111,154 +113,139 @@ title when one is not given.
 
 ### Targets
 
-A TARGET is a node id or a folder in the darkroom:
+A TARGET is an id or a folder in the darkroom:
 
-- `id:Camera/2026/2026-10 Walk` is an id; `id:` alone is the root.
+- `id:Camera/2026/2026-10 Walk` is an id, the path below the darkroom;
+  `id:` alone is the darkroom itself.
 - An absolute path, or one starting with `.`, is a path from the current
   folder: `darkroom archive .` inside a batch archives that batch.
 - A bare name is tried as both. `2026-10 Walk` inside `Camera/2026` and
-  `Camera/2026` from anywhere both work. If it names two different nodes,
-  the command is refused; write `id:` or `./` to choose.
-- Letter case may differ from the folders on disk; output always shows
-  the on-disk names. Paths outside the darkroom are refused.
+  `Camera/2026` from anywhere both work. If it names two different
+  folders, the command is refused; write `id:` or `./` to choose.
+- Paths outside the darkroom are refused.
 
 `inspect` without a target shows the current folder when it is in the
-darkroom, and the root otherwise. It reads only that node's folders and
-its ancestors', so it is fast in a large library.
+darkroom, and the darkroom otherwise.
 
-### Preview, apply, confirm
+**Known problem:** type names in the same letter case as on disk. Another
+case finds the folder on Windows, but is then used as typed: publishing
+`id:phone/...` creates `phone` in the showroom, not `Phone`.
 
-A command that moves, creates or renames files prints its plan, in that
-action's own terms, and changes nothing:
+### Preview, then run
+
+A command that moves, creates or renames files prints its plan and changes
+nothing:
 
 ```text
 $ darkroom archive .
-Archive 2 files, 1 already in the archive
-From: ...\darkroom\Camera\2026\2026-10 Walk
+Archive Camera/2026/2026-10 Walk: 2 files, 0 already there, 1 clashes, 0 blocked
 To:   ...\archive\2026\2026-10 Walk\Camera
+Clashes: 1
+  Camera/2026/2026-10 Walk/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
 
-Moves: 2
-  move a.jpg → a.jpg
-  move b.jpg → b.jpg
-Already in the archive: 1
-  c.jpg → c.jpg (target already exists)
-
-Decide before running:
-  existing: 1 file(s) already in the archive stay in the darkroom (skip)
-
-plan a22139c60dcc
-run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm a22139c60dcc
+plan ee4cdb266279
+run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
 ```
 
-- `--confirm FINGERPRINT` runs the action only if its plan is still the
-  one shown; if a file was added or removed since, it is refused and both
-  fingerprints are printed. The fingerprint is derived from the plan and
-  stored nowhere.
-- `--apply` runs the action as it is prepared now.
-- A plan with nothing to do (e.g. nothing to tidy) prints no `run it`
-  line, is never run, and exits 0.
-- The two options cannot be combined. `open`, `cull` and `edit` change no
-  files and run at once.
-- No command ever asks a question, so it is safe to run without a
+- `--confirm FINGERPRINT` runs the plan only if it is still the one shown;
+  if files changed since, it is refused. The fingerprint is derived from
+  the plan and stored nowhere.
+- `--yes` (or `--apply`) says yes in advance and runs the plan as it is
+  prepared now. It cannot be combined with `--confirm`.
+- When the use case says nothing needs confirming, the command runs at
+  once: tidying a tidy folder prints a result with 0 files moved.
+- `open`, `cull` and `edit` change no files and run at once.
+- No command ever waits for input, so all are safe to run without a
   terminal.
 
-### Conflicts
+### Clashes
 
-A conflict is a file whose target already holds a file, or two files that
-need the same target. The preview lists them next to the free moves and
-asks what to do with them (`Decide before running`). Without an answer,
-running is refused (exit 3) before anything starts, and nothing moves.
-`--on-conflict` answers:
+A clash is a file whose target name is taken by different content. An
+identical file at the target is not a clash: it counts as already there,
+and running only removes the source, which finishes an interrupted move.
 
-- `skip` (tidy, archive, publish) moves the free files and leaves each
-  conflicting file where it is; the result lists them as skipped.
-- `replace` (publish only) puts the new file in place of the one already
-  in the showroom. Republishing over existing files needs it.
+With clashes, a run is refused (exit 3) and nothing moves, unless
+`--on-conflict` says what to do:
 
-Any other combination is a usage error (exit 2). The printed `--confirm`
-command carries the option you gave. A file that appears at a target
-while the action runs is skipped, or replaced when you chose `replace`.
-Nothing is ever overwritten without `replace`.
+- `skip` (tidy, publish, archive) moves the other files and leaves each
+  clashing file where it is.
+- `replace` (publish only) puts the new file in place of the one in the
+  showroom.
 
-### Jobs, progress and Ctrl+C
+Any other combination is a usage error (exit 2). Add `--on-conflict` to
+the preview, and the printed `run it` line carries it. Nothing is ever
+overwritten without `replace`. When an archive has only clashes and
+nothing else to move, it is refused without a preview; `--json` lists the
+clashes.
 
-Tidy, archive, publish, rename and new batch, and every scan, run as one
-job in the engine; open, cull and edit run at once, also while a job
-runs.
-While it runs, the command shows its progress on stderr when stderr is a
-terminal (a counter and the current file, or a spinner for a scan) and
-nothing extra otherwise; stdout carries only the result.
+### Runs, progress and Ctrl+C
 
-`rename` and `new-batch` are one step: they report no progress and
-ignore Ctrl+C, but write a job log like the others. While any job runs,
-another is refused as busy (exit 3), naming the job that runs.
+Only one changing command runs at a time, across processes: a second one
+is refused as `busy` (exit 3).
 
-A refusal (a stale plan, a missing answer, a taken name) happens before
-any job starts. A job ends `done` whenever its action ran to the end,
-also when a file failed or was skipped; the result says what happened
-to each file. It ends `failed` only on an unexpected error.
+While files move, progress is shown on stderr when stderr is a terminal,
+and nowhere otherwise; stdout carries only the result. The first Ctrl+C
+stops between files, never in the middle of one: the result says what
+moved and what was not reached, and the exit code is 130. `rename` and
+`new-batch` are a single step, which Ctrl+C does not interrupt.
 
-Ctrl+C cancels the job: it stops between files, never in the middle of
-one, prints its result (what was moved and what was left) and exits 130.
+A move to another drive copies to a hidden `.NAME.partial-<run id>` file,
+checks its size, puts it in place and only then removes the source.
+Partial files left by an interrupted run are removed by the next run that
+writes to that folder.
 
-A move to another drive copies to a hidden `.NAME.darkroom-partial` file,
-checks its size, puts it in place and only then removes the source; a
-failed copy leaves the source and removes the partial file.
+### Logs
 
-Each job writes an audit log to the `jobs` folder in the logs folder,
-named `{date}_{time}_{name}_{description}.log` (for example
-`2026-11-07_143012_archive_Camera-2026-2026-10-Walk.log`): the request
-(action, node, fingerprint and answers), every step done, skipped or
-failed, and the outcome. Job logs are kept when old application logs are
-cleaned up.
+Both kinds are in the user's log folder:
+
+- **Run logs**, in `runs/`: one file for each tidy, publish or archive that
+  moves files, named `{date}_{time}_{action}_{path}.log`. The result
+  prints its path. They are never cleaned up.
+- **Application logs**: one file for each command, deleted after 30 days.
 
 ### JSON and exit codes
 
-With `--json` (before the command), stdout holds exactly one document:
-`{"format": 1, "command": ..., "ok": ..., "result": ..., "error": ...}`.
-A result is a node view, a plan or an action's result:
+With `--json`, stdout holds exactly one document:
+`{"format": 1, "command": ..., "ok": ...}`, plus `result`, `error` or both.
+A `result` is a view, a plan or a report:
 
-- A plan is `{kind: "plan", action, node_id, ...its own fields,
-  questions, nothing_to_do, fingerprint, confirm}`; `confirm` is the
-  command as argv, `null` when there is nothing to do. Its own fields
-  differ per action, e.g. archive has `source`, `target`, `moves` and
-  `conflicts`, rename has `folder` and `new_folder`.
-- A result is `{kind: "result", action, outcome, message, ...its own
-  fields, node_id, library_refreshed}`. Actions that move files report
-  `moves` with `moved`, `replaced`, `failed`, `skipped` and `left` (the
-  files a cancel left undone); archive adds `remaining`, the files still
-  in the archived folder. `node_id` is the node afterwards, `null` when
-  it is gone.
+- A plan is `{kind: "plan", action, id, ...its own fields, fingerprint,
+  needs_confirmation, confirm}`. `confirm` is the command to run as a list
+  of arguments, `null` when nothing needs confirming.
+- A report is `{kind: "result", action, outcome, ...its own fields}`.
+  Actions that move files report `failed`, `skipped`, `not_reached`,
+  `stopped` and `log`.
 
-A refused run returns the current plan with an error. An error has a
-`kind`, a `message` and, where known, a `fix`.
-Logs go to stderr only: warnings by default, more with `-v` or `-vv`.
+The own fields are those of the core's preview and report classes. An
+`error` has a `kind`, a `message` and, where known, a `fix`; a refused run
+returns its current plan with the error.
 
 | Exit code | Meaning |
 | --- | --- |
 | 0 | Done, nothing to do, or a preview printed |
-| 1 | The action failed while running |
+| 1 | The command or some of its files failed |
 | 2 | Usage error (bad options or arguments) |
-| 3 | Refused; the error's `kind` says why (e.g. `not_allowed`, `busy`) |
-| 4 | The engine is not ready (configuration missing or invalid) |
-| 5 | No such node, or a path outside the darkroom |
-| 130 | Cancelled with Ctrl+C |
+| 3 | Refused; the error's `kind` is e.g. `refused`, `busy`, `ambiguous` |
+| 4 | The settings are missing or invalid |
+| 5 | No such folder, or a path outside the darkroom |
+| 130 | Stopped with Ctrl+C |
 
 ## Package layout and import contracts
 
-`photo_darkroom_manager` has three subpackages: `core` (settings, the library
-index, actions and the engine), `cli` and `gui`. Frontends import the core;
-the core imports no frontend and no UI library (`nicegui`, `webview`), and
-`cli` and `gui` do not import each other. `uv run lint-imports` checks this
-from the `[tool.importlinter]` contracts in `pyproject.toml`.
+`photo_darkroom_manager` has three subpackages: `core`, `cli` and `gui` (an
+empty placeholder). Frontends use the core only through its front door,
+`core/__init__.py`. [docs/architecture.md](docs/architecture.md) describes the
+folders inside the core and the rules between them. `uv run lint-imports`
+checks the six contracts under `[tool.importlinter]` in `pyproject.toml`; a
+new folder in `core` must be added to the layers contract.
 
 ## CI
 
 On pushes to `main` / `dev` / `dev-core-split` and on all pull requests,
-GitHub Actions runs separate jobs: **Ruff** (`ruff check`), **Ruff format**
-(`ruff format --check`), **ty** (`ty check` after `uv sync --group dev`),
-and **Import contracts** (`lint-imports`). That mirrors the main local
-checks even if someone skips hooks (`--no-verify`).
+GitHub Actions runs separate jobs: **Lint** (`ruff check`), **Format**
+(`ruff format --check`), **Typecheck** (`ty check`), **Import contracts**
+(`lint-imports`) and **Test** (`pytest`). That mirrors the local checks
+even if someone skips hooks (`--no-verify`).
 
 ---
 
@@ -271,6 +258,7 @@ checks even if someone skips hooks (`--no-verify`).
 
 - `main`: releases.
 - `dev`: day-to-day fixes and small features; must stay shippable.
-- `dev-core-split`: long-lived redesign line (core / GUI / CLI split). PRs
-  for redesign work target it; `dev` is merged into it regularly. Enable
+- `dev-core-split`: long-lived redesign line (core / GUI / CLI split).
+  Redesign work lands there; `dev` is merged into it regularly. See
+  [AGENTS.md](AGENTS.md) for its rules. Enable
   `git config rerere.enabled true` to reuse conflict resolutions.
