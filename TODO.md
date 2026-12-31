@@ -38,6 +38,4 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## To decide
 
-- [ ] OpenSpec: keep it or drop it? The specs in `openspec/specs/app/` still
-      describe the app before the core redesign.
 - [ ] Is `dr` a good short name for the `darkroom` command?
