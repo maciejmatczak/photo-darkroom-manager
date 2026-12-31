@@ -220,8 +220,10 @@ Both kinds are in the logs folder: `.dev/logs/` in a source checkout,
 the user's log folder.
 
 - **Run logs**, in `runs/`: one file for each tidy, publish or archive that
-  moves files, named `{date}_{time}_{action}_{path}.log`. The result
-  prints its path. They are never cleaned up.
+  moves files, named `{date}_{time}_{action}_{path}.log` after the folder's
+  path in the darkroom; inside, a publish or archive run also records its
+  target folder. The result prints the log's path. They are never cleaned
+  up.
 - **Application logs**: one file for each command, deleted after 30 days.
 
 ### JSON and exit codes

@@ -243,3 +243,17 @@ def test_a_batch_typed_in_another_case_archives_as_spelled_on_disk(
     report = archiving.run(typed, preview.fingerprint, StopOrSkip.STOP, watch)
     assert report.path.as_posix() == BATCH.as_posix()
     assert str(report.archive_path) == str(archived)
+
+
+def test_the_run_log_is_named_by_the_folder_and_records_the_target(
+    archiving: Archiving,
+    batch: Path,
+    archived: Path,
+    fake_run_log: FakeRunLog,
+    watch,
+) -> None:
+    write(batch / "a.jpg")
+    _agree_and_run(archiving, watch)
+    assert fake_run_log.started == [("archive", BATCH)]
+    (started,) = fake_run_log.lines.events("archive_started")
+    assert started["archive"] == str(archived)

@@ -149,7 +149,8 @@ other, so they may happen in two processes (`--confirm`).
   anything; its message says why. Catch it once to show any of them.
   `AppFailed` and `SettingsUnreadable` are failures, not refusals.
 - **Moving runs** (tidy, publish, archive) also take a `RunWatch` for
-  progress and stopping between files, and leave a run log.
+  progress and stopping between files, and leave a run log, named by the
+  folder's darkroom path.
 
 ## Where to add things
 

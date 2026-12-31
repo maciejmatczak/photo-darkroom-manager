@@ -58,7 +58,7 @@ class RunLog(Protocol):
 
         Args:
             action: What the run does, e.g. ``"tidy"``.
-            path: What it works on, e.g. the batch; names the record.
+            path: What it works on, as a path in the darkroom; names the record.
 
         Raises:
             OSError: The record cannot be created.

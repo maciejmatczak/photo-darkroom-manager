@@ -239,9 +239,10 @@ class Archiving:
             moves = plan.moves + plan.already_there
             if not moves:
                 return self._report(plan, TransferResult())
-            with self.run_log.start(ACTION, plan.archive_path) as run_log:
+            with self.run_log.start(ACTION, plan.path) as run_log:
                 run_log.info(
                     "archive_started",
+                    archive=str(plan.archive_path),
                     files=len(plan.moves),
                     already_there=len(plan.already_there),
                     clashes=len(plan.clashes),

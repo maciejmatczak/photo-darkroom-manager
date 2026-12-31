@@ -235,3 +235,17 @@ def test_a_batch_typed_in_another_case_publishes_as_spelled_on_disk(
     report = publishing.run(typed, preview.fingerprint, STOP, watch)
     assert report.path.as_posix() == BATCH.as_posix()
     assert [p.as_posix() for p in report.changed] == [BATCH.as_posix()]
+
+
+def test_the_run_log_is_named_by_the_batch_and_records_the_target(
+    publishing: Publishing,
+    publish: Path,
+    target: Path,
+    fake_run_log: FakeRunLog,
+    watch,
+) -> None:
+    write(publish / "a.jpg")
+    _agree_and_run(publishing, watch)
+    assert fake_run_log.started == [("publish", BATCH)]
+    (started,) = fake_run_log.lines.events("publish_started")
+    assert started["showroom"] == str(target)

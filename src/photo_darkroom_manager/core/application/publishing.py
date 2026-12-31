@@ -191,9 +191,10 @@ class Publishing:
                 skipped = ()
             if not moves:
                 return self._report(path, plan, TransferResult(), skipped=len(skipped))
-            with self.run_log.start(ACTION, plan.showroom_path) as run_log:
+            with self.run_log.start(ACTION, path) as run_log:
                 run_log.info(
                     "publish_started",
+                    showroom=str(plan.showroom_path),
                     new=len(plan.new),
                     already_there=len(plan.already_there),
                     clashes=len(plan.clashes),
