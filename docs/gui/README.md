@@ -8,6 +8,8 @@ What the core offers it is in [architecture.md](../architecture.md).
 | This page | What version one must do |
 | [roadmap.md](roadmap.md) | The steps, in order |
 | [screens.md](screens.md) | The screens and how they behave, with a [mockup](mockup.html) |
+| [stack.md](stack.md) | What the GUI is built with, and what a trial showed |
+| [structure.md](structure.md) | The parts of the GUI and their responsibilities |
 
 Each design decision gets its own document here once it is agreed.
 
