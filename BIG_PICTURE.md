@@ -57,7 +57,7 @@ The place for edits and active work for photos culling end developing. After job
 	- `BATCH` - must include date and optional name; may be provisional
 	- `DEVICE` - groups active work by the device it came from
 	- `PHOTOS/`, `VIDEOS/` - additional buckets as photos and videos are ingested differently
-	- `PUBLISH/` - folder containing
+	- `PUBLISH/` - folder containing the finished exports, ready for the Showroom
 - backup
 	- remote: no
 	- nas

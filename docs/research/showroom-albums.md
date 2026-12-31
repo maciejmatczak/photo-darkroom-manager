@@ -1,7 +1,7 @@
 # Research: showroom organization and albums
 
-Status: parked for research, not a design. Nothing here is decided until it
-becomes an OpenSpec change.
+Status: research, not a design. Nothing here is decided; the work is listed
+in [TODO.md](../../TODO.md).
 
 ## Intent
 
@@ -91,5 +91,4 @@ could seed a draft Immich album.
   or freeze it as a legacy import path?
 - Where it lands: in the core (`batch.yaml` read with the batch, album
   listing as a query, publishing asking for an album), so every frontend
-  gets it. First sketched as Phase 5 of the old
-  [roadmap](../core-split/ROADMAP.md).
+  gets it.

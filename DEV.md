@@ -271,13 +271,6 @@ separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
 **Test** (`pytest`). That mirrors the local checks even if someone skips
 hooks (`--no-verify`).
 
----
-
-## Project notes
-
-- tidy: organize all photos recurrently into parent folders based on
-  relative image file
-
 ## Branches
 
 - `main`: releases.

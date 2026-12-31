@@ -122,7 +122,7 @@ class Settings:
 
     def unavailable(self) -> dict[str, str]:
         """The settings that ask for something the app cannot do yet."""
-        # Migration step M8 adds the rclone adapter and removes this check.
+        # Remove this check when the rclone adapter exists (TODO.md).
         if self.transfer is TransferKind.RCLONE:
             return {"transfer": "rclone is not built yet; set transfer to builtin"}
         return {}

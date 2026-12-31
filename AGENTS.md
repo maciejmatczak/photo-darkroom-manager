@@ -83,11 +83,14 @@ Tests mirror the source: `core/domain/tidy_recipe.py` is tested in
 `Core` stay at the top of `tests/core/`. Every adapter of a port must pass
 that port's shared tests in `tests/core/ports/`.
 
-`docs/core-split/legacy-gui` is the old GUI, kept for reference only.
+`docs/legacy-gui` is the old GUI, kept for reference only.
+
+## Open work
+
+[TODO.md](TODO.md) is the one list of open work and its order. Put anything
+left for later there, not in another document, and remove what is done.
 
 ## Branching
 
 - `dev` is the base branch: cut feature branches from it and open pull
   requests against it. `main` holds releases.
-- Next is the GUI, a new frontend over the core. The rclone transfer comes
-  after the app is usable with it.

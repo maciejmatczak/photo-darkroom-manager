@@ -1,9 +1,10 @@
 # Specs: what and how
 
-> **Out of date since the core redesign.** The specs in `engine/` describe an
-> engine and jobs that no longer exist; use
-> [docs/architecture.md](../docs/architecture.md) instead. Those in `app/`
-> were not checked against the new core. Update a spec before building on it.
+> **Not current.** The specs in `app/` describe the app before its core was
+> redesigned; [DEV.md](../DEV.md) and
+> [docs/architecture.md](../docs/architecture.md) describe it now. The
+> `engine/` specs are deleted with the engine. Whether to keep OpenSpec is
+> open, see [TODO.md](../TODO.md).
 
 Specs live in two layers. Each requirement belongs to exactly one.
 

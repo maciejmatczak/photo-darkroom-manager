@@ -38,7 +38,7 @@ target-version = "py313"
 line-length = 88
 src = ["src"]
 # Parked GUI: reference material only, not source code.
-extend-exclude = ["docs/core-split/legacy-gui"]
+extend-exclude = ["docs/legacy-gui"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -109,4 +109,4 @@ markers = [
 ]
 
 [tool.ty.src]
-exclude = ["docs/core-split/legacy-gui"]
+exclude = ["docs/legacy-gui"]

@@ -5,7 +5,12 @@ the field guide "Designing by Knowledge and Roles" (Ousterhout, with ideas
 from DDD and hexagonal architecture where they help). The goal is a more
 maintainable core, and learning, whichever way it turns out.
 
-We go in small steps and record decisions here once they are settled. Code
+**Finished in December 2026.** The core is built as designed here. These
+documents keep the reasons; [architecture.md](../architecture.md) describes the
+code as it is and wins where they differ. Old module names and "today" in them
+mean the code before the redesign. Open work is in [TODO.md](../../TODO.md).
+
+We went in small steps and recorded decisions once they were settled. Code
 and today's implementation are not inputs to the early phases: they describe
 how the app is built, and these phases ask what it must do.
 
@@ -34,13 +39,13 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 | 1. Product brief | Done |
 | 2. System context | Done |
 | 3. Use-case walkthroughs | Done |
-| 4. Knowledge inventory | Reviewed; keeps growing |
+| 4. Knowledge inventory | Done |
 | 5. Ownership | Done |
-| 6. External systems | Done; rclone adoption check open |
+| 6. External systems | Done; the rclone check comes with M8 |
 | 7. Interfaces | Done (7a-7k, reviewed; see "Phase 7 at a glance") |
 | 8. Structure | Done (8a-8g: layout, naming, rules, contracts, composition root, guidance, migration path) |
 | 9. Complexity review | Done (9a-9j): every finding settled |
-| Migration (8g) | Done: M1-M7 merged, six contracts on, corrections recorded (8h-8n). M8 (rclone) postponed until a usable GUI exists |
+| Migration (8g) | Done: M1-M7 merged, six contracts on, corrections recorded (8h-8n). M8 (rclone) comes after the GUI, see [TODO.md](../../TODO.md) |
 
 ## Working rules
 
@@ -51,7 +56,9 @@ which merges the guide's "sort" and "group" phases into one: 5 ownership,
 - Use the domain's words. Design words (action, service, port) wait for the
   phases that decide them.
 
-## Ideas parked for later phases
+## Ideas parked along the way
+
+What became of each; the open ones are in [TODO.md](../../TODO.md).
 
 - **rclone for heavy file moves** (Phase 6): hand tidy, publish and archive
   moves to rclone as a subprocess, keeping them auditable without the app

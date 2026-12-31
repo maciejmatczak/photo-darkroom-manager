@@ -1,24 +1,43 @@
 # TODO
 
-- [x] BUG: tidying files in higher folder does not calculate a per-file target properly
-- [x] add logging
-- [x] `layout.py` `_handle_execute_result`: not every action needs `rescan_and_refresh` after success (e.g. open, show); skip the scan when the action only launches a viewer or otherwise leaves the darkroom tree unchanged
-- [x] review architecture
-    - Regular architecture the biggest issue is to have a kind of tight coupling even though we do have a separated back and only classes and models with capability to scan the file system the company with UI is still tight.
-    - It seems to me the biggest culprit right now is not having a middleware class some sort of a controller like in the classical MVC so that the actions from the specific note on the UI are also triggering the model recalculation but only from the one node.
-    - Example: tidying files in one node should only trigger local node scan, not the whole tree.
-- [ ] batch title validation: support diacritic characters (OpenSpec change
-  `album-title-diacritics`, needs rebasing onto `app/library-layout`)
-- [ ] bug?: config resets on one of the directory going bad
-- [ ] **Cull / edit commands:** replace ad-hoc shell-style parsing (`shlex.split(posix=False)` + stripping outer quotes) with something easier to reason about and harder to misconfigure—e.g. structured settings (executable path + argument list / template per arg), or a documented minimal parser—so we are not fighting Windows quoting and `shlex` semantics forever
-- [ ] enh: modify executed action to be more eager: move/archive if possible, leave only the failed ones for the next run
-- [ ] add support for ignoring a folders with `dr-mng-ignore` file
-- [ ] `scan.py`: review silently skipping folders that do not match the recognized year/batch patterns (extra dirs under a device or year are invisible today). Consider surfacing **ignored paths** (and optional reasons) as scan metadata or messages so a workflow/report can show what was not treated as a batch
-- [ ] archiving a whole batch leaves its now-empty `DEVICE/YEAR/` folders in the
-  darkroom; decide whether archive should prune them or the tree should hide
-  empty organizational rows
-- [ ] specs: clean up the specs according to the design rules and the
-  logical separation in `openspec/AGENTS.md` (app/ is what, engine/ is how)
-    - e.g. split `app/file-moves`: what the user can rely on stays in
-      app/; how it is kept (verified copy across drives, partial file
-      removed, replace order) moves to `engine/file-moves`
+The one list of open work. A bigger item gets its own document when it is
+taken up; link it here. Remove an item when it is done: Git keeps the history.
+
+## Now
+
+- [ ] **Build the new GUI**, a frontend over the core. Design it first: what
+      the first usable version needs, the screens, the UI library, and how
+      `gui/` is organized. [The old GUI](docs/legacy-gui/README.md) is the
+      reference; delete it when the new one replaces it.
+
+## Next, once the app is usable
+
+- [ ] **rclone transfer**: first check whether rclone keeps the promises in
+      `core/ports/file_transfer.py`, then write the adapter. It must pass
+      `tests/core/ports/test_file_transfer.py`. Until then
+      `transfer: rclone` is refused (`Settings.unavailable`).
+- [ ] **Albums in the showroom**: a batch keeps its album in a `batch.yaml`,
+      chosen at the first publish. The questions are in
+      [showroom-albums.md](docs/research/showroom-albums.md).
+
+## Small improvements
+
+- [ ] Batch titles: allow letters such as `ą`, `é` and `ü`. Today only ASCII
+      is accepted (`core/domain/batch.py`): a folder named like that is shown
+      as a batch and can be tidied, but not published or archived.
+- [ ] Archiving a whole batch leaves its empty `DEVICE/YEAR/` folders in the
+      darkroom. Remove them, or hide empty ones in the overview?
+- [ ] Let the user hide a folder from the app, for example with a
+      `dr-mng-ignore` file in it.
+- [ ] Tidy: a video in a subfolder of `PHOTOS`, or a photo in one of `VIDEOS`,
+      is left alone. How can it move without losing its folders?
+- [ ] Tidy: do files in a subfolder of a batch belong in that subfolder's
+      `PHOTOS` and `VIDEOS`, or in the batch's own?
+- [ ] CI: install the built package on Windows and run `darkroom status`. A
+      missing dependency crashed the installed app, and no check saw it.
+
+## To decide
+
+- [ ] OpenSpec: keep it or drop it? The specs in `openspec/specs/app/` still
+      describe the app before the core redesign.
+- [ ] Is `dr` a good short name for the `darkroom` command?
