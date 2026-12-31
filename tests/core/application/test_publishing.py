@@ -55,7 +55,7 @@ def publish(areas: Areas) -> Path:
 
 @pytest.fixture
 def target(areas: Areas) -> Path:
-    return areas.showroom / "2026" / "2026-10 Walk" / "Camera"
+    return areas.showroom / "2026" / "2026-10 Walk"
 
 
 def _agree_and_run(publishing: Publishing, watch, choice=STOP):

@@ -1,10 +1,12 @@
 """The publish recipe: which of a batch's files go to the showroom, and how.
 
 The files directly in the batch's ``PUBLISH`` folder go to the batch's
-showroom folder. Each is compared with the showroom by the same-name rule:
-a free name is new; the same name with the same content is already there
-(an earlier run was interrupted after copying); the same name with other
-content is a clash, replaced only if the user chooses.
+album in the showroom, which other devices' batches may share. Each is
+compared with the showroom by the same-name rule: a free name is new; the
+same name with the same content is already there (an earlier run was
+interrupted after copying); the same name with other content is a clash,
+replaced only if the user chooses: it is an older version of the photo, or
+another device's photo.
 
 Promises: ``plan`` never changes the disk; a subfolder of ``PUBLISH``, or
 two files in it with the same name, is left alone with a reason, never
@@ -53,7 +55,7 @@ class PublishPlan:
 
     Args:
         batch: The batch published.
-        showroom_path: Its folder in the showroom, a full path.
+        showroom_path: Its album in the showroom, a full path.
         new: Files whose name is free in the showroom.
         already_there: Files the showroom holds with the same content: an
             interrupted earlier run, finished by removing our copy.

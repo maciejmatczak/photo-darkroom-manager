@@ -33,7 +33,9 @@ the later ones repeat it. Part 1 may change the details.
       skip), progress, stop, result, and reading the changed folders again.
       This is the action flow that the next steps reuse.
 - [ ] **B4. Publish and archive.** The same flow, plus "replace" for publish
-      clashes and what blocks an archive.
+      clashes and what blocks an archive. A publish clash can be an older
+      export or another device's photo, so show both files side by side with
+      date and size, let the user open them, and never preselect "replace".
 - [ ] **B5. New batch and rename.** Forms with the reason next to a bad date
       or title. After this step the goal is reached for an app that is
       already set up.

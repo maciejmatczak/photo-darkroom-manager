@@ -7,7 +7,7 @@ lost.
 
 ```text
 darkroom/DEVICE/YEAR/BATCH/
-showroom/YEAR/BATCH/DEVICE/
+showroom/YEAR/ALBUM/
 archive/YEAR/BATCH/DEVICE/
 ```
 

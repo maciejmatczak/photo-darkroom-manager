@@ -56,12 +56,13 @@ logs, JSON output and exit codes.
 ## Folders
 
 A **batch** is a dated folder (`YYYY-MM[-DD][ title]`) of work from one
-device. The darkroom is organized by device; the showroom and the archive by
-year and batch, with one folder per device inside:
+device. The darkroom is organized by device. The showroom holds **albums**,
+each named after its batch and shared by all devices. The archive is organized
+by batch, with one folder per device inside:
 
 ```text
 darkroom/Camera/2026/2026-10 Walk/PUBLISH/
-showroom/2026/2026-10 Walk/Camera/
+showroom/2026/2026-10 Walk/
 archive/2026/2026-10 Walk/Camera/
 ```
 

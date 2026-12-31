@@ -92,25 +92,37 @@ def test_a_new_batch_is_seen_from_the_darkroom_down(core: Core, areas: Settings)
     assert all(v.needs_attention for v in (view, device, year, batch))
 
 
-def test_devices_publish_and_archive_independently(core: Core, areas: Settings):
+def test_devices_share_an_album_and_archive_apart(core: Core, areas: Settings):
+    album = areas.showroom / "2026" / "2026-10 Walk"
     for device in ("Camera", "Phone"):
         batch = _new_batch(core, device, BatchDate(2026, 10), "Walk")
         folder = areas.darkroom / batch
-        (folder / "PUBLISH" / "export.jpg").write_bytes(device.encode())
+        (folder / "PUBLISH" / f"{device}.jpg").write_bytes(device.encode())
         (folder / "PHOTOS" / "nested").mkdir(parents=True)
         (folder / "PHOTOS" / "nested" / "original.raw").write_bytes(b"raw")
 
-        shown = areas.showroom / "2026" / "2026-10 Walk" / device
-        assert core.publishing.prepare(batch).showroom_path == shown
+        assert core.publishing.prepare(batch).showroom_path == album
         _publish(core, batch)
-        assert (shown / "export.jpg").read_bytes() == device.encode()
-        assert not (shown / "PUBLISH").exists()
 
         nested = batch / "PHOTOS" / "nested"
         kept = areas.archive / "2026" / "2026-10 Walk" / device / "PHOTOS" / "nested"
         assert core.archiving.prepare(nested).archive_path == kept
         _archive(core, nested)
         assert (kept / "original.raw").read_bytes() == b"raw"
+    assert sorted(p.name for p in album.iterdir()) == ["Camera.jpg", "Phone.jpg"]
+
+
+def test_the_same_name_from_two_devices_is_a_clash(core: Core, areas: Settings):
+    for device in ("Camera", "Phone"):
+        batch = _new_batch(core, device, BatchDate(2026, 10), "Walk")
+        ours = areas.darkroom / batch / "PUBLISH" / "IMG_1.jpg"
+        ours.write_bytes(device.encode())
+        preview = core.publishing.prepare(batch)
+        core.publishing.run(batch, preview.fingerprint, StopSkipOrReplace.SKIP, QUIET)
+    shown = areas.showroom / "2026" / "2026-10 Walk" / "IMG_1.jpg"
+    assert [c.taken_by for c in preview.clashes] == [shown]
+    assert shown.read_bytes() == b"Camera"
+    assert ours.read_bytes() == b"Phone"
 
 
 def test_a_fully_archived_batch_leaves_the_darkroom(core: Core, areas: Settings):

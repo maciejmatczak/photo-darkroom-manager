@@ -605,7 +605,7 @@ def test_replace_on_archive_is_a_usage_error(cli: Cli) -> None:
 
 def test_republish_needs_a_choice(cli: Cli) -> None:
     batch = cli.batch("PUBLISH/a.jpg", "PUBLISH/b.jpg")
-    showroom = cli.roots.showroom / ARCHIVED
+    showroom = cli.roots.showroom / "2026/2026-10 Walk"
     showroom.mkdir(parents=True)
     (showroom / "a.jpg").write_bytes(b"old")
     assert cli("publish", ".", "--yes", cwd=batch).code == 3
@@ -716,8 +716,8 @@ def test_another_letter_case_is_spelled_as_on_disk(cli: Cli) -> None:
     opened = cli("publish", typed, "--yes")
     assert opened.code == 0, opened
     assert "Phone/2026/2026-12" in opened.out
-    devices = [p.name for p in (cli.roots.showroom / "2026/2026-12").iterdir()]
-    assert devices == ["Phone"]
+    album = cli.roots.showroom / "2026/2026-12"
+    assert [p.name for p in album.iterdir()] == ["a.jpg"]
 
 
 def test_a_new_batch_names_the_device_as_spelled_on_disk(cli: Cli) -> None:
@@ -753,7 +753,7 @@ def test_an_archive_with_only_blocked_files_names_what_blocks(cli: Cli) -> None:
     ("command", "files", "taken"),
     [
         ("tidy", ("a.jpg", "PHOTOS/a.jpg"), None),
-        ("publish", ("PUBLISH/a.jpg",), "2026/2026-10 Walk/Camera/a.jpg"),
+        ("publish", ("PUBLISH/a.jpg",), "2026/2026-10 Walk/a.jpg"),
     ],
 )
 def test_a_run_refused_for_clashes_names_them(

@@ -82,15 +82,18 @@ The golden catalog of all of photos in videos in a known structure.
 ```
 /.../<SHOWROOM>/
 	<YEAR>/
-		<BATCH>/
-			<DEVICE>/
+		<ALBUM>/
 ```
 
 - input
-	- moved files from Darkroom `PUBLISH` into the `BATCH`'s `DEVICE` folder
+	- moved files from Darkroom `PUBLISH` into the `BATCH`'s `ALBUM`
 - location: NAS
 - definitions
 	- `SHOWROOM` - Showroom directory
+	- `ALBUM` - the published photos and videos of one event, from all devices
+		- named after its batch for now: batches with the same name share it
+		- no folder per device, so it can be browsed by date as one folder
+		- the same file name from two devices is a clash; the user decides
 - backup
 	- remote: **yes**
 	- local: **yes**

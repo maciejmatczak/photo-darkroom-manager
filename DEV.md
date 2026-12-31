@@ -190,7 +190,8 @@ With clashes, a run is refused (exit 3) and nothing moves, unless
 - `skip` (tidy, publish, archive) moves the other files and leaves each
   clashing file where it is.
 - `replace` (publish only) puts the new file in place of the one in the
-  showroom.
+  showroom. Look first: an album is shared by all devices, so that file may
+  be another device's photo, not an older export of yours.
 
 Any other combination is a usage error (exit 2). Add `--on-conflict` to
 the preview, and the printed `run it` line carries it. Nothing is ever
