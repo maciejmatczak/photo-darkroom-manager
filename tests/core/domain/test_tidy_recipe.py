@@ -143,3 +143,21 @@ def test_untidy_looks_at_the_folder_itself_only(tmp_path: Path, batch: Path) -> 
     assert not recipe.is_untidy(darkroom_path(f"{BATCH}/PUBLISH"))
     assert not recipe.is_untidy(darkroom_path(f"{BATCH}/x"))
     assert not recipe.is_untidy(darkroom_path(f"{BATCH}/missing"))
+
+
+@pytest.mark.parametrize("path", [BATCH, f"{BATCH}/publish"])
+def test_publish_is_never_tidied_in_any_letter_case(
+    tmp_path: Path, batch: Path, path: str
+) -> None:
+    _files(batch, "publish/edit.jpg")
+    assert _plan(tmp_path, path) == TidyPlan(darkroom_path(path))
+    recipe = TidyRecipe(Darkroom(tmp_path))
+    assert not recipe.is_untidy(darkroom_path(f"{BATCH}/publish"))
+
+
+def test_buckets_are_known_in_any_letter_case(tmp_path: Path, batch: Path) -> None:
+    _files(batch, "a.jpg", "photos/b.jpg", "photos/c.mp4", "Videos/d.mp4")
+    plan = _plan(tmp_path)
+    # Compared as text: Windows paths are equal in any letter case.
+    assert [str(m.target) for m in plan.photos] == [str(batch / "photos" / "a.jpg")]
+    assert [str(m.target) for m in plan.videos] == [str(batch / "Videos" / "c.mp4")]

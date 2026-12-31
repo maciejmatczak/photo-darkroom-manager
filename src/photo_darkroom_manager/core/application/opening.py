@@ -28,7 +28,11 @@ from photo_darkroom_manager.core.domain.command_template import (
     FOLDER,
     CommandTemplate,
 )
-from photo_darkroom_manager.core.domain.darkroom import PHOTOS_FOLDER, Darkroom
+from photo_darkroom_manager.core.domain.darkroom import (
+    PHOTOS_FOLDER,
+    Darkroom,
+    own_folder_in,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.media import is_image
 from photo_darkroom_manager.core.domain.refusal import Refusal
@@ -136,7 +140,7 @@ class Opening:
         return path
 
     def _first_image(self, path: DarkroomPath, folder: Path) -> Path:
-        for where in (folder, folder / PHOTOS_FOLDER):
+        for where in (folder, own_folder_in(folder, PHOTOS_FOLDER)):
             images = _images_in(where)
             if images:
                 return min(images, key=lambda f: f.name)

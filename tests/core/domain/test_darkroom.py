@@ -165,3 +165,24 @@ def test_existing_folders_take_their_spelling_on_disk(
     (tmp_path / "Camera" / "2026" / "2026-10 Walk" / "PUBLISH").mkdir(parents=True)
     path = Darkroom(tmp_path).spelled_as_on_disk(darkroom_path(typed))
     assert path.as_posix() == darkroom_path(spelled).as_posix()
+
+
+@pytest.mark.parametrize(
+    ("path", "kind"),
+    [
+        ("Camera/2026/2026-10 Walk/publish", FolderKind.PUBLISH),
+        ("Camera/2026/2026-10 Walk/Photos", FolderKind.BUCKET),
+        ("Camera/2026/2026-10 Walk/day 1/videos", FolderKind.BUCKET),
+    ],
+)
+def test_the_darkrooms_own_folders_are_known_in_any_letter_case(
+    path: str, kind: FolderKind
+) -> None:
+    assert folder_kind(darkroom_path(path)) is kind
+
+
+def test_the_publish_folder_is_spelled_as_on_disk(tmp_path: Path) -> None:
+    folder = tmp_path / "Camera/2026/2026-10 Walk/publish"
+    folder.mkdir(parents=True)
+    batch = Batch.named("Camera", "2026-10 Walk")
+    assert str(Darkroom(tmp_path).publish_folder(batch)) == str(folder)

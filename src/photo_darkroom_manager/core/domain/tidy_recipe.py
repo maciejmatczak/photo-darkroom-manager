@@ -4,7 +4,8 @@ A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one:
 the bucket of the folder it is in, or the sibling bucket when it sits in
 the wrong one. Files sharing a name before the first dot (a photo and its
 ``.xmp``) form a group and go together, to the group's bucket. ``PUBLISH``
-is never tidied.
+is never tidied. All three names count in any letter case, and an existing
+bucket is used as it is spelled.
 
 Promises: ``plan`` never changes the disk; a file it cannot place (a
 photo and a video sharing a name, an unreadable folder) is left alone with
@@ -21,15 +22,16 @@ from pathlib import Path
 
 from photo_darkroom_manager.core.domain.darkroom import (
     PHOTOS_FOLDER,
-    PUBLISH_FOLDER,
     VIDEOS_FOLDER,
     Darkroom,
+    is_publish_name,
+    own_folder_in,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.media import MediaKind, is_photo, is_video
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.runs import LeftAlone
-from photo_darkroom_manager.core.filesystem.names import name_key
+from photo_darkroom_manager.core.filesystem.names import name_key, same_name
 
 __all__ = ["TAKEN", "WANTED_TWICE", "TidyClash", "TidyPlan", "TidyRecipe"]
 
@@ -109,11 +111,15 @@ def _groups(folder: Path) -> Iterator[_Group]:
 def _target_folder(folder: Path, kind: MediaKind) -> Path | None:
     """Where a group of *kind* in *folder* belongs; ``None``: it is there."""
     bucket = _BUCKET[kind]
-    if folder.name == bucket:
+    if same_name(folder.name, bucket):
         return None
-    if folder.name in _BUCKET.values():
-        return folder.parent / bucket
-    return folder / bucket
+    if any(same_name(folder.name, other) for other in _BUCKET.values()):
+        return own_folder_in(folder.parent, bucket)
+    return own_folder_in(folder, bucket)
+
+
+def _in_publish(path: DarkroomPath) -> bool:
+    return any(is_publish_name(name) for name in path.parts)
 
 
 def _subfolders(folder: Path) -> list[Path]:
@@ -134,7 +140,7 @@ class TidyRecipe:
             NoSuchFolder: There is no folder at *path*.
         """
         path = self.darkroom.spelled_as_on_disk(path)
-        if PUBLISH_FOLDER in path.parts:
+        if _in_publish(path):
             return TidyPlan(path)
         folder = self.darkroom.require_folder(path)
         planner = _Planner(self.darkroom)
@@ -147,7 +153,7 @@ class TidyRecipe:
         Files left alone do not count: tidying could not change them. An
         unreadable folder is not untidy.
         """
-        if PUBLISH_FOLDER in path.parts:
+        if _in_publish(path):
             return False
         folder = self.darkroom.on_disk(path)
         try:
@@ -177,17 +183,22 @@ class _Planner:
         except OSError as error:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
             return
+        target_folders = {
+            kind: _target_folder(folder, kind)
+            for kind in {group.kind for group in groups}
+            if kind is not None
+        }
         for group in groups:
             if group.kind is None:
                 for file in group.files:
                     self._leave(file, "a photo and a video share its name")
                 continue
-            target_folder = _target_folder(folder, group.kind)
+            target_folder = target_folders[group.kind]
             if target_folder is not None:
                 for file in group.files:
                     self._place(file, target_folder / file.name, group.kind)
         for subfolder in subfolders:
-            if subfolder.name != PUBLISH_FOLDER:
+            if not is_publish_name(subfolder.name):
                 self.walk(subfolder)
 
     def plan(self, path: DarkroomPath) -> TidyPlan:

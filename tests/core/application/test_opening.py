@@ -135,6 +135,15 @@ def test_without_an_image_in_the_folder_the_first_one_in_its_photos_is_used(
     assert apps.started == [f"view {batch / 'PHOTOS' / 'a.jpg'}"]
 
 
+def test_a_photos_folder_in_another_letter_case_is_found(
+    darkroom: Darkroom, apps: FakeApps, batch: Path
+) -> None:
+    write(batch / "photos" / "a.jpg")
+    opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
+    opening.for_culling(BATCH)
+    assert apps.started == [f"view {batch / 'photos' / 'a.jpg'}"]
+
+
 def test_no_image_in_the_folder_or_its_photos_is_refused(
     darkroom: Darkroom, apps: FakeApps, batch: Path
 ) -> None:

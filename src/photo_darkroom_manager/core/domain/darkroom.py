@@ -7,7 +7,8 @@ its folder, in both directions.
 Promises: a ``DarkroomPath`` handed out is relative to the darkroom and
 spelled as on disk where the folders exist; a path typed by a client is
 given that spelling by ``spelled_as_on_disk``, which every use case does
-first, so another letter case never reaches an area or a report; a path
+first, so another letter case never reaches an area or a report; its own
+folder names are recognised in any letter case, as Windows treats them; a path
 that is not a batch, or not in one, is refused with ``NotABatch`` and
 never guessed. A batch filed under a year folder other than its date's
 is not a batch.
@@ -44,8 +45,10 @@ __all__ = [
     "NotABatch",
     "OutsideDarkroom",
     "folder_kind",
+    "is_publish_name",
     "is_reserved_name",
     "kind_of_child",
+    "own_folder_in",
 ]
 
 PUBLISH_FOLDER = "PUBLISH"
@@ -125,6 +128,17 @@ def is_reserved_name(name: str) -> bool:
     return any(same_name(name, own) for own in (PUBLISH_FOLDER, *BUCKETS))
 
 
+def is_publish_name(name: str) -> bool:
+    """True if a folder called *name* counts as ``PUBLISH``, in any letter case."""
+    return same_name(name, PUBLISH_FOLDER)
+
+
+def own_folder_in(parent: Path, own_name: str) -> Path:
+    """The full path of the darkroom's own folder *own_name* inside *parent*:
+    the one that is there, spelled as on disk, else where it would be made."""
+    return parent / (find_same_name(_folder_names(parent), own_name) or own_name)
+
+
 def kind_of_child(parent: FolderKind, name: str) -> FolderKind:
     """The kind of a folder called *name* inside a folder of kind *parent*."""
     if parent is FolderKind.DARKROOM:
@@ -137,9 +151,11 @@ def kind_of_child(parent: FolderKind, name: str) -> FolderKind:
         return FolderKind.BATCH if is_batch else FolderKind.UNRECOGNISED
     if parent is FolderKind.UNRECOGNISED:
         return FolderKind.UNRECOGNISED
-    if parent is FolderKind.BATCH and name == PUBLISH_FOLDER:
+    if parent is FolderKind.BATCH and is_publish_name(name):
         return FolderKind.PUBLISH
-    if parent in (FolderKind.BATCH, FolderKind.SUBFOLDER) and name in BUCKETS:
+    if parent in (FolderKind.BATCH, FolderKind.SUBFOLDER) and any(
+        same_name(name, bucket) for bucket in BUCKETS
+    ):
         return FolderKind.BUCKET
     return FolderKind.SUBFOLDER
 
@@ -283,8 +299,8 @@ class Darkroom:
         return DarkroomPath(PurePosixPath(batch.device, batch.year, batch.name))
 
     def publish_folder(self, batch: Batch) -> Path:
-        """The full path of *batch*'s ``PUBLISH`` folder."""
-        return self.on_disk(self.path_for(batch)) / PUBLISH_FOLDER
+        """The full path of *batch*'s ``PUBLISH`` folder, spelled as on disk."""
+        return own_folder_in(self.on_disk(self.path_for(batch)), PUBLISH_FOLDER)
 
     def device_named(self, name: str) -> str | None:
         """The device folder that is the same name as *name*, as spelled on
