@@ -2,7 +2,8 @@
 
 ``build_core`` wires the domain services, the adapters and the application
 services for one version of the settings; ``open_setup`` builds the one use
-case that works before there are settings. ``logging`` sets up the app log.
+case that works before there are settings. ``logging`` sets up the app log, and
+``app_folders`` decides where the app keeps its own files.
 
 Promises: ``build_core`` refuses settings that fail ``Settings.problems``
 with ``NotReady`` before building anything; one ``RunLock`` is given to
@@ -19,8 +20,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from platformdirs import user_config_dir, user_data_dir, user_log_dir
-
 from photo_darkroom_manager.core.adapters.builtin_transfer import BuiltinTransfer
 from photo_darkroom_manager.core.adapters.file_run_log import FileRunLog
 from photo_darkroom_manager.core.adapters.os_external_apps import OsExternalApps
@@ -33,7 +32,11 @@ from photo_darkroom_manager.core.application.renaming import Renaming
 from photo_darkroom_manager.core.application.setting_up import SettingUp
 from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.application.tidying import Tidying
-from photo_darkroom_manager.core.compose.logging import APP
+from photo_darkroom_manager.core.compose.app_folders import (
+    data_folder,
+    logs_folder,
+    settings_folder,
+)
 from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.publish_recipe import PublishRecipe
@@ -46,7 +49,7 @@ from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-__all__ = ["APP", "Core", "build_core", "open_setup"]
+__all__ = ["Core", "build_core", "open_setup"]
 
 
 @dataclass(frozen=True)
@@ -66,10 +69,10 @@ def open_setup(config_dir: Path | None = None) -> SettingUp:
     """The use case that reads, checks and stores the settings.
 
     Args:
-        config_dir: The folder holding the settings file; the user's config
-            folder for the app when not given.
+        config_dir: The folder holding the settings file; the app's settings
+            folder (``app_folders``) when not given.
     """
-    store = YamlSettingsStore(config_dir or Path(user_config_dir(APP)))
+    store = YamlSettingsStore(config_dir or settings_folder())
     return SettingUp(store)
 
 
@@ -82,10 +85,10 @@ def build_core(
 
     Args:
         settings: Settings that pass ``Settings.problems``.
-        log_dir: Where each run's record goes; the user's log folder for
-            the app, under ``runs``, when not given.
-        data_dir: Where the run lock is kept; the user's data folder for
-            the app when not given.
+        log_dir: Where each run's record goes; ``runs`` under the app's
+            logs folder (``app_folders``) when not given.
+        data_dir: Where the run lock is kept; the app's data folder when not
+            given.
 
     Raises:
         NotReady: *settings* have problems; nothing was built.
@@ -99,9 +102,9 @@ def build_core(
     publish_recipe = PublishRecipe(darkroom, showroom)
 
     transfer = _transfer_for(settings)
-    run_log = FileRunLog(log_dir or Path(user_log_dir(APP)) / "runs")
+    run_log = FileRunLog(log_dir or logs_folder() / "runs")
     apps = OsExternalApps()
-    run_lock = RunLock(data_dir or Path(user_data_dir(APP)))
+    run_lock = RunLock(data_dir or data_folder())
 
     return Core(
         tidying=Tidying(darkroom, recipe, transfer, run_log, run_lock),

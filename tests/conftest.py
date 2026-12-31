@@ -11,6 +11,7 @@ import pytest
 import yaml
 
 from photo_darkroom_manager.core import Core, Settings, build_core
+from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 from photo_darkroom_manager.core.compose.logging import reset_logging_state_for_tests
 
 
@@ -88,17 +89,11 @@ def roots(darkroom_root: Path, showroom_root: Path, archive_root: Path) -> Roots
 def _isolate_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> Iterator[None]:
-    """Keep tests away from the user's config, logs and data folders."""
-    for module, name, folder in (
-        ("compose.logging", "user_log_dir", "logs"),
-        ("compose", "user_log_dir", "logs"),
-        ("compose", "user_data_dir", "data"),
-        ("compose", "user_config_dir", "config"),
-    ):
-        monkeypatch.setattr(
-            f"photo_darkroom_manager.core.{module}.{name}",
-            lambda *_a, _folder=folder, **_k: str(tmp_path / _folder),
-        )
+    """Keep tests away from the user's config, logs and data folders.
+
+    Subprocesses inherit the variable, so they are kept away too.
+    """
+    monkeypatch.setenv(HOME_VARIABLE, str(tmp_path))
     yield
     reset_logging_state_for_tests()
 
