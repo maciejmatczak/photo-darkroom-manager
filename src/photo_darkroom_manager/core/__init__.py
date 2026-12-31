@@ -1,0 +1,190 @@
+"""The core's front door: what a client imports, and nothing else.
+
+A client (``cli``, ``gui``) builds the core and calls its services::
+
+    setup = open_setup()
+    if setup.state().ready:  # else show state().problems
+        core = build_core(setup.current())
+        preview = core.tidying.prepare(path)
+        # ask the user here, if preview.needs_confirmation
+        report = core.tidying.run(
+            path, preview.fingerprint, StopOrSkip.SKIP, watch
+        )
+
+One rule for clients: ask the user when a preview's ``needs_confirmation``
+says so, unless the user said yes in advance (a ``--yes`` flag); never
+decide alone that no question is needed. The preview's fingerprint is all
+that must cross to ``run``, even between two processes (``--confirm``).
+
+Promises: changing runs never overlap, across processes: a second one is
+refused with ``RunInProgress``. Every refusal inherits ``Refusal`` and is
+raised before anything changes; catch it once to show any refusal.
+
+What is not here is not the client's: the domain services, the plans, the
+ports other than ``RunWatch`` (which the client implements), the
+adapters and the filesystem layer.
+"""
+
+from photo_darkroom_manager.core.application.archiving import (
+    ArchiveBlocker,
+    ArchiveClash,
+    ArchivePreview,
+    ArchiveReport,
+)
+from photo_darkroom_manager.core.application.opening import (
+    NoImageFound,
+    NotConfigured,
+)
+from photo_darkroom_manager.core.application.publishing import (
+    PublishPreview,
+    PublishReport,
+)
+from photo_darkroom_manager.core.application.renaming import (
+    RenamePreview,
+    RenameReport,
+)
+from photo_darkroom_manager.core.application.setting_up import (
+    NOT_SET_UP,
+    Setting,
+    SettingUp,
+    SetupState,
+)
+from photo_darkroom_manager.core.application.starting_batch import (
+    NewBatchPreview,
+    NewBatchReport,
+)
+from photo_darkroom_manager.core.application.tidying import (
+    TidyPreview,
+    TidyReport,
+)
+from photo_darkroom_manager.core.compose import (
+    Core,
+    build_core,
+    open_setup,
+)
+from photo_darkroom_manager.core.compose.logging import (
+    configure_logging,
+)
+from photo_darkroom_manager.core.domain.batch import (
+    BatchDate,
+    InvalidName,
+    NameChange,
+)
+from photo_darkroom_manager.core.domain.command_template import (
+    CommandTemplate,
+    TemplateBroken,
+)
+from photo_darkroom_manager.core.domain.darkroom import (
+    LinkedOutside,
+    NameTaken,
+    NoSuchFolder,
+    NotABatch,
+)
+from photo_darkroom_manager.core.domain.darkroom_path import (
+    DARKROOM,
+    DarkroomPath,
+    darkroom_path,
+)
+from photo_darkroom_manager.core.domain.fingerprint import (
+    Fingerprint,
+)
+from photo_darkroom_manager.core.domain.folder_view import (
+    Action,
+    Counts,
+    FolderKind,
+    FolderView,
+)
+from photo_darkroom_manager.core.domain.publish_recipe import (
+    PublishClash,
+)
+from photo_darkroom_manager.core.domain.refusal import (
+    Refusal,
+)
+from photo_darkroom_manager.core.domain.runs import (
+    Failure,
+    LeftAlone,
+    PlanChanged,
+    RunInProgress,
+    StopOrSkip,
+    StopSkipOrReplace,
+)
+from photo_darkroom_manager.core.domain.settings import (
+    AreasOverlap,
+    AreaUnreachable,
+    NotReady,
+    Settings,
+    SettingUnavailable,
+    TransferKind,
+)
+from photo_darkroom_manager.core.domain.tidy_recipe import (
+    TidyClash,
+)
+from photo_darkroom_manager.core.ports.external_apps import (
+    AppFailed,
+)
+from photo_darkroom_manager.core.ports.file_transfer import (
+    RunWatch,
+)
+from photo_darkroom_manager.core.ports.settings_store import (
+    SettingsUnreadable,
+)
+
+__all__ = [
+    "Action",
+    "AppFailed",
+    "ArchiveBlocker",
+    "ArchiveClash",
+    "ArchivePreview",
+    "ArchiveReport",
+    "AreaUnreachable",
+    "AreasOverlap",
+    "BatchDate",
+    "CommandTemplate",
+    "Core",
+    "Counts",
+    "DARKROOM",
+    "DarkroomPath",
+    "Failure",
+    "Fingerprint",
+    "FolderKind",
+    "FolderView",
+    "InvalidName",
+    "LeftAlone",
+    "NOT_SET_UP",
+    "NameChange",
+    "LinkedOutside",
+    "NameTaken",
+    "NewBatchPreview",
+    "NewBatchReport",
+    "NoImageFound",
+    "NoSuchFolder",
+    "NotABatch",
+    "NotConfigured",
+    "NotReady",
+    "PlanChanged",
+    "PublishClash",
+    "PublishPreview",
+    "PublishReport",
+    "Refusal",
+    "RenamePreview",
+    "RenameReport",
+    "RunInProgress",
+    "RunWatch",
+    "Setting",
+    "SettingUnavailable",
+    "SettingUp",
+    "Settings",
+    "SettingsUnreadable",
+    "SetupState",
+    "StopOrSkip",
+    "StopSkipOrReplace",
+    "TemplateBroken",
+    "TidyClash",
+    "TidyPreview",
+    "TidyReport",
+    "TransferKind",
+    "build_core",
+    "configure_logging",
+    "darkroom_path",
+    "open_setup",
+]

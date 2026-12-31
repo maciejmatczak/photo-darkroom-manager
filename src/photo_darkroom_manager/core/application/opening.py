@@ -1,0 +1,154 @@
+"""Opening: handing a folder to the file manager, a cull app or an edit app.
+
+All three hand a folder to another program and read nothing back: no
+preview, no plan, no report, nothing changes on disk. Each call gives back
+the folder's path spelled as on disk, for the client to show. The use case
+renders the user's command template for the folder; the port is given a
+command ready to run.
+
+Promises: a folder is only handed over by its path in the darkroom,
+never a full path. Culling and editing are known to be on or off before
+asking (``culling_enabled``, ``editing_enabled``); asking while off is a
+``NotConfigured``. A template that cannot be rendered is refused with
+``TemplateBroken``, and one that needs an image the folder does not hold
+with ``NoImageFound``, both before any program starts. A program that
+fails to start is the port's ``AppFailed``, not a refusal. The first
+image is looked up only when the template uses it: the first by name
+directly in the folder, else the first by name in its ``PHOTOS`` (8j).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import structlog
+
+from photo_darkroom_manager.core.domain.command_template import (
+    FIRST_IMAGE,
+    FOLDER,
+    CommandTemplate,
+)
+from photo_darkroom_manager.core.domain.darkroom import (
+    PHOTOS_FOLDER,
+    Darkroom,
+    own_folder_in,
+)
+from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
+from photo_darkroom_manager.core.domain.media import is_image
+from photo_darkroom_manager.core.domain.refusal import Refusal
+from photo_darkroom_manager.core.ports.external_apps import ExternalApps
+
+__all__ = ["NoImageFound", "NotConfigured", "Opening"]
+
+log = structlog.get_logger(__name__)
+
+
+class NotConfigured(Refusal):
+    """The command for culling or editing is not set; nothing was started."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(f"no command is set for {what}")
+        self.what = what
+
+
+class NoImageFound(Refusal):
+    """The template needs an image in the folder or its PHOTOS, and has none."""
+
+    def __init__(self, path: DarkroomPath) -> None:
+        super().__init__(
+            f"no image in {path.as_posix() or 'the darkroom'} or in its PHOTOS folder"
+        )
+        self.path = path
+
+
+class Opening:
+    """Opens folders of one darkroom in other programs.
+
+    Args:
+        darkroom: The darkroom: where each path is on disk.
+        apps: Starts programs and shows folders.
+        cull_command: How to open a folder for culling; ``None``: off.
+        edit_command: How to open a folder for editing; ``None``: off.
+    """
+
+    def __init__(
+        self,
+        darkroom: Darkroom,
+        apps: ExternalApps,
+        cull_command: CommandTemplate | None,
+        edit_command: CommandTemplate | None,
+    ) -> None:
+        self.darkroom = darkroom
+        self.apps = apps
+        self.cull_command = cull_command
+        self.edit_command = edit_command
+
+    @property
+    def culling_enabled(self) -> bool:
+        """True when a command for culling is set."""
+        return self.cull_command is not None
+
+    @property
+    def editing_enabled(self) -> bool:
+        """True when a command for editing is set."""
+        return self.edit_command is not None
+
+    def in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
+        """Show the folder at *path* in the system's file manager.
+
+        Raises:
+            NoSuchFolder: There is no folder at *path*.
+            AppFailed: The file manager cannot be started.
+        """
+        path = self.darkroom.spelled_as_on_disk(path)
+        self.apps.show_folder(self.darkroom.require_folder(path))
+        log.info("open", path=path.as_posix())
+        return path
+
+    def for_culling(self, path: DarkroomPath) -> DarkroomPath:
+        """Open the folder at *path* in the culling app.
+
+        Raises:
+            NotConfigured: No culling command is set.
+            TemplateBroken: The command cannot be rendered.
+            NoImageFound: The command needs an image the folder lacks.
+            AppFailed: The program cannot be started, or exits at once.
+        """
+        return self._start("cull", self.cull_command, path)
+
+    def for_editing(self, path: DarkroomPath) -> DarkroomPath:
+        """Open the folder at *path* in the editing app.
+
+        Raises:
+            NotConfigured, TemplateBroken, NoImageFound, AppFailed: As
+                ``for_culling``, for the editing command.
+        """
+        return self._start("edit", self.edit_command, path)
+
+    def _start(
+        self, what: str, template: CommandTemplate | None, path: DarkroomPath
+    ) -> DarkroomPath:
+        if template is None:
+            raise NotConfigured(what)
+        path = self.darkroom.spelled_as_on_disk(path)
+        folder = self.darkroom.on_disk(path)
+        values = {FOLDER: folder}
+        if FIRST_IMAGE in template.tokens:
+            values[FIRST_IMAGE] = self._first_image(path, folder)
+        self.apps.start(template.render(values))
+        log.info(what, path=path.as_posix())
+        return path
+
+    def _first_image(self, path: DarkroomPath, folder: Path) -> Path:
+        for where in (folder, own_folder_in(folder, PHOTOS_FOLDER)):
+            images = _images_in(where)
+            if images:
+                return min(images, key=lambda f: f.name)
+        raise NoImageFound(path)
+
+
+def _images_in(folder: Path) -> list[Path]:
+    try:
+        return [f for f in folder.iterdir() if f.is_file() and is_image(f)]
+    except OSError:
+        return []

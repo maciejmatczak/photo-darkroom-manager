@@ -3,65 +3,283 @@
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) (installs and manages Python)
-- Python **3.13** (see `requires-python` in `pyproject.toml`; uv can install it for you)
+- Python **3.13** (see `requires-python` in `pyproject.toml`; uv can
+  install it for you)
 
 ## One-time setup
 
 From the repository root:
 
-1. **Install dependencies** (runtime + dev tools: Ruff, ty, pre-commit):
+1. **Install dependencies** (runtime + dev tools: Ruff, ty, import-linter,
+   pytest, pre-commit):
 
    ```bash
    uv sync --group dev
    ```
 
-2. **Install Git hooks** (lint/format on commit, conventional commit message on `commit-msg`):
+2. **Install Git hooks** (lint/format on commit, conventional commit
+   message on `commit-msg`):
 
    ```bash
    uv run pre-commit install
    uv run pre-commit install --hook-type commit-msg
    ```
 
-3. **Optional — validate the whole tree** before your first push (close to what CI runs):
+3. **Optional — validate the whole tree** before your first push (close
+   to what CI runs):
 
    ```bash
    uv run pre-commit run --all-files
    ```
 
-   That runs Ruff, **ty**, and the other hooks. You can also run tools directly:
+   That runs Ruff, **ty**, the import contracts, and the other hooks. You
+   can also run tools directly:
 
    ```bash
    uv run ruff check .
    uv run ruff format .
    uv run ty check
+   uv run lint-imports
+   uv run pytest
    ```
 
 ## Day to day
 
-- Commits run **Ruff** (check + format), **ty** (`ty check`), and file hygiene hooks; the **commit message** must follow [Conventional Commits](https://www.conventionalcommits.org/) (e.g. `feat: …`, `fix: …`, `chore: …`).
-- Run `uv run pre-commit run --all-files` anytime you want local hooks on the full tree without committing.
-- Run `uv run ruff check .`, `uv run ruff format .`, or `uv run ty check` if you prefer calling tools directly (see `.cursor/rules/development-guide.mdc` for a suggested order).
+- Commits run **Ruff** (check + format), **ty** (`ty check`), the import
+  contracts (`lint-imports`), and file hygiene hooks; the **commit
+  message** must follow
+  [Conventional Commits](https://www.conventionalcommits.org/) (e.g.
+  `feat: …`, `fix: …`, `chore: …`).
+- Run `uv run pytest` before you commit: the hooks don't run the tests.
+- Run `uv run pre-commit run --all-files` anytime you want local hooks on
+  the full tree without committing.
+- Run `uv run ruff check .`, `uv run ruff format .`, or `uv run ty check`
+  if you prefer calling tools directly (see
+  `.cursor/rules/development-guide.mdc` for a suggested order).
 
-**Merge/squash commits:** Messages produced by GitHub when merging may not be conventional; align with your team (e.g. squash with a conventional subject, or use merge strategies that satisfy the hook).
+**Merge/squash commits:** Messages produced by GitHub when merging may not
+be conventional; align with your team (e.g. squash with a conventional
+subject, or use merge strategies that satisfy the hook).
 
-## Running the GUI (dev mode)
+## Running the CLI
 
-Start the GUI in your browser with hot reload enabled:
+`darkroom` (short name `dr`) drives the core from a shell or an agent. It
+is installed with the project by `uv sync`; run it as `uv run darkroom`
+from the repository, or as `.venv/Scripts/darkroom` (Windows) or
+`.venv/bin/darkroom` from anywhere, for example inside the darkroom. There
+is no GUI yet.
 
 ```bash
-uv run python -m photo_darkroom_manager.gui.gui_app
+uv run darkroom --help
+uv run darkroom config set darkroom D:/scratch/darkroom \
+  showroom D:/scratch/showroom archive D:/scratch/archive
+uv run darkroom status
 ```
 
-This opens the app at `http://localhost:8090` in your default browser. Any file change triggers an automatic reload — no restart needed.
+The three folders must exist. Use throwaway ones: see below.
 
-> The production entry point (`photo-darkroom-manager` / `dr-mng`) launches a native window instead. Use the command above during development only.
+The first `config set` must give all three areas together; later ones can
+change any setting alone. `config list` shows every setting and
+`config get KEY` one value. The settings are `darkroom`, `showroom`,
+`archive`, `cull_command`, `edit_command` and `transfer`. Only `builtin`
+works until the rclone adapter exists: `config set` refuses `rclone`, and
+`status` reports a settings file that already has it.
+
+Global options go before the command:
+
+| Option | What it does |
+| --- | --- |
+| `--config DIR` | Use the `config.yaml` in this folder |
+| `--json` | Print one JSON document |
+| `-v`, `-vv` | Log more on stderr (info, debug); warnings by default |
+| `--log-level LEVEL` | Level of the log file (default `INFO`) |
+
+### Development runs are isolated
+
+Code running from a source checkout (`uv run darkroom`, an editable
+install) never uses your own settings, logs or run lock. They are kept in
+`config/`, `logs/` and `data/` under `.dev/` in the checkout, which Git
+ignores. Each checkout and worktree has its own, so the first run in one
+says it is not set up: give it its own `config set`, on throwaway folders.
+The settings are what decides which photos a command moves.
+
+To keep the three folders somewhere else, set
+`PHOTO_DARKROOM_MANAGER_HOME` to a folder; an empty value counts as not set.
+It wins over `.dev/`, for installed versions too.
+
+Only an installed version (`uv tool install`, see [README.md](README.md)) uses
+your user folders. The run lock is kept in `data/`, so a development run and
+an installed one don't exclude each other; never point a development run at
+real photos.
+
+`--config DIR` changes only the settings folder: logs and the run lock stay
+where they would be without it.
+
+### Commands
+
+| Command | What it does |
+| --- | --- |
+| `status` | Whether the settings are ready, and what to fix |
+| `config list \| get \| set` | Show or change settings |
+| `inspect [TARGET] [--depth N]` | A folder: files, actions, children |
+| `open`, `cull`, `edit TARGET` | Open the folder, or the configured app |
+| `tidy`, `publish`, `archive TARGET` | Move files; preview first |
+| `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch |
+| `new-batch DEVICE --date D [--title T]` | Create a batch for a device |
+
+Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
+title when one is not given.
+
+### Targets
+
+A TARGET is an id or a folder in the darkroom:
+
+- `id:Camera/2026/2026-10 Walk` is an id, the path below the darkroom;
+  `id:` alone is the darkroom itself.
+- An absolute path, or one starting with `.`, is a path from the current
+  folder: `darkroom archive .` inside a batch archives that batch.
+- A bare name is tried as both. `2026-10 Walk` inside `Camera/2026` and
+  `Camera/2026` from anywhere both work. If it names two different
+  folders, the command is refused; write `id:` or `./` to choose.
+- Paths outside the darkroom are refused.
+
+`inspect` without a target shows the current folder when it is in the
+darkroom, and the darkroom otherwise.
+
+Letter case does not matter for folders that exist: the core uses their
+spelling on disk, in the showroom, the archive and the output. The one
+exception is a bare name read from the current folder on a case-sensitive
+system, which needs the case on disk; start it with `./` instead.
+
+### Preview, then run
+
+A command that moves, creates or renames files prints its plan and changes
+nothing:
+
+```text
+$ darkroom archive .
+Archive Camera/2026/2026-10 Walk: 2 files, 0 already there, 1 clashes, 0 blocked
+To:   ...\archive\2026\2026-10 Walk\Camera
+Clashes: 1
+  Camera/2026/2026-10 Walk/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
+
+plan ee4cdb266279
+run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
+```
+
+- `--confirm FINGERPRINT` runs the plan only if it is still the one shown;
+  if files changed since, it is refused. The fingerprint is derived from
+  the plan and stored nowhere.
+- `--yes` (or `--apply`) says yes in advance and runs the plan as it is
+  prepared now. It cannot be combined with `--confirm`.
+- When the use case says nothing needs confirming, the command runs at
+  once: tidying a tidy folder prints a result with 0 files moved.
+- `open`, `cull` and `edit` change no files and run at once.
+- No command ever waits for input, so all are safe to run without a
+  terminal.
+
+### Clashes
+
+A clash is a file whose target name is taken by different content. An
+identical file at the target is not a clash: it counts as already there,
+and running only removes the source, which finishes an interrupted move.
+
+With clashes, a run is refused (exit 3) and nothing moves, unless
+`--on-conflict` says what to do:
+
+- `skip` (tidy, publish, archive) moves the other files and leaves each
+  clashing file where it is.
+- `replace` (publish only) puts the new file in place of the one in the
+  showroom.
+
+Any other combination is a usage error (exit 2). Add `--on-conflict` to
+the preview, and the printed `run it` line carries it. Nothing is ever
+overwritten without `replace`. When an archive has only clashes and
+nothing else to move, it is refused without a preview. A run refused for
+clashes lists them, in text and in `--json`.
+
+### Runs, progress and Ctrl+C
+
+Only one changing command runs at a time, across processes: a second one
+is refused as `busy` (exit 3).
+
+While files move, progress is shown on stderr when stderr is a terminal,
+and nowhere otherwise; stdout carries only the result. The first Ctrl+C
+stops between files, never in the middle of one: the result says what
+moved and what was not reached, and the exit code is 130. `rename` and
+`new-batch` are a single step, which Ctrl+C does not interrupt.
+
+A move to another drive copies to a hidden `.NAME.partial-<run id>` file,
+checks its size, puts it in place and only then removes the source.
+Partial files left by an interrupted run are removed by the next run that
+writes to that folder.
+
+### Logs
+
+Both kinds are in the logs folder: `.dev/logs/` in a source checkout,
+`logs/` under `PHOTO_DARKROOM_MANAGER_HOME` when it is set, and otherwise
+the user's log folder.
+
+- **Run logs**, in `runs/`: one file for each tidy, publish or archive that
+  moves files, named `{date}_{time}_{action}_{path}.log` after the folder's
+  path in the darkroom; inside, a publish or archive run also records its
+  target folder. The result prints the log's path. They are never cleaned
+  up.
+- **Application logs**: one file for each command, deleted after 30 days.
+
+### JSON and exit codes
+
+With `--json`, stdout holds exactly one document:
+`{"format": 1, "command": ..., "ok": ...}`, plus `result`, `error` or both.
+A `result` is a view, a plan or a report:
+
+- A plan is `{kind: "plan", action, id, ...its own fields, fingerprint,
+  needs_confirmation, confirm}`. `confirm` is the command to run as a list
+  of arguments, `null` when nothing needs confirming.
+- A report is `{kind: "result", action, outcome, ...its own fields}`.
+  Actions that move files report `failed`, `skipped`, `not_reached`,
+  `stopped` and `log`.
+
+The own fields are those of the core's preview and report classes. An
+`error` has a `kind`, a `message` and, where known, a `fix`; a refused run
+returns its current plan with the error.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | Done, nothing to do, or a preview printed |
+| 1 | The command or some of its files failed |
+| 2 | Usage error (bad options or arguments) |
+| 3 | Refused; the error's `kind` is e.g. `refused`, `busy`, `ambiguous` |
+| 4 | The settings are missing or invalid |
+| 5 | No such folder, or a path outside the darkroom |
+| 130 | Stopped with Ctrl+C |
+
+## Package layout and import contracts
+
+`photo_darkroom_manager` has three subpackages: `core`, `cli` and `gui` (an
+empty placeholder). Frontends use the core only through its front door,
+`core/__init__.py`. [docs/architecture.md](docs/architecture.md) describes the
+folders inside the core and the rules between them. `uv run lint-imports`
+checks the six contracts under `[tool.importlinter]` in `pyproject.toml`; a
+new folder in `core` must be added to the layers contract.
 
 ## CI
 
-On pushes and pull requests to `main` / `dev`, GitHub Actions runs separate jobs: **Ruff** (`ruff check`), **Ruff format** (`ruff format --check`), and **ty** (`ty check` after `uv sync --group dev`). That mirrors the main local checks even if someone skips hooks (`--no-verify`).
+On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
+separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
+**Typecheck** (`ty check`), **Import contracts** (`lint-imports`) and
+**Test** (`pytest`). That mirrors the local checks even if someone skips
+hooks (`--no-verify`).
 
 ---
 
 ## Project notes
 
-- tidy: organize all photos recurrently into parent folders based on relative image file
+- tidy: organize all photos recurrently into parent folders based on
+  relative image file
+
+## Branches
+
+- `main`: releases.
+- `dev`: the base for all work, and what the install command in
+  [README.md](README.md) installs; must stay shippable.

@@ -5,32 +5,41 @@ build-backend = "hatchling.build"
 [project]
 name = "photo-darkroom-manager"
 version = "0.1.0"
-description = "Add your description here"
+description = "Moves photos from the darkroom to the showroom and the archive"
 readme = "README.md"
 requires-python = "~=3.13.0"
 dependencies = [
-    "nicegui~=3.9.0",
+    # structlog's coloured console output needs it on Windows.
+    "colorama~=0.4.6; sys_platform == 'win32'",
     "platformdirs~=4.9.4",
     "pydantic~=2.12.5",
-    "pywebview~=6.1.0",
     "pyyaml~=6.0.3",
     "structlog>=26.1.0",
 ]
 
 [project.scripts]
-photo-darkroom-manager = "photo_darkroom_manager.gui.gui_app:main"
-dr-mng = "photo_darkroom_manager.gui.gui_app:main"
+darkroom = "photo_darkroom_manager.cli:main"
+dr = "photo_darkroom_manager.cli:main"
 
 [dependency-groups]
-dev = ["pre-commit~=4.5.1", "pytest~=8.4.0", "ruff~=0.15.8", "ty~=0.0.28"]
+dev = [
+    "import-linter~=2.15",
+    "pre-commit~=4.5.1",
+    "pytest~=8.4.0",
+    "ruff~=0.15.8",
+    "ty~=0.0.28",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/photo_darkroom_manager"]
 
 [tool.ruff]
-target-version = "py314"
+target-version = "py313"
 line-length = 88
 src = ["src"]
+# Parked GUI: reference material only, not source code.
+extend-exclude = ["docs/core-split/legacy-gui"]
+force-exclude = true
 
 [tool.ruff.lint]
 select = [
@@ -46,5 +55,58 @@ select = [
 [tool.ruff.lint.isort]
 known-first-party = ["photo_darkroom_manager"]
 
+[tool.importlinter]
+root_package = "photo_darkroom_manager"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Frontends sit on the core; the core knows no frontend"
+type = "layers"
+layers = ["cli | gui", "core"]
+containers = ["photo_darkroom_manager"]
+
+[[tool.importlinter.contracts]]
+name = "The core imports no UI library"
+type = "forbidden"
+source_modules = ["photo_darkroom_manager.core"]
+forbidden_modules = ["nicegui", "webview"]
+
+[[tool.importlinter.contracts]]
+name = "Only the core reaches inside the core"
+type = "protected"
+protected_modules = ["photo_darkroom_manager.core.*"]
+allowed_importers = ["photo_darkroom_manager.core"]
+
+[[tool.importlinter.contracts]]
+name = "Inside the core, imports point down"
+type = "layers"
+layers = [
+    "compose",
+    "application | adapters",
+    "ports",
+    "domain",
+    "filesystem",
+]
+containers = ["photo_darkroom_manager.core"]
+exhaustive = true
+
+[[tool.importlinter.contracts]]
+name = "Use cases never import each other"
+type = "independence"
+modules = ["photo_darkroom_manager.core.application.*"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters never import each other"
+type = "independence"
+modules = ["photo_darkroom_manager.core.adapters.*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+    "contract: user-visible behaviour a redesign must keep",
+    "internal: private helpers or behaviour planned to change",
+]
+
+[tool.ty.src]
+exclude = ["docs/core-split/legacy-gui"]

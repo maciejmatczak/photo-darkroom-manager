@@ -1,5 +1,8 @@
 test-config.yaml
 
+# Settings, logs and data of runs from this checkout (app_folders)
+.dev/
+
 # Local git worktrees (parallel work)
 .worktrees/
 

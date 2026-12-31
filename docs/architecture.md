@@ -1,0 +1,179 @@
+# Architecture
+
+The package is a core that owns every darkroom rule, and frontends that sit
+on it. This page describes the code as it is; the reasons are in
+[design-analysis/](design-analysis/README.md), mostly
+[08-structure.md](design-analysis/08-structure.md) (read the corrections at
+its end too: they win over the earlier sketches).
+
+## The tree
+
+Under `src/photo_darkroom_manager/`:
+
+| Folder | Holds |
+| --- | --- |
+| `cli/` | The `darkroom` / `dr` command line |
+| `gui/` | An empty placeholder for a future window over the core |
+| `core/` | The front door, `__init__.py`: all that a frontend may import |
+| `core/compose/` | The composition root, and the app log's setup |
+| `core/application/` | One service per use case (tidying, publishing, ...) |
+| `core/adapters/` | The ports, each implemented with one technology |
+| `core/ports/` | What the core asks of the outside world, as interfaces |
+| `core/domain/` | The darkroom's rules: layout, names, recipes, settings |
+| `core/filesystem/` | OS facts: names, folders, same content, run lock |
+
+Imports point down:
+
+```text
+cli | gui  >  core
+in core:  compose > application | adapters > ports > domain > filesystem
+```
+
+## The rules
+
+| # | Rule |
+| --- | --- |
+| R1 | `cli` and `gui` import only `core`'s front door, and never each other |
+| R2 | Nothing in `core` imports `cli`, `gui`, or a UI or CLI library |
+| R3 | `domain/` imports only `filesystem/` and the standard library |
+| R4 | `ports/` imports only `domain/`, for the types in its signatures |
+| R5 | `application/` never imports `adapters/` |
+| R6 | `adapters/` never import `application/` or each other |
+| R7 | Only `compose` imports `adapters/`; only the front door `compose` |
+| R8 | Use cases never import each other: shared parts move down |
+
+A layer may skip the ones below it. Type-only imports count.
+
+```bash
+uv run lint-imports
+```
+
+This checks the contracts in `pyproject.toml`, also in pre-commit and CI. A
+broken contract is fixed by moving the code, not the contract. A new folder
+in `core/` fails the check until it has a layer. Three things rest on review,
+not on the check: R2 forbids only `nicegui` and `webview` by name, R3 says
+nothing about outside libraries, and R4 would let `ports/` import
+`filesystem/`.
+
+## The front door
+
+A client imports from `photo_darkroom_manager.core` and nothing deeper:
+
+```python
+from photo_darkroom_manager.core import (
+    StopOrSkip,
+    build_core,
+    darkroom_path,
+    open_setup,
+)
+
+
+class Watch:  # a RunWatch, written by the client
+    def progress(self, done, total, current):
+        print(f"{done}/{total}")
+
+    def cancelled(self):
+        return False
+
+
+setup = open_setup()
+state = setup.state()
+if not state.ready:
+    # show state.problems, then setup.store(Settings(...))
+    raise SystemExit("not set up")
+core = build_core(setup.current())
+
+path = darkroom_path("Camera/2026/2026-10 Walk")
+preview = core.tidying.prepare(path)
+if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
+    report = core.tidying.run(
+        path, preview.fingerprint, StopOrSkip.SKIP, Watch()
+    )
+```
+
+**The one rule for clients:** ask the user when a preview's
+`needs_confirmation` says so, unless the user said yes in advance (a `--yes`
+flag); never decide alone that no question is needed.
+
+A client may type a folder in any letter case: each use case first spells the
+path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
+`core.opening`'s answers carry that spelling. Show those, not the typed one.
+
+`core.overview` reads the darkroom as a `FolderView` tree, and a report's
+`changed` names the folders to read again. `core.opening` opens a folder in
+another program. Neither has a preview. `open_setup()` works before there are
+settings.
+
+## Composition root
+
+`core/compose/__init__.py` is the one place that knows every concrete class.
+
+`core/compose/app_folders.py` alone decides where the settings, logs and data
+folders are when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`,
+else under `.dev/` in a source checkout, else the user's folders.
+
+- `open_setup(config_dir=None)` builds `SettingUp` on `YamlSettingsStore`.
+- `build_core(settings, log_dir=None, data_dir=None)` refuses settings with
+  problems (`NotReady`), then builds the domain services, then the adapters,
+  then the application services, and returns them as `Core`.
+
+Each service gets only what it needs, never the whole `Settings`. The three
+file-moving use cases share one transfer and one run log; every changing use
+case shares one run lock. `Core` holds no state of its own: build a new one
+when the settings change.
+
+The transfer is `BuiltinTransfer`. An rclone transfer is planned (migration
+step M8), after the GUI; until then, `transfer: rclone` is a settings
+problem, and `SettingUp.store` refuses it (`SettingUnavailable`).
+
+## How a changing use case works
+
+Tidying, publishing, archiving, renaming and starting a batch are two calls.
+
+1. **`prepare`** takes the request, reads the disk, changes nothing, and
+   returns a preview with a `fingerprint` and `needs_confirmation`.
+2. The client asks the user if the preview says to.
+3. **`run`** takes the request again and the agreed fingerprint. It takes the
+   run lock, plans again under it, and does the work only if the plan still
+   has that fingerprint (`PlanChanged` if not).
+
+Nothing but the request and the fingerprint crosses from one call to the
+other, so they may happen in two processes (`--confirm`).
+
+- **The fingerprint** is a short digest of the plan
+  (`domain/fingerprint.py`). It is stored nowhere.
+- **The run lock** allows one changing run at a time, across processes. A
+  second one is refused with `RunInProgress`.
+- **Clashes** are settled by the user's choice passed to `run`: stop or skip,
+  and for publishing also replace. Renaming and starting a batch have none.
+- **`Refusal`** is the base of every "no" the core says before changing
+  anything; its message says why. Catch it once to show any of them.
+  `AppFailed` and `SettingsUnreadable` are failures, not refusals.
+- **Moving runs** (tidy, publish, archive) also take a `RunWatch` for
+  progress and stopping between files, and leave a run log, named by the
+  folder's darkroom path.
+
+## Where to add things
+
+Paths are under `src/photo_darkroom_manager/`.
+
+| Change | Where |
+| --- | --- |
+| A tweak to the tidy recipe | `core/domain/tidy_recipe.py` only |
+| A darkroom layout rule | `core/domain/darkroom.py` |
+| A new folder kind, or what a kind allows | `core/domain/darkroom.py` (recognising it) and `core/domain/folder_view.py` (`FolderKind.allows`) |
+| A new use case | `core/application/<activity>.py`, with its preview and report; then `Core` and `build_core` in `core/compose/__init__.py`, and the front door |
+| A new setting | `Settings` in `core/domain/settings.py`, with its rule in `Settings.problems()`; pass it in `compose` only to the service that needs it; add its key to `cli/_app.py` |
+| A new outside program or system | A port in `core/ports/` if it can be swapped or needs a test fake; `core/adapters/<technology>_<port>.py`; one line in `compose` |
+| A new OS fact (a name rule) | `core/filesystem/names.py` |
+| A new CLI command | `cli/_app.py`, with its output in `cli/_render.py`, through the front door only |
+| A new GUI view | `gui/`, through the front door only |
+| A value a client needs | Export it from `core/__init__.py` |
+
+Tests mirror the folders
+(`tests/core/domain/test_tidy_recipe.py`). Unit tests build a service
+directly with fakes; `compose` has no hooks for them. A new transfer joins
+`ADAPTERS` in `tests/core/ports/test_file_transfer.py`.
+
+Each folder's `__init__.py` says what it owns and may import; each module's
+docstring says what it knows and what it promises.
