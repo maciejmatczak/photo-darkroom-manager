@@ -13,7 +13,8 @@ Under `src/photo_darkroom_manager/`:
 | Folder | Holds |
 | --- | --- |
 | `cli/` | The `darkroom` / `dr` command line |
-| `gui/` | An empty placeholder for a future window over the core |
+| `gui/` | The desktop window, and the page's source (`gui/page/`) |
+| `server/` | The local API between the page and the core |
 | `core/` | The front door, `__init__.py`: all that a frontend may import |
 | `core/compose/` | The composition root, and the app log's setup |
 | `core/application/` | One service per use case (tidying, publishing, ...) |
@@ -25,7 +26,7 @@ Under `src/photo_darkroom_manager/`:
 Imports point down:
 
 ```text
-cli | gui  >  core
+gui  >  server  >  core  <  cli
 in core:  compose > application | adapters > ports > domain > filesystem
 ```
 
@@ -33,14 +34,16 @@ in core:  compose > application | adapters > ports > domain > filesystem
 
 | # | Rule |
 | --- | --- |
-| R1 | `cli` and `gui` import only `core`'s front door, and never each other |
-| R2 | Nothing in `core` imports `cli`, `gui`, or a UI or CLI library |
+| R1 | `cli`, `server` and `gui` use only `core`'s front door |
+| R2 | `core` imports no `cli`, `gui`, `server`, or UI, web or CLI library |
 | R3 | `domain/` imports only `filesystem/` and the standard library |
 | R4 | `ports/` imports only `domain/`, for the types in its signatures |
 | R5 | `application/` never imports `adapters/` |
 | R6 | `adapters/` never import `application/` or each other |
 | R7 | Only `compose` imports `adapters/`; only the front door `compose` |
 | R8 | Use cases never import each other: shared parts move down |
+| R9 | `gui` imports `server`, never the other way round |
+| R10 | `cli` imports neither `gui` nor `server` |
 
 A layer may skip the ones below it. Type-only imports count.
 
@@ -51,9 +54,9 @@ uv run lint-imports
 This checks the contracts in `pyproject.toml`, also in pre-commit and CI. A
 broken contract is fixed by moving the code, not the contract. A new folder
 in `core/` fails the check until it has a layer. Three things rest on review,
-not on the check: R2 forbids only `nicegui` and `webview` by name, R3 says
-nothing about outside libraries, and R4 would let `ports/` import
-`filesystem/`.
+not on the check: R2 forbids only `webview`, `fastapi`, `starlette` and
+`uvicorn` by name, R3 says nothing about outside libraries, and R4 would let
+`ports/` import `filesystem/`.
 
 ## The front door
 
@@ -167,7 +170,8 @@ Paths are under `src/photo_darkroom_manager/`.
 | A new outside program or system | A port in `core/ports/` if it can be swapped or needs a test fake; `core/adapters/<technology>_<port>.py`; one line in `compose` |
 | A new OS fact (a name rule) | `core/filesystem/names.py` |
 | A new CLI command | `cli/_app.py`, with its output in `cli/_render.py`, through the front door only |
-| A new GUI view | `gui/`, through the front door only |
+| A new GUI screen or building block | `gui/page/screens/`, `gui/page/blocks/` ([structure](gui/structure.md)) |
+| A new request of the GUI | `server/api.py`, then `npm run types` and `gui/page/server/api.ts` |
 | A value a client needs | Export it from `core/__init__.py` |
 
 Tests mirror the folders

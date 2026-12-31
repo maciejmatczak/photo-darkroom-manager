@@ -1,0 +1,22 @@
+<!--
+  A number from the disk with what it counts: icon, number, word.
+-->
+<script lang="ts">
+  import type { Component } from "svelte";
+
+  let {
+    icon: Icon,
+    value,
+    label,
+  }: { icon: Component; value: number; label: string } = $props();
+</script>
+
+<div class="flex items-center gap-2.5">
+  <Icon class="text-muted-foreground size-6.5" aria-hidden="true" />
+  <div>
+    <b class="block text-[22px] leading-tight font-semibold tabular-nums">
+      {value.toLocaleString("en")}
+    </b>
+    <span class="text-muted-foreground text-[13px]">{label}</span>
+  </div>
+</div>

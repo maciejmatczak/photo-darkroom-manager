@@ -7,6 +7,10 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 - [ ] **Build the new GUI**, a frontend over the core. The steps and their
       order are in the [GUI roadmap](docs/gui/roadmap.md).
+- [ ] **Before `gui` is merged into `dev`:** the install command in
+      [README.md](README.md) builds from source, which now needs the built
+      page and so fails. GitHub has to build the package
+      ([stack.md](docs/gui/stack.md#installing)).
 
 ## Next, once the app is usable
 

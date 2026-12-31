@@ -5,6 +5,9 @@
 - [uv](https://docs.astral.sh/uv/) (installs and manages Python)
 - Python **3.13** (see `requires-python` in `pyproject.toml`; uv can
   install it for you)
+- [Node](https://nodejs.org/) **22** (22.12 or later), only to work on the
+  GUI's page or to build the package. The core, the CLI and the tests need
+  no Node; `uv sync` neither.
 
 ## One-time setup
 
@@ -17,7 +20,15 @@ From the repository root:
    uv sync --group dev
    ```
 
-2. **Install Git hooks** (lint/format on commit, conventional commit
+2. **Install the page's packages** (needs Node):
+
+   ```bash
+   cd src/photo_darkroom_manager/gui/page
+   npm ci
+   npm run build
+   ```
+
+3. **Install Git hooks** (lint/format on commit, conventional commit
    message on `commit-msg`):
 
    ```bash
@@ -25,7 +36,7 @@ From the repository root:
    uv run pre-commit install --hook-type commit-msg
    ```
 
-3. **Optional — validate the whole tree** before your first push (close
+4. **Optional — validate the whole tree** before your first push (close
    to what CI runs):
 
    ```bash
@@ -66,8 +77,7 @@ subject, or use merge strategies that satisfy the hook).
 `darkroom` (short name `dr`) drives the core from a shell or an agent. It
 is installed with the project by `uv sync`; run it as `uv run darkroom`
 from the repository, or as `.venv/Scripts/darkroom` (Windows) or
-`.venv/bin/darkroom` from anywhere, for example inside the darkroom. There
-is no GUI yet.
+`.venv/bin/darkroom` from anywhere, for example inside the darkroom.
 
 ```bash
 uv run darkroom --help
@@ -255,21 +265,69 @@ returns its current plan with the error.
 | 5 | No such folder, or a path outside the darkroom |
 | 130 | Stopped with Ctrl+C |
 
+## Running the GUI
+
+```bash
+uv run darkroom-gui
+```
+
+It opens a window on the built page, so build the page first (below). Set the
+app up with `darkroom config set`; the GUI has no settings screen yet. The
+window keeps no browser profile: WebView2 gets a temporary folder, deleted on
+closing.
+
+To work on the page in a normal browser, start the server without a window:
+
+```bash
+uv run python -m photo_darkroom_manager.server
+```
+
+It prints the address to open, which holds this start's key, and runs until
+Ctrl+C. `#blocks` after the address shows every building block.
+
+### The page
+
+Its source is `src/photo_darkroom_manager/gui/page`. Run these there:
+
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Install the packages |
+| `npm run build` | Build into `../built/`, which the server serves |
+| `npm run build -- --watch` | Build again on each change; then reload |
+| `npm run check` | Type check (`svelte-check`) |
+| `npm run types` | Write `server/types.ts` from the API's description |
+| `npm run types:check` | Fail when that file is out of date |
+
+Python is the source of the data shapes: after changing what `server/api.py`
+sends, or a core value it sends, run `npm run types` and commit the file. The
+pre-commit hooks run `types:check` on changes to `core/` or `server/`, and
+`check` on changes to the page; both need `npm ci` done.
+
+New shadcn-svelte blocks are added with `npx shadcn-svelte@latest add NAME`;
+they land in `blocks/`.
+
+### The package
+
+`uv build` needs the built page and fails without it; an installed wheel
+needs no Node. `uv sync` installs from the source and needs neither.
+
 ## Package layout and import contracts
 
-`photo_darkroom_manager` has three subpackages: `core`, `cli` and `gui` (an
-empty placeholder). Frontends use the core only through its front door,
+`photo_darkroom_manager` has four subpackages: `core`, `cli`, `server` and
+`gui`. Frontends use the core only through its front door,
 `core/__init__.py`. [docs/architecture.md](docs/architecture.md) describes the
-folders inside the core and the rules between them. `uv run lint-imports`
-checks the six contracts under `[tool.importlinter]` in `pyproject.toml`; a
-new folder in `core` must be added to the layers contract.
+folders and the rules between them. `uv run lint-imports` checks the seven
+contracts under `[tool.importlinter]` in `pyproject.toml`; a new folder in
+`core` must be added to the layers contract.
 
 ## CI
 
 On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
-**Typecheck** (`ty check`), **Import contracts** (`lint-imports`) and
-**Test** (`pytest`). That mirrors the local checks even if someone skips
+**Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
+**Test** (`pytest`), **Page** (types up to date, `svelte-check`, page and
+wheel build) and **Install without Node** (installs that wheel and gets the
+page from it). That mirrors the local checks even if someone skips
 hooks (`--no-verify`).
 
 ## Branches

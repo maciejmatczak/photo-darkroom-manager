@@ -1,0 +1,29 @@
+{
+  "extends": "@tsconfig/svelte/tsconfig.json",
+  "compilerOptions": {
+    "target": "es2023",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["svelte", "vite/client", "node"],
+    "strict": true,
+    "noEmit": true,
+    "allowJs": true,
+    "checkJs": true,
+    "moduleDetection": "force",
+    "paths": {
+      "$design/*": ["./design/*"],
+      "$blocks": ["./blocks"],
+      "$blocks/*": ["./blocks/*"],
+      "$screens/*": ["./screens/*"],
+      "$server/*": ["./server/*"]
+    }
+  },
+  "include": [
+    "*.ts",
+    "*.svelte",
+    "blocks/**/*.ts",
+    "blocks/**/*.svelte",
+    "screens/**/*.svelte",
+    "server/**/*.ts"
+  ]
+}
