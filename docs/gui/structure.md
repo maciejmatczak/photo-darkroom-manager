@@ -24,8 +24,39 @@ will enforce both.
   again.
 - **The API follows the core's use cases, not the screens.** A new screen
   layout does not change the API.
+- **No run outlives the window.** Closing it during a run asks, then stops the
+  run between two files ([screens.md](screens.md#a-changing-action)). Work that
+  goes on unseen would need a way to report later.
 - **Only this computer, only this app.** The API listens on `127.0.0.1` and
   refuses a request without the secret key made at each start.
+
+## Modules
+
+`server/`:
+
+| Module | What it knows |
+| --- | --- |
+| `current_run.py` | The one run being followed: its thread, progress, stop request and result |
+| `current_core.py` | The core for today's settings; builds a new one when settings are saved |
+| `current_tree.py` | The darkroom's tree as last read, with changed folders swapped in |
+| `access.py` | Who may talk to the server: this computer, with the secret key |
+| `api.py` | The list of requests, and which core call each one makes |
+
+`gui/`:
+
+| Part | What it holds |
+| --- | --- |
+| `window.py` | Starts the server, opens the window, asks before closing |
+| `page/design/` | Design values: colours, sizes, spacing |
+| `page/blocks/` | Building blocks: button, dialog, section, tree row |
+| `page/screens/` | The tree, one batch, preview, run, result, settings |
+| `page/server/` | Talks to the server; holds the generated types |
+| `built/` | The finished page, made by Vite; never edited or committed |
+
+**No module for data shapes.** The core's views, previews, reports and settings
+go out as JSON as they are; a trial showed that they can. The server adds only
+the allowed actions to a folder. So a renamed field in the core changes the
+page's types, and the page's type check finds every place that used it.
 
 ## What is known about a run, and by whom
 
@@ -58,7 +89,32 @@ wanted, it is this server started on its own, with the CLI as one more client.
 It is not planned: who starts it, when it stops and what an update does to it
 are questions version one does not have.
 
-## Open
+## Reading the tree again
 
-- What happens when the window is closed during a run.
-- The modules inside `server/` and `gui/`, and what is tested without a window.
+Timed on 600 batches with 16,000 files: the whole darkroom takes about 0.9 s,
+one batch 7 ms, and the whole tree as JSON 2 ms (350 KB). So:
+
+- The server keeps the last tree. After a run it reads only the report's
+  `changed` folders and swaps them in with the core's `FolderView.replaced`,
+  which works out the sums again.
+- The page gets the whole new tree and never calculates totals.
+- The page keeps the open folders apart from the tree, by path, so a new tree
+  closes nothing.
+- Refresh reads everything again, for changes made outside the app.
+
+The kept tree is only for showing. Before every change the core plans again
+from the disk and compares fingerprints, so an old tree can show a wrong
+number but never cause a wrong move.
+
+## What is tested
+
+| Part | How |
+| --- | --- |
+| Server | Python tests, with the real core on temporary folders |
+| Page | A type check on every commit |
+| Main flows | A few click-throughs in a real browser, from B3 on: tidy, publish with a clash, stop |
+| Look | The page of building blocks, checked by eye |
+| Window | By hand, from a short list: open, close, ask before closing |
+
+Page components have no tests of their own: the page draws and asks, and
+decides nothing. Logic that appears there moves to the server or gets a test.

@@ -87,6 +87,11 @@ progress on every other screen. Open, cull and edit still work; anything that
 changes files waits. When the run ends while you are elsewhere, the bar says so
 and nothing jumps.
 
+**Closing the window during a run** asks first: "Archive is at 157 of 600. Stop
+after this file and close?", with "Keep running" and "Stop and close". The
+window says "Stopping after this file…" until that file is done, then closes.
+If a file failed, it stays open and shows the result instead.
+
 **A "no" from the core** (`Refusal`) shows its message where you clicked, and
 changes nothing. `PlanChanged` shows the new preview.
 
@@ -109,6 +114,7 @@ first screen when the app is not set up yet.
 | --- | --- | --- |
 | How many files are untidy in a folder | Only yes or no | B1 |
 | Whether a batch has an album and an archive folder, and opening them | No call | B2 |
+| Whether a run is going on, before starting one | Only a refusal | B3 |
 | Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |
 | Date and size of both files in a clash | Only their paths | B4 |
 
