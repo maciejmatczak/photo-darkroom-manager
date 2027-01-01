@@ -111,8 +111,8 @@ jobs:
         run: uv run pytest -rs
 
   # On Windows this includes the real window, on a desktop that is not shown.
-  click-through:
-    name: Click-through (${{ matrix.os }}, ${{ matrix.browser }})
+  end-to-end:
+    name: End-to-end (${{ matrix.os }}, ${{ matrix.browser }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -154,10 +154,10 @@ jobs:
       - name: Sync dev dependencies
         run: uv sync --group dev
 
-      - name: Click through in the runner's browser
+      - name: End-to-end tests in the runner's browser
         env:
           DARKROOM_BROWSER: ${{ matrix.browser }}
-        run: uv run pytest click_through -rs
+        run: uv run pytest tests/end_to_end -rs
 
   package:
     name: Package

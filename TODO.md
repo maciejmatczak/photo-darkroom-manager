@@ -10,7 +10,7 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       computer cannot. Today its checks run on Ubuntu only, and tests that
       need Windows are skipped there. Comes after GUI step B7, together with
       the [move to the Linux computer](docs/handoff/README.md). In this order:
-  - [ ] Run the tests and the click-throughs on Windows too (with Edge).
+  - [ ] Run the tests and the end-to-end tests on Windows too (with Edge).
   - [ ] Install the built package on both, start `darkroom status` and the
         window. A missing dependency once crashed the installed app, and no
         check saw it.

@@ -5,7 +5,7 @@ nothing is downloaded; ``DARKROOM_BROWSER`` names another Playwright channel.
 The page must be built. The transfer is the real one, held back when a test
 says so.
 
-Run with ``uv run pytest click_through``.
+Run with ``uv run pytest tests/end_to_end``.
 """
 
 from __future__ import annotations

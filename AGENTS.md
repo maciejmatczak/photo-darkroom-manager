@@ -35,12 +35,11 @@ For a change to the page, also run its build (the hooks run its checks):
 npm --prefix src/photo_darkroom_manager/gui/page run build
 ```
 
-After a change to the page, the server or the window, then run the browser
-tests in `click_through/` (they need the built page and Edge, Chrome or
-Chromium):
+After a change to the page, the server or the window, then run the end-to-end
+tests (they need the built page and Edge, Chrome or Chromium):
 
 ```bash
-uv run pytest click_through
+uv run pytest tests/end_to_end
 ```
 
 Check the real window only hidden, never visibly: it takes the user's focus
@@ -109,7 +108,9 @@ each folder's `__init__.py` also says what the folder may import.
 Tests mirror the source: `core/domain/tidy_recipe.py` is tested in
 `tests/core/domain/test_tidy_recipe.py`. Tests of whole workflows through
 `Core` stay at the top of `tests/core/`. Every adapter of a port must pass
-that port's shared tests in `tests/core/ports/`.
+that port's shared tests in `tests/core/ports/`. Tests of the whole app, in a
+browser or its real window, are in `tests/end_to_end/`; plain `uv run pytest`
+leaves them out.
 
 ## Open work
 

@@ -16,7 +16,7 @@ also ends them if this process dies.
 
 Run it by hand from the repository root to look at the window::
 
-    uv run python -m click_through.hidden_window --home DIR --shots DIR
+    uv run python -m tests.end_to_end.hidden_window --home DIR --shots DIR
 
 ``--program PATH`` starts an installed ``darkroom-gui.exe`` instead.
 """
@@ -50,8 +50,8 @@ WINDOW_TITLE = "Darkroom"
 """What ``gui/window.py`` calls its window."""
 
 _APP_MODULE = "photo_darkroom_manager.gui.window"
-_REPOSITORY = Path(__file__).parents[1]
-"""Where the app is started, so it can run a module of ``click_through``."""
+_REPOSITORY = Path(__file__).parents[2]
+"""Where the app is started, so it can run a module of ``tests.end_to_end``."""
 
 START_WITHIN_S = 30.0
 PAGE_WITHIN_MS = 10_000

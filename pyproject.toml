@@ -129,6 +129,12 @@ modules = ["photo_darkroom_manager.core.adapters.*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Pytest's own list, and the end-to-end tests: they need the built page and a
+# browser, so they run only when asked for by their folder.
+norecursedirs = [
+    "*.egg", ".*", "_darcs", "build", "CVS", "dist", "node_modules", "venv", "{arch}",
+    "end_to_end",
+]
 addopts = ["--strict-markers"]
 markers = [
     "contract: user-visible behaviour a redesign must keep",

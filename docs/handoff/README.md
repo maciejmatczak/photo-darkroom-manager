@@ -19,8 +19,8 @@ rules have a better home.
 
 Follow [DEV.md](../../DEV.md#one-time-setup). What differs on Linux:
 
-- The click-through tests need an installed Chrome, Chromium or Edge; they find
-  it themselves.
+- The end-to-end tests need an installed Chrome, Chromium or Edge; they find it
+  themselves.
 - The app's window has never run on Linux. pywebview needs GTK or Qt there,
   and neither is chosen yet (TODO.md). Until then, start the server alone and
   use a browser: `uv run python -m photo_darkroom_manager.server`.
