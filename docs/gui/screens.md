@@ -97,10 +97,17 @@ progress on every other screen. Open, cull and edit still work; anything that
 changes files waits. When the run ends while you are elsewhere, the bar says so
 and nothing jumps.
 
+**A run by someone else**, like the CLI, is told in the same bar before
+anything is clicked: "The CLI or another window is tidying since 14:02".
+Changing buttons wait until it ends. The app looks again when its window gets
+the focus, on refresh and on "Check again", never in a loop.
+
 **Closing the window during a run** asks first: "Archive is at 157 of 600. Stop
 after this file and close?", with "Keep running" and "Stop and close". The
 window says "Stopping after this file…" until that file is done, then closes.
-If a file failed, it stays open and shows the result instead.
+If a file failed, it stays open and shows the result instead. If the page does
+not answer, closing the window a second time, a second or more later, means
+"Stop and close".
 
 **A "no" from the core** (`Refusal`) shows its message where you clicked, and
 changes nothing. `PlanChanged` shows the new preview. A program that fails is
@@ -124,7 +131,6 @@ first screen when the app is not set up yet.
 
 | Needed | Today | Step |
 | --- | --- | --- |
-| Whether a run is going on, before starting one | Only a refusal | B3 |
 | Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |
 | Date and size of both files in a clash | Only their paths | B4 |
 

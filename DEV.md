@@ -295,7 +295,8 @@ uv run darkroom-gui
 It opens a window on the built page, so build the page first (below). Set the
 app up with `darkroom config set`; the GUI has no settings screen yet. The
 window keeps no browser profile: WebView2 gets a temporary folder, deleted on
-closing.
+closing. Closing it during a run asks first, in the page; closing it a second
+time stops the run between two files without an answer.
 
 To work on the page in a normal browser, start the server without a window:
 
@@ -328,6 +329,19 @@ pre-commit hooks run `types:check` on changes to `core/` or `server/`, and
 New shadcn-svelte blocks are added with `npx shadcn-svelte@latest add NAME`;
 they land in `blocks/`.
 
+### Click-through tests
+
+They drive the built page in a real browser, against a real server and core on
+temporary folders. Build the page first, then from the repository root:
+
+```bash
+uv run pytest click_through
+```
+
+They use an installed Edge or Chrome, so nothing is downloaded; set
+`DARKROOM_BROWSER` to another Playwright channel. Plain `uv run pytest` leaves
+them out and needs no browser.
+
 ### The package
 
 `uv build` needs the built page and fails without it; an installed wheel
@@ -348,7 +362,8 @@ On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
 **Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
 **Test** (`pytest`), **Page** (types up to date, `svelte-check`, page tests,
-page and wheel build) and **Install without Node** (installs that wheel and gets the
+page and wheel build), **Click-through** (the browser tests, in the runner's
+Chrome) and **Install without Node** (installs that wheel and gets the
 page from it). That mirrors the local checks even if someone skips
 hooks (`--no-verify`).
 

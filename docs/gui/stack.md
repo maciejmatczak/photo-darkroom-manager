@@ -76,5 +76,5 @@ refusing requests without the key. A built package installed without Node.
   icons are now drawn once and pointed at, and rows out of sight are not laid
   out: 0.3 to 0.4 s, without a virtual list.
 
-Not tested yet: installing from a package that GitHub built, and closing the
-window during a run.
+Closing the window during a run was tried in the real window (B3). Not tested
+yet: installing from a package that GitHub built.

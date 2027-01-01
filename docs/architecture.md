@@ -107,7 +107,9 @@ path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
 batches the showroom and archive hold; it is a question of its own, so a slow
 or missing drive never holds up the tree. `core.opening` opens a folder, an
 album or a batch's archive folder in another program. None of these has a
-preview. `open_setup()` works before there are settings.
+preview. `core.run_status` says whether a changing run is going on, in this
+process or another, and since when; asking changes nothing.
+`open_setup()` works before there are settings.
 
 ## Composition root
 
@@ -148,7 +150,9 @@ other, so they may happen in two processes (`--confirm`).
 - **The fingerprint** is a short digest of the plan
   (`domain/fingerprint.py`). It is stored nowhere.
 - **The run lock** allows one changing run at a time, across processes. A
-  second one is refused with `RunInProgress`.
+  second one is refused with `RunInProgress`. Its holder also locks
+  `run.live`, which is what asking about a run looks at, so that asking never
+  takes the run lock itself (`core/filesystem/run_lock.py`).
 - **Clashes** are settled by the user's choice passed to `run`: stop or skip,
   and for publishing also replace. Renaming and starting a batch have none.
 - **`Refusal`** is the base of every "no" the core says before changing

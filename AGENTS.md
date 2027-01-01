@@ -35,6 +35,13 @@ For a change to the page, also run its build (the hooks run its checks):
 npm --prefix src/photo_darkroom_manager/gui/page run build
 ```
 
+After a change to the page, the server or the window, then run the browser
+tests in `click_through/` (they need the built page and Edge or Chrome):
+
+```bash
+uv run pytest click_through
+```
+
 The app never uses the real user folders during development: runs from the
 repo use `.dev/` ([DEV.md](DEV.md)).
 

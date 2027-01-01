@@ -31,7 +31,7 @@ the later ones repeat it. Part 1 may change the details.
       how a refusal and a failed program look. First add to the core: whether
       a batch has a folder in the showroom and in the archive, and opening it.
       Also the page of one batch.
-- [ ] **B3. Tidy, from start to end.** Preview, confirmation, clashes (stop or
+- [x] **B3. Tidy, from start to end.** Preview, confirmation, clashes (stop or
       skip), progress, stop, result, and reading the changed folders again.
       This is the action flow that the next steps reuse. First add to the
       core: asking whether a run is going on. Also the first click-through

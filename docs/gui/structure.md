@@ -37,10 +37,15 @@ will enforce both.
 | Module | What it knows |
 | --- | --- |
 | `current_run.py` | The one run being followed: its thread, progress, stop request and result |
+| `closing.py` | Whether the window may close while that run goes on |
 | `current_core.py` | The core for today's settings; builds a new one when settings are saved |
 | `current_tree.py` | The darkroom's tree as last read, with changed folders swapped in |
 | `access.py` | Who may talk to the server: this computer, with the secret key |
 | `api.py` | The list of requests, and which core call each one makes |
+
+A run's events are server-sent events: the present state first, so a page that
+connects late or again needs nothing else, then what changes, at most ten
+times a second.
 
 `gui/`:
 
@@ -69,9 +74,13 @@ page's types, and the page's type check finds every place that used it.
 | Should it stop? | The core asks; the client answers |
 | What was the result? | The core returns it once, and does not keep it |
 
-The core cannot yet be asked the first question: a client finds out only when
-its own run is refused. It gets a way to ask, so that the GUI can show "the
-CLI is archiving since 14:02" before anything is clicked.
+`core.run_status` answers the first question, so the GUI can say that another
+program is changing files before anything is clicked. It does not know which
+program it is, and asking never gets a run refused.
+
+A changing action is made once: `page/actions/` gives each one its words and
+requests (`tidy.ts`), and the session, the screens and `CurrentRun` know none
+of them.
 
 ## Why the server is a folder of its own
 
@@ -115,7 +124,7 @@ number but never cause a wrong move.
 | Server | Python tests, with the real core on temporary folders |
 | Page | A type check on every commit |
 | Page's logic | Few tests of behaviour (Vitest) for `page/tree/` and `page/actions/` |
-| Main flows | A few click-throughs in a real browser, from B3 on: tidy, publish with a clash, stop |
+| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, a clash, stop, reload; publishing with B4 |
 | Look | The page of building blocks, checked by eye |
 | Window | By hand, from a short list: open, close, ask before closing |
 
