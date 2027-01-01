@@ -2,11 +2,16 @@
 
 import type {
   AppFailedReply,
+  ArchivePreview,
+  ArchiveStartRequest,
   BatchWhereabouts,
+  ClashFileRequest,
   CloseRequest,
   FolderReply,
   FolderRequest,
   FolderWithActions,
+  PublishPreview,
+  PublishStartRequest,
   RefusalReply,
   RunGoingOnReply,
   RunRequest,
@@ -90,6 +95,23 @@ export const previewTidy = (path: string) =>
   send<TidyPreview>("/api/tidy/preview", { path } satisfies FolderRequest);
 export const startTidy = (request: TidyStartRequest) =>
   send<RunState>("/api/tidy/start", request);
+
+export const previewPublish = (path: string) =>
+  send<PublishPreview>("/api/publish/preview", { path } satisfies FolderRequest);
+export const startPublish = (request: PublishStartRequest) =>
+  send<RunState>("/api/publish/start", request);
+
+export const previewArchive = (path: string) =>
+  send<ArchivePreview>("/api/archive/preview", { path } satisfies FolderRequest);
+export const startArchive = (request: ArchiveStartRequest) =>
+  send<RunState>("/api/archive/start", request);
+
+/** Opens one side of a publish clash: the file *name* of the batch at *path*. */
+const onClashFile = (address: string) => (path: string, name: string) =>
+  send<FolderReply>(address, { path, name } satisfies ClashFileRequest);
+
+export const openPublishFile = onClashFile("/api/open-publish-file");
+export const openAlbumFile = onClashFile("/api/open-album-file");
 
 export const stopRun = (id: string) =>
   send<RunState>("/api/run/stop", { id } satisfies RunRequest);

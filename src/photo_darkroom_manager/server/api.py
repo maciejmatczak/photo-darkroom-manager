@@ -6,7 +6,12 @@ added: each folder carries the actions the core allows on it, because the
 page asks and never guesses, and its name, so the page takes no path apart.
 
 A request that opens something names a folder by its darkroom path (its
-id), in the request's body, never as a full path.
+id), in the request's body, never as a full path; for a file of a publish
+clash, the batch and the file's name.
+
+Each changing action has a request to preview it and one to start it, and its
+own shape of followed run, so that the page's types tell the reports apart by
+``action``.
 
 A run is started by a request that answers once the core has accepted it;
 from then on ``/api/run`` says how it is, and ``/api/run/events`` sends the
@@ -41,14 +46,19 @@ from pydantic import TypeAdapter
 from photo_darkroom_manager.core import (
     Action,
     AppFailed,
+    ArchivePreview,
+    ArchiveReport,
     BatchWhereabouts,
     DarkroomPath,
     Fingerprint,
     FolderView,
+    PublishPreview,
+    PublishReport,
     Refusal,
     RunWatch,
     SetupState,
     StopOrSkip,
+    StopSkipOrReplace,
     TidyPreview,
     TidyReport,
     darkroom_path,
@@ -130,6 +140,32 @@ class TidyStartRequest:
 
 
 @dataclass(frozen=True)
+class PublishStartRequest:
+    """Start the publish that was previewed, and agreed to."""
+
+    path: str
+    fingerprint: str
+    choice: StopSkipOrReplace
+
+
+@dataclass(frozen=True)
+class ArchiveStartRequest:
+    """Start the archiving that was previewed, and agreed to."""
+
+    path: str
+    fingerprint: str
+    choice: StopOrSkip
+
+
+@dataclass(frozen=True)
+class ClashFileRequest:
+    """One side of a publish clash: the batch's id and the file's name."""
+
+    path: str
+    name: str
+
+
+@dataclass(frozen=True)
 class RunRequest:
     """Which followed run a request is about."""
 
@@ -143,16 +179,15 @@ class CloseRequest:
     answer: Literal["keep", "stop"]
 
 
-@dataclass(frozen=True)
-class RunReply:
-    """The run started from here, as it is now.
+@dataclass(frozen=True, kw_only=True)
+class _FollowedRun:
+    """The run started from here, as it is now, whatever it does.
 
-    ``current`` is the name of the file finished last. ``report`` comes with
+    ``current`` is the name of the file being moved. A report comes with
     ``finished``, ``error`` with ``failed``.
     """
 
     id: str
-    action: Literal["tidy"]
     path: DarkroomPath
     name: str
     phase: Phase
@@ -160,8 +195,36 @@ class RunReply:
     total: int
     current: str | None
     stopping: bool
-    report: TidyReport | None
     error: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class TidyRunReply(_FollowedRun):
+    action: Literal["tidy"]
+    report: TidyReport | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class PublishRunReply(_FollowedRun):
+    action: Literal["publish"]
+    report: PublishReport | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ArchiveRunReply(_FollowedRun):
+    action: Literal["archive"]
+    report: ArchiveReport | None
+
+
+RunReply = TidyRunReply | PublishRunReply | ArchiveRunReply
+
+_RUN_REPLIES: dict[str, type[RunReply]] = {
+    "tidy": TidyRunReply,
+    "publish": PublishRunReply,
+    "archive": ArchiveRunReply,
+}
+
+_Report = TidyReport | PublishReport | ArchiveReport
 
 
 @dataclass(frozen=True)
@@ -242,14 +305,52 @@ def create_api(
         path = _folder_id(request.path)
         tidying = current_core.core().tidying
         agreed = Fingerprint(request.fingerprint)
+        return start(
+            "tidy",
+            path,
+            lambda watch: tidying.run(path, agreed, request.choice, watch),
+        )
 
-        def work(watch: RunWatch) -> TidyReport:
-            return _then_read_again(
-                tree, lambda: tidying.run(path, agreed, request.choice, watch)
-            )
+    @api.post("/api/publish/preview", responses={409: {"model": RefusalReply}})
+    def preview_publish(request: FolderRequest) -> PublishPreview:
+        path = _folder_id(request.path)
+        return current_core.core().publishing.prepare(path)
+
+    @api.post("/api/publish/start", responses={409: {"model": RefusalReply}})
+    def start_publish(request: PublishStartRequest) -> RunState:
+        path = _folder_id(request.path)
+        publishing = current_core.core().publishing
+        agreed = Fingerprint(request.fingerprint)
+        return start(
+            "publish",
+            path,
+            lambda watch: publishing.run(path, agreed, request.choice, watch),
+        )
+
+    @api.post("/api/archive/preview", responses={409: {"model": RefusalReply}})
+    def preview_archive(request: FolderRequest) -> ArchivePreview:
+        path = _folder_id(request.path)
+        return current_core.core().archiving.prepare(path)
+
+    @api.post("/api/archive/start", responses={409: {"model": RefusalReply}})
+    def start_archive(request: ArchiveStartRequest) -> RunState:
+        path = _folder_id(request.path)
+        archiving = current_core.core().archiving
+        agreed = Fingerprint(request.fingerprint)
+        return start(
+            "archive",
+            path,
+            lambda watch: archiving.run(path, agreed, request.choice, watch),
+        )
+
+    def start(
+        action: str, path: DarkroomPath, run: Callable[[RunWatch], _Report]
+    ) -> RunState:
+        def work(watch: RunWatch) -> _Report:
+            return _then_read_again(tree, lambda: run(watch))
 
         try:
-            runs.start("tidy", path, work)
+            runs.start(action, path, work)
         except RunsClosed:
             raise HTTPException(503, "the app is closing") from None
         return run_state()
@@ -324,6 +425,18 @@ def create_api(
         path = _folder_id(request.path)
         return FolderReply(current_core.core().opening.album_in_file_manager(path))
 
+    @api.post("/api/open-publish-file", responses=_REPLIES)
+    def open_publish_file(request: ClashFileRequest) -> FolderReply:
+        path = _folder_id(request.path)
+        opening = current_core.core().opening
+        return FolderReply(opening.file_to_publish(path, request.name))
+
+    @api.post("/api/open-album-file", responses=_REPLIES)
+    def open_album_file(request: ClashFileRequest) -> FolderReply:
+        path = _folder_id(request.path)
+        opening = current_core.core().opening
+        return FolderReply(opening.file_in_album(path, request.name))
+
     @api.post("/api/open-archive-folder", responses=_REPLIES)
     def open_archive_folder(request: FolderRequest) -> FolderReply:
         path = _folder_id(request.path)
@@ -355,7 +468,7 @@ def describe_api() -> dict[str, Any]:
     return description
 
 
-def _then_read_again(tree: CurrentTree, run: Callable[[], TidyReport]) -> TidyReport:
+def _then_read_again(tree: CurrentTree, run: Callable[[], _Report]) -> _Report:
     """Run, then read what it changed, before the run is said to have ended."""
     try:
         report = run()
@@ -370,7 +483,7 @@ def _then_read_again(tree: CurrentTree, run: Callable[[], TidyReport]) -> TidyRe
 
 def _run_reply(run: RunSnapshot) -> RunReply:
     values = {f.name: getattr(run, f.name) for f in fields(run)}
-    return RunReply(**values, name=run.path.name)
+    return _RUN_REPLIES[run.action](**values, name=run.path.name)
 
 
 def _with_actions(

@@ -63,8 +63,8 @@ test("a batch's row gets the two openings, and later buttons say so", () => {
     name: "Open album of 2026-10-12 Walk",
   });
   expect(buttons.archive[0]).toMatchObject({
-    works: false,
-    tooltip: "Archive (not built yet)",
+    works: true,
+    tooltip: "Archive",
   });
 });
 

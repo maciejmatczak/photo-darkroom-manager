@@ -1,5 +1,5 @@
 <!--
-  While a run goes on: the count, the file finished last, the files as tiles,
+  While a run goes on: the count, the file being moved, the files as tiles,
   and the stop. Leaving the screen does not stop the run.
 -->
 <script lang="ts">
@@ -37,7 +37,7 @@
   <Ends {ends} count={progressWords(done, total)} />
   <Progress {done} {total} label={title} />
   <p class="text-muted-foreground my-3 min-h-6 wrap-anywhere">
-    {current ? `Done: ${current}` : ""}
+    {current ? `Moving: ${current}` : ""}
   </p>
   <Button
     variant="outline"

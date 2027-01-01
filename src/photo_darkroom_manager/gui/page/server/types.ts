@@ -5,20 +5,77 @@
  */
 export type Action = "open" | "new_batch" | "rename" | "tidy" | "cull" | "edit" | "publish" | "archive";
 /**
+ * The user's answer to clashes when nothing may be replaced.
+ */
+export type StopOrSkip = "stop" | "skip";
+/**
  * What a folder is in the darkroom's layout; ``darkroom`` recognises it.
  */
 export type FolderKind = "darkroom" | "device" | "year" | "batch" | "publish" | "bucket" | "subfolder" | "unrecognised";
 export type MediaKind = "photo" | "video";
 /**
- * The user's answer to clashes when nothing may be replaced.
+ * The user's answer to clashes when replacing is allowed (publish).
  */
-export type StopOrSkip = "stop" | "skip";
+export type StopSkipOrReplace = "stop" | "skip" | "replace";
 
 export interface AppFailedReply {
   message: string;
   detail: string | null;
   program: string | null;
   exit_code: number | null;
+}
+export interface ArchiveBlocker {
+  archive_file: string;
+  holds_back: number;
+}
+export interface ArchiveClash {
+  file: string;
+  taken_by: string;
+}
+export interface ArchivePreview {
+  path: string;
+  archive_path: string;
+  files: number;
+  already_there: number;
+  clashes: ArchiveClash[];
+  blockers: ArchiveBlocker[];
+  from_publish: number;
+  fingerprint: string;
+  needs_confirmation: boolean;
+}
+export interface ArchiveReport {
+  path: string;
+  archive_path: string;
+  archived: number;
+  failed: Failure[];
+  skipped: number;
+  not_reached: number;
+  stopped: string | null;
+  kept_folders: string[];
+  log: string | null;
+  changed: string[];
+}
+export interface Failure {
+  file: string;
+  reason: string;
+}
+export interface ArchiveRunReply {
+  id: string;
+  path: string;
+  name: string;
+  phase: "running" | "finished" | "failed";
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  error: string | null;
+  action: "archive";
+  report: ArchiveReport | null;
+}
+export interface ArchiveStartRequest {
+  path: string;
+  fingerprint: string;
+  choice: StopOrSkip;
 }
 export interface AreaFolder {
   there: boolean | null;
@@ -30,6 +87,10 @@ export interface BatchWhereabouts {
   archive_folder: AreaFolder;
   album_shared_with: string[];
 }
+export interface ClashFileRequest {
+  path: string;
+  name: string;
+}
 export interface CloseRequest {
   answer: "keep" | "stop";
 }
@@ -39,10 +100,6 @@ export interface Counts {
   sidecars: number;
   other: number;
   files: number;
-}
-export interface Failure {
-  file: string;
-  reason: string;
 }
 export interface FolderReply {
   path: string;
@@ -77,6 +134,58 @@ export interface LeftAlone {
   file: string;
   reason: string;
 }
+export interface PublishClash {
+  file: string;
+  name: string;
+  taken_by: string;
+  ours: SizeAndDate;
+  theirs: SizeAndDate;
+}
+export interface SizeAndDate {
+  size: number;
+  modified: string;
+}
+export interface PublishPreview {
+  path: string;
+  showroom_path: string;
+  new: number;
+  already_there: number;
+  clashes: PublishClash[];
+  left_alone: LeftAlone[];
+  fingerprint: string;
+  needs_confirmation: boolean;
+}
+export interface PublishReport {
+  path: string;
+  showroom_path: string;
+  published: number;
+  replaced: number;
+  failed: Failure[];
+  skipped: number;
+  not_reached: number;
+  stopped: string | null;
+  left_alone: LeftAlone[];
+  log: string | null;
+  changed: string[];
+}
+export interface PublishRunReply {
+  id: string;
+  path: string;
+  name: string;
+  phase: "running" | "finished" | "failed";
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  error: string | null;
+  action: "publish";
+  report: PublishReport | null;
+}
+export interface PublishStartRequest {
+  path: string;
+  fingerprint: string;
+  choice: StopSkipOrReplace;
+}
 export interface RefusalReply {
   kind: string;
   message: string;
@@ -85,9 +194,15 @@ export interface RunGoingOnReply {
   action: string;
   since: string;
 }
-export interface RunReply {
+export interface RunRequest {
   id: string;
-  action: "tidy";
+}
+export interface RunState {
+  run: TidyRunReply | PublishRunReply | ArchiveRunReply | null;
+  closing: "no" | "asking" | "stopping";
+}
+export interface TidyRunReply {
+  id: string;
   path: string;
   name: string;
   phase: "running" | "finished" | "failed";
@@ -95,8 +210,9 @@ export interface RunReply {
   total: number;
   current: string | null;
   stopping: boolean;
-  report: TidyReport | null;
   error: string | null;
+  action: "tidy";
+  report: TidyReport | null;
 }
 export interface TidyReport {
   path: string;
@@ -110,13 +226,6 @@ export interface TidyReport {
   left_alone: LeftAlone[];
   log: string | null;
   changed: string[];
-}
-export interface RunRequest {
-  id: string;
-}
-export interface RunState {
-  run: RunReply | null;
-  closing: "no" | "asking" | "stopping";
 }
 export interface SetupState {
   ready: boolean;

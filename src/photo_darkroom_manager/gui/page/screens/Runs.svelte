@@ -16,6 +16,7 @@
     progressWords,
   } from "$actions/run-words";
   import type { Acting } from "$actions/acting";
+  import { openButton } from "$actions/changing";
   import type { Session } from "$actions/session.svelte";
   import PreviewScreen from "$screens/PreviewScreen.svelte";
   import ResultScreen from "$screens/ResultScreen.svelte";
@@ -46,6 +47,15 @@
   const result = $derived(
     run && action && !session.running ? action.result(run) : undefined,
   );
+  // Worked out once for each change: a preview may hold thousands of clashes.
+  const preview = $derived(session.previewed?.preview.words);
+
+  /** The area whose colour an opened folder's button has. */
+  const AREAS = {
+    open: "var(--darkroom)",
+    open_album: "var(--showroom)",
+    open_archive: "var(--archive)",
+  };
   const said = $derived(
     !run || !action
       ? ""
@@ -63,10 +73,10 @@
   <AppBar actions={[]} />
 {/if}
 
-{#if session.view === "preview" && session.previewed}
+{#if session.view === "preview" && session.previewed && preview}
   {#key session.previewed}
     <PreviewScreen
-      words={session.previewed.preview.words}
+      words={preview}
       note={session.previewNote}
       lock={session.lockReason()}
       starting={session.starting}
@@ -89,23 +99,16 @@
   />
 {:else if session.view === "result" && result && run}
   <ResultScreen words={result} {backLabel} onBack={() => session.leave()}>
-    <div class="[--area:var(--darkroom)]">
-      <FolderAction
-        button={{
-          action: "open",
-          label: "Open folder",
-          state: "outline",
-          works: true,
-          count: 0,
-          iconOnly: false,
-          tooltip: "Open folder",
-          name: `Open ${run.name}`,
-        }}
-        path={run.path}
-        {acting}
-        size="large"
-      />
-    </div>
+    {#each result.opens as open (open.action)}
+      <div style:--area={AREAS[open.action]}>
+        <FolderAction
+          button={openButton(open, run.name)}
+          path={open.path}
+          {acting}
+          size="large"
+        />
+      </div>
+    {/each}
   </ResultScreen>
 {/if}
 

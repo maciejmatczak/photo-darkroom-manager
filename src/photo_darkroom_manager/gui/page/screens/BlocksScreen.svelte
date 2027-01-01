@@ -9,6 +9,7 @@
   import { ActionButton } from "$blocks/action";
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
+  import { Compare } from "$blocks/compare";
   import { Count } from "$blocks/count";
   import { Dialog } from "$blocks/dialog";
   import { Ends } from "$blocks/ends";
@@ -63,6 +64,8 @@
   };
   const acting = createActing({
     tidy: fail,
+    publish: fail,
+    archive: fail,
     open: fail,
     cull: fail,
     edit: fail,
@@ -216,6 +219,38 @@
       warning
     />
     <ListedItems title="Plain" items={[{ names: ["a.jpg"], why: ["why"] }]} />
+  </div>
+
+  <div class="grid gap-2">
+    <h2 class="font-semibold">Two files that want one name</h2>
+    <Compare
+      title="1 file has a name that is taken in the album"
+      items={[
+        {
+          name: "IMG_0412.jpg",
+          compared: "Yours is newer, Yours is bigger",
+          sides: [
+            {
+              title: "Yours, in PUBLISH",
+              facts: ["Saved 18 Oct 2026, 21:14:00", "6.8 MB"],
+              openName: "Open yours",
+              open: fail,
+            },
+            {
+              title: "In the album now",
+              facts: ["Saved 13 Oct 2026, 09:02:00", "4.1 MB"],
+              openName: "Open the album's",
+              open: fail,
+            },
+          ],
+        },
+      ]}
+    />
+    <div>
+      <Button class="bg-destructive text-on-area hover:bg-destructive/85">
+        Publish 8 files, replace 2
+      </Button>
+    </div>
   </div>
 
   <div class="grid gap-2">

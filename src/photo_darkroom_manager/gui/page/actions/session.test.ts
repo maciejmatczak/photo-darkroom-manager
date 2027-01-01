@@ -1,9 +1,11 @@
 import { expect, test, vi } from "vitest";
 
 import { Refused } from "$server/api";
-import type { RunGoingOnReply, RunReply, RunState } from "$server/types";
+import type { RunGoingOnReply, RunState, TidyRunReply } from "$server/types";
 
-import type { ChangingAction, Previewed } from "./changing";
+import { archive } from "./archive";
+import type { ChangingAction, Previewed, RunReply } from "./changing";
+import { publishing } from "./publish";
 import { sampleReport, samplePreview, sampleRun, WALK } from "./sample-run";
 import { Session } from "./session.svelte";
 import { previewWords, tidy } from "./tidy";
@@ -12,8 +14,8 @@ const state = (
   run: RunReply | null,
   closing: RunState["closing"] = "no",
 ): RunState => ({ run, closing });
-const running = (more: Partial<RunReply> = {}) => sampleRun(more);
-const finished = (report = {}, more: Partial<RunReply> = {}) =>
+const running = (more: Partial<TidyRunReply> = {}) => sampleRun(more);
+const finished = (report = {}, more: Partial<TidyRunReply> = {}) =>
   sampleRun({
     phase: "finished",
     done: 31,
@@ -38,7 +40,11 @@ function make(start: () => Promise<RunState> = async () => state(running())) {
     readRunGoingOn: vi.fn(async () => going),
   };
   const events = { runEnded: vi.fn(), otherRunEnded: vi.fn() };
-  const session = new Session({ tidy: action }, requests, events);
+  const session = new Session(
+    { tidy: action, publish: publishing(() => []), archive },
+    requests,
+    events,
+  );
   return {
     session,
     action,

@@ -66,7 +66,7 @@ class RunSnapshot:
         path: The folder it works on.
         done: Files finished, failed ones included.
         total: Files the run was given; 0 before the first report.
-        current: The name of the file finished last.
+        current: The name of the file being moved.
         stopping: The user asked to stop, and the run has not ended yet.
         report: What the run did, once ``finished``.
         error: Why it ``failed``.

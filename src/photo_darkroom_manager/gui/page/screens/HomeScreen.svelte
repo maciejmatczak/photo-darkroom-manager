@@ -13,6 +13,8 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { createActing, type Failed } from "$actions/acting";
+  import { archive } from "$actions/archive";
+  import { publishing } from "$actions/publish";
   import { Session } from "$actions/session.svelte";
   import { tidy } from "$actions/tidy";
   import { AppBar } from "$blocks/app-bar";
@@ -26,6 +28,7 @@
   import type { FolderWithActions, SetupState } from "$server/types";
   import { foldersDownTo } from "$tree/batch-page";
   import {
+    albumSharedWith,
     knownWhereabouts,
     LOOKING,
     type Whereabouts,
@@ -37,9 +40,11 @@
   let reading = $state(false);
   let problem = $state("");
 
-  const session = new Session({ tidy }, api, {
-    runEnded: () => {
-      readTree(api.readKeptDarkroom);
+  const publish = publishing((path) => albumSharedWith(whereabouts, path));
+
+  const session = new Session({ tidy, publish, archive }, api, {
+    runEnded: (run) => {
+      readTree(api.readKeptDarkroom, () => leaveIfGone(run.path));
       lookOutside();
       session.checkOtherRun();
     },
@@ -52,6 +57,8 @@
   const acting = createActing(
     {
       tidy: (path) => session.openPreview(tidy, path, nameOf(path)),
+      publish: (path) => session.openPreview(publish, path, nameOf(path)),
+      archive: (path) => session.openPreview(archive, path, nameOf(path)),
       open: api.openFolder,
       cull: api.cullFolder,
       edit: api.editFolder,
@@ -81,12 +88,21 @@
 
   let latestTree = 0;
 
-  /** Takes in a tree; a slow answer must not replace a newer one. */
-  async function readTree(request: () => Promise<FolderWithActions>) {
+  /**
+   * Takes in a tree; a slow answer must not replace a newer one. *then* runs
+   * before the new tree is drawn.
+   */
+  async function readTree(
+    request: () => Promise<FolderWithActions>,
+    then: () => void = () => {},
+  ) {
     const asked = ++latestTree;
     try {
       const found = await request();
-      if (asked === latestTree) darkroom = found;
+      if (asked === latestTree) {
+        darkroom = found;
+        then();
+      }
       problem = "";
     } catch (error) {
       problem = words(error);
@@ -161,6 +177,16 @@
     scrollTo(0, 0);
   }
 
+  /**
+   * A run of this window took the batch on show out of the darkroom: back to
+   * the tree, as it was left.
+   */
+  function leaveIfGone(path: string) {
+    if (path === batchPath && darkroom && !foldersDownTo(darkroom, path).length) {
+      backToTree();
+    }
+  }
+
   async function backToTree() {
     if (batchPath === null) return;
     batchPath = null;
@@ -168,7 +194,13 @@
     if (!left) return;
     const { scroll, name, top } = left;
     scrollTo(0, scroll);
-    if (!name.isConnected) return;
+    if (!name.isConnected) {
+      // The batch is gone: the keyboard goes on from the line that says so.
+      document
+        .querySelector<HTMLElement>('section[aria-label="Run"] button')
+        ?.focus({ preventScroll: true });
+      return;
+    }
     name.focus({ preventScroll: true });
     // Rows that were not laid out may have had their height guessed.
     requestAnimationFrame(() => {

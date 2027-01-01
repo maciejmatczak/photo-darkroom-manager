@@ -2,15 +2,23 @@
 // module of the page that knows what tidying is.
 
 import * as server from "$server/api";
-import type { LeftAlone, RunReply, TidyClash, TidyPreview } from "$server/types";
-
 import type {
-  ChangingAction,
-  Ends,
-  Listed,
-  Previewed,
-  PreviewWords,
-  ResultWords,
+  LeftAlone,
+  TidyClash,
+  TidyPreview,
+  TidyRunReply,
+} from "$server/types";
+
+import {
+  below,
+  errorResult,
+  type ChangingAction,
+  type Ends,
+  type Listed,
+  type Open,
+  type Previewed,
+  type PreviewWords,
+  type ResultWords,
 } from "./changing";
 import { files, plural } from "./run-words";
 
@@ -26,10 +34,6 @@ const withFiles = (photos: number, videos: number, count: number) => {
   const what = things(photos, videos);
   return what ? `${what} (${files(count)})` : files(count);
 };
-
-/** A path of the darkroom, shortened to below *folder* when it is there. */
-const below = (folder: string, path: string) =>
-  path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path;
 
 const ends = (path: string): Ends => ({
   from: { title: "Loose photos and videos", detail: path },
@@ -90,23 +94,12 @@ export function previewWords(preview: TidyPreview, name: string): PreviewWords {
 }
 
 /** What a tidy run did, in the report's numbers; none is worked out here. */
-export function resultWords(run: RunReply): ResultWords {
+export function resultWords(run: TidyRunReply): ResultWords {
   const report = run.report;
-  if (!report) {
-    return {
-      title: "Tidy ended with an error",
-      lines: [
-        run.error ?? "Something went wrong.",
-        `${run.done} of ${files(run.total)} were handled before that. ` +
-          "Refresh shows what is there now.",
-      ],
-      clean: false,
-      line: `Tidy of ${run.name} ended with an error`,
-      failed: [],
-      leftAlone: [],
-      log: null,
-    };
-  }
+  const opens: Open[] = [
+    { action: "open", path: run.path, label: "Open folder" },
+  ];
+  if (!report) return { ...errorResult("Tidy", run), opens };
   const { failed, skipped, not_reached, files_moved, path } = report;
   const moved = things(report.photos_moved, report.videos_moved);
   const tidied = files_moved
@@ -150,6 +143,7 @@ export function resultWords(run: RunReply): ResultWords {
     })),
     leftAlone: leftAlone(path, report.left_alone),
     log: report.log,
+    opens,
   };
 }
 
@@ -179,5 +173,6 @@ export const tidy: ChangingAction = {
     };
   },
   ends: (run) => ends(run.path),
-  result: resultWords,
+  // The session hands each action its own runs.
+  result: (run) => resultWords(run as TidyRunReply),
 };

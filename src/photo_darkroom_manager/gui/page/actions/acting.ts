@@ -7,6 +7,8 @@ import { problemOf, type Problem } from "./problem-words";
 /** The actions a button can ask the server for today. */
 export type WorkingAction =
   | "tidy"
+  | "publish"
+  | "archive"
   | "open"
   | "cull"
   | "edit"

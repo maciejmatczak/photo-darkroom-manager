@@ -3,9 +3,14 @@
 // darkroom: the core refuses, the session shows what it said.
 
 import { Refused } from "$server/api";
-import type { RunGoingOnReply, RunReply, RunState } from "$server/types";
+import type { RunGoingOnReply, RunState } from "$server/types";
 
-import type { ChangingAction, Previewed } from "./changing";
+import type {
+  ActionKey,
+  ChangingAction,
+  Previewed,
+  RunReply,
+} from "./changing";
 import { problemOf, type Problem } from "./problem-words";
 import { otherRunWords } from "./run-words";
 
@@ -22,7 +27,7 @@ export interface SessionRequests {
 
 export interface SessionEvents {
   /** A run of this window has ended: files have changed. */
-  runEnded(): void;
+  runEnded(run: RunReply): void;
   /** Another program's run, seen before, is over. */
   otherRunEnded(): void;
 }
@@ -55,7 +60,7 @@ export class Session {
   #latestPreview = 0;
 
   constructor(
-    readonly actions: Record<RunReply["action"], ChangingAction>,
+    readonly actions: Record<ActionKey, ChangingAction>,
     private readonly requests: SessionRequests,
     private readonly events: SessionEvents,
   ) {}
@@ -139,7 +144,7 @@ export class Session {
     if (run.phase === "running") return;
     if (!this.#ended.has(run.id)) {
       this.#ended.add(run.id);
-      this.events.runEnded();
+      this.events.runEnded(run);
     }
     if (this.view === "run") {
       this.view = this.actions[run.action].result(run).clean

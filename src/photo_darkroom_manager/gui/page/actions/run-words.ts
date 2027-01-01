@@ -1,7 +1,9 @@
 // What the page says about any run, whatever it does. Nothing here knows an
 // action; its words are handed in.
 
-import type { RunGoingOnReply, RunReply } from "$server/types";
+import type { RunGoingOnReply } from "$server/types";
+
+import type { RunReply } from "./changing";
 
 const NUMBER = new Intl.NumberFormat("en");
 

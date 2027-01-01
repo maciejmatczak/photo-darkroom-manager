@@ -12,7 +12,7 @@ import {
   type Whereabouts,
 } from "./whereabouts";
 
-// Remove with the step that builds the last of the actions (B2 to B6).
+// Remove with the step that builds the last of the actions (B5 and B6).
 const NOT_BUILT = " (not built yet)";
 
 export const notBuilt = (tooltip: string): string => tooltip + NOT_BUILT;
@@ -39,6 +39,8 @@ const CHANGING: ReadonlySet<ButtonAction> = new Set<ButtonAction>([
 
 const WORKING: ReadonlySet<ButtonAction> = new Set<WorkingAction>([
   "tidy",
+  "publish",
+  "archive",
   "open",
   "cull",
   "edit",

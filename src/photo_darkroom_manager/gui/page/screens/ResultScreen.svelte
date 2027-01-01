@@ -1,6 +1,6 @@
 <!--
   After a run that did not do everything: what happened in words, every file
-  that failed with why, and a way to the folder. It is given words.
+  that failed with why, and a way to the folders. It is given words.
 -->
 <script lang="ts">
   import { Button } from "$blocks/button";
@@ -26,12 +26,15 @@
 <Page title={words.title} {onBack}>
   <div class="my-4 grid gap-1" role="status">
     {#each words.lines as line (line)}
-      <p>{line}</p>
+      <p class="wrap-anywhere">{line}</p>
     {/each}
   </div>
   {#if words.failed.length}
     <ListedItems title="Could not be moved" items={words.failed} warning />
   {/if}
+  {#each words.more ?? [] as { title, items } (title)}
+    <ListedItems {title} {items} warning />
+  {/each}
   {#if words.leftAlone.length}
     <ListedItems title="Left alone" items={words.leftAlone} warning />
   {/if}

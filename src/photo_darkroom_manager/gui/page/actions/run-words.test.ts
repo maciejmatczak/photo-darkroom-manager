@@ -1,7 +1,5 @@
 import { expect, test } from "vitest";
 
-import type { RunReply } from "$server/types";
-
 import {
   announcement,
   closingQuestion,
@@ -9,9 +7,10 @@ import {
   progressWords,
   sinceWords,
 } from "./run-words";
+import type { RunReply } from "./changing";
 import { sampleRun } from "./sample-run";
 
-const run = (done: number, total: number, more: Partial<RunReply> = {}) =>
+const run = (done: number, total: number, more: Partial<Omit<RunReply, "action" | "report">> = {}) =>
   sampleRun({ done, total, ...more });
 
 test("progress names both numbers, and says when none is known yet", () => {
