@@ -69,6 +69,9 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       `\\localhost\C$\...` for the darkroom, is not seen as overlapping it.
 - [ ] Settings: when the showroom is a parent of the darkroom, the reason is
       shown at the darkroom and archive, not at the showroom being typed.
+- [ ] CLI: a darkroom set in the window as a link is not recognised from the
+      folder it points to: `tidy .` there says it is outside the darkroom.
+      `darkroom config set` stores the folder itself; the window, the link.
 - [ ] The page's focus colour is the colour of errors, so a focused field
       looks wrong. The dialogs of new batch and rename use a neutral one; the
       design should decide for the whole page.

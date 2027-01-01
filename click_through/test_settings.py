@@ -254,3 +254,37 @@ def test_saving_returns_to_the_batch_and_cancel_leaves_nothing(
 
     expect(page.get_by_role("heading", name=NAME)).to_be_visible()
     assert config.read_bytes() == before
+
+
+HOLD_ANSWERS = """() => {
+    const ask = window.fetch;
+    const held = {};
+    window.letThrough = (name) => held[name]();
+    const wait = (name) => new Promise((go) => (held[name] = go));
+    const waits = { "/api/darkroom": wait("tree"), "/api/settings": wait("form") };
+    window.fetch = async (...request) => {
+        const url = new URL(request[0].url ?? request[0], location.href);
+        const answer = await ask(...request);
+        await waits[url.pathname];
+        return answer;
+    };
+}"""
+
+
+@pytest.mark.parametrize("stored", [SET_UP])
+def test_settings_asked_for_during_a_refresh_still_open(
+    page: Page, batch: Path
+) -> None:
+    expect(row(page)).to_be_visible()
+    page.evaluate(HOLD_ANSWERS)
+    refresh = page.get_by_role("button", name="Refresh")
+    refresh.click()
+    expect(refresh).to_have_count(0)  # it says that it is reading
+    page.get_by_role("button", name="Settings", exact=True).click()
+
+    page.evaluate("letThrough('tree')")
+    expect(refresh).to_be_visible()
+    page.evaluate("letThrough('form')")
+
+    expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
+    expect(field(page, "Darkroom")).to_be_visible()

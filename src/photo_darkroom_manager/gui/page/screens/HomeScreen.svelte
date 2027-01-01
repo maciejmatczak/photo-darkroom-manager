@@ -163,11 +163,11 @@
   let settings = $state.raw<SettingsForm>();
   let latestSettings = 0;
 
-  /** Read the stored settings into a new form; show it if still wanted. */
-  async function loadSettings() {
+  /** Read the stored settings into a new form. False: no longer wanted. */
+  async function loadSettings(): Promise<boolean> {
     const asked = ++latestSettings;
     const reply = await api.readSettings();
-    if (asked !== latestSettings) return;
+    if (asked !== latestSettings) return false;
     settings?.close();
     settings = new SettingsForm(
       reply,
@@ -182,13 +182,14 @@
         runFound: () => session.checkOtherRun(),
       },
     );
+    return true;
   }
 
   async function openSettings() {
     closeNaming();
     made = "";
     try {
-      await loadSettings();
+      if (!(await loadSettings())) return;
     } catch (error) {
       problem = words(error);
       return;
@@ -300,10 +301,12 @@
         throw new Error(reasons.join("; ") || "The app is not set up.");
       }
       if (mine !== latestRead) return;
+      const firstScreen = setup && !setup.ready;
       setup = state;
       problem = "";
-      // Set up elsewhere meanwhile: the first screen has done its part.
-      if (state.ready && session.view === "home") closeSettings();
+      // Set up elsewhere meanwhile: the first screen has done its part. Only
+      // that one: settings asked for during a refresh are still to open.
+      if (state.ready && firstScreen) closeSettings();
       // The first screen: there is nothing to show before it is filled in.
       if (!state.ready && !darkroom && !settings) await loadSettings();
     } catch (error) {
