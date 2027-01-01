@@ -241,14 +241,14 @@ class Publishing:
         else:
             not_reached = len(result.not_reached)
             why = STOPPED_BY_USER if result.cancelled else None
+        id_of = self.darkroom.id_finder()
         return PublishReport(
             path=path,
             showroom_path=plan.showroom_path,
             published=len(result.moved),
             replaced=len(result.replaced),
             failed=tuple(
-                Failure(self.darkroom.id_of(f.move.source), f.reason)
-                for f in result.failed
+                Failure(id_of(f.move.source), f.reason) for f in result.failed
             ),
             skipped=skipped,
             not_reached=not_reached,

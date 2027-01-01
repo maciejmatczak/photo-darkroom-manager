@@ -242,14 +242,14 @@ class Tidying:
         def whole(things: tuple[tuple[Move, ...], ...]) -> int:
             return sum(all(m in moved for m in thing) for thing in things)
 
+        id_of = self.darkroom.id_finder()
         return TidyReport(
             path=plan.path,
             photos_moved=whole(plan.photos),
             videos_moved=whole(plan.videos),
             files_moved=len(result.moved),
             failed=tuple(
-                Failure(self.darkroom.id_of(f.move.source), f.reason)
-                for f in result.failed
+                Failure(id_of(f.move.source), f.reason) for f in result.failed
             ),
             skipped=skipped,
             not_reached=not_reached,

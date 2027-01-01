@@ -38,7 +38,7 @@ from photo_darkroom_manager.core.domain.runs import (
 )
 from photo_darkroom_manager.core.domain.settings import require_reachable
 from photo_darkroom_manager.core.filesystem.content import same_content
-from photo_darkroom_manager.core.filesystem.names import find_same_name
+from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.file_transfer import (
     FileTransfer,
@@ -313,13 +313,13 @@ class Archiving:
         else:
             not_reached, skipped = len(result.not_reached), held_back
             why = STOPPED_BY_USER if result.cancelled else None
+        id_of = self.darkroom.id_finder()
         return ArchiveReport(
             path=plan.path,
             archive_path=plan.archive_path,
             archived=len(result.moved),
             failed=tuple(
-                Failure(self.darkroom.id_of(f.move.source), f.reason)
-                for f in result.failed
+                Failure(id_of(f.move.source), f.reason) for f in result.failed
             ),
             skipped=skipped,
             not_reached=not_reached,
@@ -349,13 +349,13 @@ class _Planner:
     """Places files in the archive; one for each plan."""
 
     def __init__(self, darkroom: Darkroom, root: Path) -> None:
-        self.darkroom = darkroom
+        self._id_of = darkroom.id_finder()
         self.root = root
         self.moves: list[Move] = []
         self.already_there: list[Move] = []
         self.clashes: list[ArchiveClash] = []
         self.blocked: dict[Path, int] = {}
-        self._listings: dict[Path, list[str]] = {}
+        self._listings: dict[Path, dict[str, list[str]]] = {}
 
     def place(self, leaf: Path, parts: tuple[str, ...]) -> None:
         """Plan *leaf*, going to *parts* below the archive's root."""
@@ -373,14 +373,18 @@ class _Planner:
         if folder.is_file() and same_content(leaf, folder):
             self.already_there.append(Move(leaf, folder))
         else:
-            self.clashes.append(ArchiveClash(self.darkroom.id_of(leaf), folder))
+            self.clashes.append(ArchiveClash(self._id_of(leaf), folder))
 
     def _find(self, folder: Path, name: str) -> Path | None:
         """The entry of *folder* with the same name as *name*, as on disk."""
         if folder not in self._listings:
+            by_key: dict[str, list[str]] = {}
             try:
-                self._listings[folder] = [p.name for p in folder.iterdir()]
+                for entry in folder.iterdir():
+                    by_key.setdefault(name_key(entry.name), []).append(entry.name)
             except FileNotFoundError:
-                self._listings[folder] = []
-        found = find_same_name(self._listings[folder], name)
+                by_key = {}
+            self._listings[folder] = by_key
+        candidates = self._listings[folder].get(name_key(name), [])
+        found = find_same_name(candidates, name)
         return folder / found if found is not None else None

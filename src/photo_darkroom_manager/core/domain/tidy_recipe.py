@@ -196,7 +196,7 @@ class _Planner:
     """Collects one plan; a new one for each call of ``TidyRecipe.plan``."""
 
     def __init__(self, darkroom: Darkroom) -> None:
-        self.darkroom = darkroom
+        self._id_of = darkroom.id_finder()
         self.moves: dict[MediaKind, list[tuple[Move, ...]]] = {k: [] for k in MediaKind}
         self.clashes: list[TidyClash] = []
         self.left_alone: list[LeftAlone] = []
@@ -251,7 +251,7 @@ class _Planner:
             else:
                 wanted[key] = file
         if taken:
-            files = tuple(self.darkroom.id_of(f) for f in thing.files)
+            files = tuple(self._id_of(f) for f in thing.files)
             self.clashes.append(TidyClash(thing.kind, files, tuple(taken)))
             return
         self._wanted.update(wanted)
@@ -278,8 +278,8 @@ class _Planner:
     def _taken(
         self, file: Path, target: Path, taken_by: Path, reason: str
     ) -> TakenTarget:
-        id_of = self.darkroom.id_of
+        id_of = self._id_of
         return TakenTarget(id_of(file), id_of(target), id_of(taken_by), reason)
 
     def _leave(self, file: Path, reason: str) -> None:
-        self.left_alone.append(LeftAlone(self.darkroom.id_of(file), reason))
+        self.left_alone.append(LeftAlone(self._id_of(file), reason))

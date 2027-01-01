@@ -20,7 +20,9 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path, PurePosixPath
 
 from photo_darkroom_manager.core.domain.batch import Batch, InvalidName
@@ -204,11 +206,16 @@ class Darkroom:
         Raises:
             OutsideDarkroom: As ``on_disk``.
         """
+        return self._spelled(path, _folder_names)
+
+    def _spelled(
+        self, path: DarkroomPath, names_in: Callable[[Path], list[str]]
+    ) -> DarkroomPath:
         self.on_disk(path)
         folder = self.root
         spelled: list[str] = []
         for part in path.parts:
-            name = find_same_name(_folder_names(folder), part) or part
+            name = find_same_name(names_in(folder), part) or part
             spelled.append(name)
             folder = folder / name
         return DarkroomPath(PurePosixPath(*spelled))
@@ -251,6 +258,8 @@ class Darkroom:
     def id_of(self, path: Path) -> DarkroomPath:
         """The darkroom path of the full *path*, spelled as on disk.
 
+        It lists every folder on the way; for many paths use ``id_finder``.
+
         *path* is made absolute and normalised (``.`` and ``..`` collapsed)
         without following links, and compared with the root ignoring case
         where the system does. Each part that names a folder on disk takes
@@ -259,6 +268,16 @@ class Darkroom:
         Raises:
             OutsideDarkroom: *path* is not the darkroom or inside it.
         """
+        return self._id_of(path, _folder_names)
+
+    def id_finder(self) -> Callable[[Path], DarkroomPath]:
+        """``id_of`` for many paths: it lists each folder only once, so its
+        answers are from one reading. Get a new one for each plan or report.
+        """
+        names_in = cache(_folder_names)
+        return lambda path: self._id_of(path, names_in)
+
+    def _id_of(self, path: Path, names_in: Callable[[Path], list[str]]) -> DarkroomPath:
         root_parts = Path(os.path.normpath(os.path.abspath(self.root))).parts
         path_parts = Path(os.path.normpath(os.path.abspath(path))).parts
         head = path_parts[: len(root_parts)]
@@ -267,7 +286,7 @@ class Darkroom:
         ]:
             raise OutsideDarkroom(path, self.root)
         below = PurePosixPath(*path_parts[len(root_parts) :])
-        return self.spelled_as_on_disk(DarkroomPath(below))
+        return self._spelled(DarkroomPath(below), names_in)
 
     def folder_at(self, path: DarkroomPath) -> BatchFolder:
         """The batch folder at *path*: a batch, or a folder in one.

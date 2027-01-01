@@ -99,12 +99,13 @@ class PublishRecipe:
         for entry in entries:
             names[name_key(entry.name)] = names.get(name_key(entry.name), 0) + 1
 
+        id_of = self.darkroom.id_finder()
         new: list[Move] = []
         already_there: list[Move] = []
         clashes: list[PublishClash] = []
         left_alone: list[LeftAlone] = []
         for entry in entries:
-            file = self.darkroom.id_of(entry)
+            file = id_of(entry)
             if entry.is_dir():
                 left_alone.append(LeftAlone(file, "a folder; only files are published"))
             elif names[name_key(entry.name)] > 1:
