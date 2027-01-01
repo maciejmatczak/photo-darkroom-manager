@@ -182,9 +182,13 @@ class TidyRecipe:
         except OSError:
             return 0
         return sum(
-            1
-            for thing in media.photos + media.videos
-            if _target_folder(folder, thing.kind) is not None
+            len(things)
+            for kind, things in (
+                (MediaKind.PHOTO, media.photos),
+                (MediaKind.VIDEO, media.videos),
+            )
+            # Asked once for the kind: finding a target lists the folder.
+            if things and _target_folder(folder, kind) is not None
         )
 
 
@@ -208,10 +212,14 @@ class _Planner:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
             return
         for things in (media.photos, media.videos):
+            if not things:
+                continue
+            # Asked once for the kind: finding a target lists the folder.
+            target_folder = _target_folder(folder, things[0].kind)
+            if target_folder is None:
+                continue
             for thing in things:
-                target_folder = _target_folder(folder, thing.kind)
-                if target_folder is not None:
-                    self._place(thing, target_folder)
+                self._place(thing, target_folder)
         for subfolder in subfolders:
             if not is_publish_name(subfolder.name):
                 self.walk(subfolder)

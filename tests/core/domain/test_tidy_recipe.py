@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from photo_darkroom_manager.core.domain import tidy_recipe
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.media import MediaKind
@@ -264,3 +265,26 @@ def test_buckets_are_known_in_any_letter_case(tmp_path: Path, batch: Path) -> No
     assert [str(m.target) for m in _all(plan.videos)] == [
         str(batch / "Videos" / "c.mp4")
     ]
+
+
+def test_target_folders_are_not_looked_up_for_every_photo(
+    tmp_path: Path, batch: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Each look-up lists the folder: one per photo grows with the square.
+    asked: list[str] = []
+    real = tidy_recipe.own_folder_in
+
+    def counted(parent: Path, own_name: str) -> Path:
+        asked.append(own_name)
+        return real(parent, own_name)
+
+    monkeypatch.setattr(tidy_recipe, "own_folder_in", counted)
+    _files(batch, *(f"shot{i}.jpg" for i in range(20)), "a.mov", "b.mov")
+    recipe = TidyRecipe(Darkroom(tmp_path))
+
+    assert recipe.untidy_media_in(darkroom_path(BATCH)) == 22
+    assert sorted(asked) == ["PHOTOS", "VIDEOS"]
+
+    asked.clear()
+    assert len(_plan(tmp_path).photos) == 20
+    assert sorted(asked) == ["PHOTOS", "VIDEOS"]
