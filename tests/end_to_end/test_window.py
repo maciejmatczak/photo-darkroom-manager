@@ -97,7 +97,8 @@ def test_closing_during_a_run_asks_and_then_stops_between_files(
     start = ["tests.end_to_end.held_app", "2", str(release)]
     with hidden_window(playwright, home, start) as app:
         page = app.page
-        page.get_by_role("button", name=re.compile(f"^Tidy {NAME}")).click()
+        tidy_camera = re.compile(f"^Tidy {NAME} . Camera")
+        page.get_by_role("button", name=tidy_camera).click()
         page.get_by_role("button", name="Tidy 5 photos (5 files)").click()
         expect(page.get_by_text("2 of 5 files").first).to_be_visible()
 
