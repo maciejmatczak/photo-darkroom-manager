@@ -1,14 +1,15 @@
-# TODO
+# To do
 
-The one list of open work. A bigger item gets its own document when it is
-taken up; link it here. Remove an item when it is done: Git keeps the history.
+The one list of open work. A bigger item gets its own document in
+[plans/](plans/) when it is taken up; link it here. Remove an item, and its
+plan, when it is done: Git keeps the history.
 
 ## Next
 
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development
       computer cannot. It runs all tests on both, with the real window on
-      Windows ([DEV.md](DEV.md#ci)). In this order:
+      Windows ([CI](README.md#ci)). In this order:
   - [ ] Install the built package on both, start `darkroom status` and the
         window. A missing dependency once crashed the installed app, and no
         check saw it.
@@ -23,7 +24,9 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       `transfer: rclone` is refused (`Settings.unavailable`).
 - [ ] **Albums in the showroom**: a batch keeps its album in a `batch.yaml`,
       chosen at the first publish. The questions are in
-      [showroom-albums.md](docs/research/showroom-albums.md).
+      [showroom-albums.md](plans/showroom-albums.md).
+- [ ] **The drop-off folder**: sorting new files into batches, which is done by
+      hand today. The core knows nothing about it, so it needs its own design.
 
 ## Small improvements
 
@@ -42,15 +45,15 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       `.darkroom-ignore` file in it.
 - [ ] Open the archive folder of a folder inside a batch. The old GUI offered
       it (and one in the showroom); the window does for a batch only.
-- [ ] Tidy: a video in a subfolder of `PHOTOS`, or a photo in one of `VIDEOS`,
-      is left alone. How can it move without losing its folders?
+- [ ] Tidy: a photo in a subfolder of `PHOTOS`, such as `PHOTOS/Day1/`, counts
+      as untidy and moves to `PHOTOS/Day1/PHOTOS/`. The first design meant it to
+      count as tidy. Which is wanted, and where should a video in there go?
 - [ ] Tidy: do files in a subfolder of a batch belong in that subfolder's
       `PHOTOS` and `VIDEOS`, or in the batch's own?
 - [ ] An album counts as shared only with devices whose batch is still in the
       darkroom. Should a device whose batch is already archived be named too?
 - [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
       photo of its own by its extension. Should such files be other files?
-
 - [ ] Settings: an area written as another name for a folder, such as
       `\\localhost\C$\...` for the darkroom, is not seen as overlapping it.
 - [ ] Settings: when the showroom is a parent of the darkroom, the reason is
@@ -68,3 +71,6 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 ## To decide
 
 - [ ] Is `dr` a good short name for the `darkroom` command?
+- [ ] Should a rename also rename the batch's album and archive folder? What
+      makes it hard is in
+      [change-scenarios.md](design/change-scenarios.md#3-a-rename-follows).

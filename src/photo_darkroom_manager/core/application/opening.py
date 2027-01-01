@@ -22,7 +22,7 @@ is refused with ``TemplateBroken``, and one that needs an image the folder
 does not hold with ``NoImageFound``, both before any program starts. A
 program that fails to start is the port's ``AppFailed``, not a refusal. The
 first image is looked up only when the template uses it: the first by name
-directly in the folder, else the first by name in its ``PHOTOS`` (8j).
+directly in the folder, else the first by name in its ``PHOTOS``.
 
 An album or archive folder is asked for by the batch's darkroom path, or for
 the archive by a folder in a batch; the folder is found by the same-name

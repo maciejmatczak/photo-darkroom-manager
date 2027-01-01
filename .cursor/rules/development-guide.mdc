@@ -11,8 +11,8 @@ After every change, run, **in this order**:
 
 # Running the app
 
-There is no GUI yet. Run the command line app with `uv run darkroom`; see
-`DEV.md`. Read `AGENTS.md` for the architecture rules.
+Run the command line app with `uv run darkroom` and the window with
+`uv run darkroom-gui`; see `dev/README.md`. Read `AGENTS.md` for the architecture rules.
 
 # Commit messages
 

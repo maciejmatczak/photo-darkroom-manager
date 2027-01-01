@@ -102,7 +102,7 @@ def batch(darkroom: Path) -> Path:
 @pytest.fixture
 def server(tmp_path: Path, darkroom: Path) -> Iterator[RunningServer]:
     built = (BUILT_PAGE / "index.html").is_file()
-    assert built, "build the page first: npm run build (see DEV.md)"
+    assert built, "build the page first: npm run build (see dev/README.md)"
     setup = open_setup(tmp_path / "config")
     setup.store(Settings(darkroom, tmp_path / "showroom", tmp_path / "archive"))
     running = start_server(setup)

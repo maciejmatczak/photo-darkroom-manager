@@ -1,7 +1,8 @@
-# Research: showroom organization and albums
+# Plan: showroom organization and albums
 
 Status: research, not a design. Nothing here is decided; the work is listed
-in [TODO.md](../../TODO.md).
+in [todo.md](../todo.md). Delete this file once it is built, and move what
+lasts to [design/](../design/README.md).
 
 ## Intent
 

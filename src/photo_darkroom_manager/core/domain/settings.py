@@ -232,7 +232,7 @@ class Settings:
 
     def unavailable(self) -> dict[str, str]:
         """The settings that ask for something the app cannot do yet."""
-        # Remove this check when the rclone adapter exists (TODO.md).
+        # Remove this check when the rclone adapter exists (dev/todo.md).
         if self.transfer is TransferKind.RCLONE:
             return {"transfer": "rclone is not built yet; set transfer to builtin"}
         return {}

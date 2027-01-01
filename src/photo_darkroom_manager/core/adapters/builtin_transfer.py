@@ -11,7 +11,7 @@ target means an interrupted move, finished by removing the source; any
 other target taken since the preview is a Failure, never an overwrite
 (unless Move.replace); a replace only while the target has the size and date
 in Move.replacing, looked at just before the swap, and never of a read-only
-file; stops only between files (Phase 9, F4). Before
+file; stops only between files. Before
 writing into a folder, temporary files an interrupted run left there are
 removed and recorded; this is safe because changing runs never overlap.
 """

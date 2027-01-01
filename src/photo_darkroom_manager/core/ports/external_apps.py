@@ -2,7 +2,7 @@
 or a file.
 
 The port knows no templates: the use case renders a command line from the
-user's template, and the port is handed something ready to run (7j).
+user's template, and the port is handed something ready to run.
 
 Promises: ``start``, ``show_folder``, ``show_file`` and ``view_file`` return
 once the program is on its way, and never wait for it to finish; a program

@@ -1,6 +1,6 @@
 /*
- * Design values: colours, type and corners, for light and dark, taken from
- * docs/gui/mockup.html. Dark follows Windows, through light-dark().
+ * Design values: colours, type and corners, for light and dark.
+ * Dark follows Windows, through light-dark().
  * Only this file names a colour; blocks and screens use these names.
  */
 @import "tailwindcss";
