@@ -14,6 +14,8 @@ from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     LinkedOutside,
     NameTaken,
+    NoSuchFolder,
+    NotABatch,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
@@ -223,3 +225,47 @@ def test_a_year_linked_outside_after_the_preview_is_refused(
     with pytest.raises(LinkedOutside):
         starting.run(["Camera"], DATE, None, preview.fingerprint)
     assert list(outside.iterdir()) == []
+
+
+def test_the_known_devices_are_the_named_ones_else_those_found(
+    areas: Areas, run_lock: RunLock, lake: Path
+) -> None:
+    (areas.darkroom / "2027" / "2027-09" / "phone").mkdir(parents=True)
+    found = StartingBatch(Darkroom(areas.darkroom), run_lock).known_devices()
+    assert (found.names, found.main) == (("Camera", "phone"), None)
+
+    named = Darkroom(areas.darkroom, ["Phone", "Drone"])
+    known = StartingBatch(named, run_lock).known_devices()
+    assert (known.names, known.main) == (("Phone", "Drone"), "Phone")
+
+
+def test_a_batch_named_by_its_path_gets_devices(
+    starting: StartingBatch, areas: Areas
+) -> None:
+    write(areas.darkroom / "2026" / "2026-10 Walk" / "Camera" / "a.jpg")
+    path = darkroom_path("2026/2026-10 walk")
+    preview = starting.prepare_adding(path, ["Phone", "camera"])
+    assert preview.path.as_posix() == "2026/2026-10 Walk"
+    assert (preview.new_batch, preview.adds) == (False, ("Phone",))
+
+    with pytest.raises(PlanChanged):
+        starting.run_adding(path, ["Drone"], preview.fingerprint)
+    report = starting.run_adding(path, ["Phone", "camera"], preview.fingerprint)
+
+    assert (report.added, report.changed) == (("Phone",), (preview.path,))
+    assert (areas.darkroom / preview.path / "Phone" / "PUBLISH").is_dir()
+
+
+@pytest.mark.parametrize(
+    ("path", "refusal"),
+    [
+        ("2026", NotABatch),
+        ("2026/2026-10 Walk/Camera", NotABatch),
+        ("2026/2026-12 Gone", NoSuchFolder),
+    ],
+)
+def test_devices_are_added_only_to_a_batch_that_is_there(
+    starting: StartingBatch, path: str, refusal: type[Exception]
+) -> None:
+    with pytest.raises(refusal):
+        starting.prepare_adding(darkroom_path(path), ["Camera"])

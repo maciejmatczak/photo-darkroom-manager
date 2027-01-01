@@ -4,9 +4,9 @@ import type { FolderWithActions } from "$server/types";
 
 import { rowButtons } from "./buttons";
 import {
+  batchesOf,
   countWords,
   darkroomTotals,
-  devicesOf,
   filesToPublish,
   looseWords,
 } from "./folders";
@@ -50,12 +50,12 @@ test("a row has only what the server allows", () => {
   });
 });
 
-test("without rename its place is kept", () => {
+test("without rename and add device their places are kept", () => {
   const photos = find("2026/2026-10-12 Walk/Camera/PHOTOS")!;
 
   expect(rowButtons(photos).darkroom.map((b) => b?.action)).toEqual([
     "open",
-    undefined,
+    undefined, undefined,
     "tidy",
     "cull",
     "edit",
@@ -116,6 +116,7 @@ test("a batch has what works on all devices; cull and edit are a device's", () =
   expect(actions("2026/2026-10-12 Walk")).toEqual([
     "open",
     "rename",
+    "add_device",
     "tidy",
   ]);
   expect(actions("2026/2026-10-12 Walk/Phone")).toContain("cull");
@@ -129,8 +130,20 @@ test("a batch says what lies in no device's folder", () => {
   expect(looseWords(find("2026/2026-10-12 Walk/Camera")!)).toBe("");
 });
 
-test("the devices are those of every batch, each once", () => {
-  expect(devicesOf(sampleDarkroom)).toEqual(["Camera", "Phone"]);
+test("batches are listed newest first, with their devices", () => {
+  expect(batchesOf(sampleDarkroom)).toEqual([
+    {
+      path: "2026/2026-10-12 Walk",
+      name: "2026-10-12 Walk",
+      devices: ["Camera", "Phone"],
+    },
+    {
+      path: "2026/2026-09 Mountains",
+      name: "2026-09 Mountains",
+      devices: ["Camera"],
+    },
+    { path: "2026/2026-08 Lake", name: "2026-08 Lake", devices: ["Phone"] },
+  ]);
 });
 
 test("a project folder is only opened and archived, and is no device", () => {
@@ -145,7 +158,9 @@ test("a project folder is only opened and archived, and is no device", () => {
   expect(
     [...darkroom, ...showroom, ...archive].map((button) => button?.action),
   ).toEqual(["open", "archive"]);
-  expect(devicesOf(batch)).toEqual(["Camera"]);
+  const year = folder("2026", "year", {}, [batch]);
+  const [listed] = batchesOf(folder(".", "darkroom", {}, [year]));
+  expect(listed.devices).toEqual(["Camera"]);
   expect(batch.total?.videos).toBe(2);
   expect(looseWords(batch)).toBe("");
 });

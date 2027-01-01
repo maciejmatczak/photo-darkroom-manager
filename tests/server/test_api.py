@@ -73,6 +73,7 @@ def test_tree_with_counts_and_actions(client, set_up, darkroom_root):
     assert tree["name"] == ""
     assert sorted(tree["actions"]) == ["new_batch", "open"]
     assert sorted(walk["actions"]) == [
+        "add_device",
         "archive",
         "open",
         "publish",

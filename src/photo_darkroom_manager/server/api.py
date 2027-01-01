@@ -65,12 +65,15 @@ from photo_darkroom_manager.core import (
     AreaLook,
     BatchDate,
     BatchWhereabouts,
+    Core,
     DarkroomPath,
     Fingerprint,
     FolderView,
     InvalidName,
+    KnownDevices,
     NameChange,
     NamePart,
+    NewBatchPreview,
     NewBatchReport,
     PublishPreview,
     PublishReport,
@@ -211,6 +214,21 @@ class NewBatchRequest:
 @dataclass(frozen=True)
 class NewBatchCreateRequest(NewBatchRequest):
     """Start the batch that was previewed, and agreed to."""
+
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class AddDevicesRequest:
+    """Devices to add to the batch at *path*."""
+
+    path: str
+    devices: list[str]
+
+
+@dataclass(frozen=True)
+class AddDevicesRunRequest(AddDevicesRequest):
+    """Add the devices that were previewed, and agreed to."""
 
     fingerprint: str
 
@@ -525,31 +543,45 @@ def create_api(
                 lambda watch: archiving.run(path, agreed, request.choice, watch),
             )
 
+    @api.get("/api/new-batch/devices", responses={409: {"model": RefusalReply}})
+    def read_known_devices() -> KnownDevices:
+        return current_core.core().starting_batch.known_devices()
+
     @api.post("/api/new-batch/preview", responses={409: {"model": RefusalReply}})
     def preview_new_batch(request: NewBatchRequest) -> NewBatchPreviewReply:
         date = BatchDate.parse(request.date)
         starting = current_core.core().starting_batch
         preview = starting.prepare(request.devices, date, request.title)
-        return NewBatchPreviewReply(
-            preview.path,
-            preview.new_batch,
-            preview.devices,
-            preview.adds,
-            preview.new_devices,
-            preview.joins_settings,
-            preview.fingerprint,
-        )
+        return _new_batch_preview(preview)
 
     @api.post("/api/new-batch/create", responses={409: {"model": RefusalReply}})
     def create_batch(request: NewBatchCreateRequest) -> NewBatchReply:
         date = BatchDate.parse(request.date)
         agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            starting = current_core.core().starting_batch
-            report = _changing_a_folder(
-                tree,
-                lambda: starting.run(request.devices, date, request.title, agreed),
+        return _start_batch(
+            lambda core: core.starting_batch.run(
+                request.devices, date, request.title, agreed
             )
+        )
+
+    @api.post("/api/add-devices/preview", responses={409: {"model": RefusalReply}})
+    def preview_add_devices(request: AddDevicesRequest) -> NewBatchPreviewReply:
+        path = _folder_id(request.path)
+        starting = current_core.core().starting_batch
+        return _new_batch_preview(starting.prepare_adding(path, request.devices))
+
+    @api.post("/api/add-devices/run", responses={409: {"model": RefusalReply}})
+    def add_devices(request: AddDevicesRunRequest) -> NewBatchReply:
+        path = _folder_id(request.path)
+        agreed = Fingerprint(request.fingerprint)
+        return _start_batch(
+            lambda core: core.starting_batch.run_adding(path, request.devices, agreed)
+        )
+
+    def _start_batch(run: Callable[[Core], NewBatchReport]) -> NewBatchReply:
+        with current_core.changing:
+            core = current_core.core()
+            report = _changing_a_folder(tree, lambda: run(core))
             if report.joins_settings:
                 _add_devices(report.joins_settings)
         return NewBatchReply(report.path, report.new_batch, report.added)
@@ -757,6 +789,18 @@ class _SettingsNotWritten(Exception):
 
 class _FolderNotChanged(Exception):
     """The system would not create or rename a folder; the message is its."""
+
+
+def _new_batch_preview(preview: NewBatchPreview) -> NewBatchPreviewReply:
+    return NewBatchPreviewReply(
+        preview.path,
+        preview.new_batch,
+        preview.devices,
+        preview.adds,
+        preview.new_devices,
+        preview.joins_settings,
+        preview.fingerprint,
+    )
 
 
 def _changing_a_folder[Report: (NewBatchReport, RenameReport)](

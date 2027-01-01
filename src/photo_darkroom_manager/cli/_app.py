@@ -285,7 +285,12 @@ def build_parser() -> argparse.ArgumentParser:
     new_batch = commands.add_parser(
         "new-batch", help="create a batch for devices, or add devices to one"
     )
-    new_batch.add_argument("devices", nargs="+", metavar="DEVICE", help="its name")
+    new_batch.add_argument(
+        "devices",
+        nargs="*",
+        metavar="DEVICE",
+        help="its name; your main device when not given",
+    )
     new_batch.add_argument(
         "--date", required=True, metavar="YYYY-MM[-DD]", help="batch date"
     )
@@ -560,11 +565,23 @@ _PLANNED: dict[str, _Planned] = {
 }
 
 
+def _main_device(ctx: _Context) -> str:
+    main = ctx.core().starting_batch.known_devices().main
+    if main is None:
+        raise CliError(
+            EXIT_USAGE,
+            "usage",
+            "new-batch: name a device, or your devices in the settings",
+            f'{PROG} config set devices "Camera, Phone"',
+        )
+    return main
+
+
 def _request(ctx: _Context) -> _Request:
     args = ctx.args
     if args.command == "new-batch":
         return _Request(
-            devices=tuple(args.devices),
+            devices=tuple(args.devices) or (_main_device(ctx),),
             date=BatchDate.parse(args.date),
             title=args.title,
         )

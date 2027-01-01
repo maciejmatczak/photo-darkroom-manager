@@ -1,10 +1,25 @@
-// New batch: the words of its dialog and its two requests, and what it starts
-// with. The one module of the page that knows what starting a batch is.
+// New batch: the words of its dialog and its requests, and what it starts
+// with. The one module of the page that knows what starting a batch is. The
+// dialog makes a new batch or adds devices to one that is there; a date and
+// title that are taken turn the first into the second.
 
 import * as server from "$server/api";
-import type { NewBatchPreviewReply } from "$server/types";
+import type { KnownDevices, NewBatchPreviewReply } from "$server/types";
 
 import type { Answer, Fields, NameForm } from "./name-dialog.svelte";
+
+export interface NewBatchFields extends Fields {
+  /** Add to a batch that is there, *batch*, instead of naming a new one. */
+  existing: boolean;
+  /** The path of the batch chosen; `null`: none yet. */
+  batch: string | null;
+  /** The known devices ticked for a new batch. */
+  make: string[];
+  /** Those ticked for the batch chosen. */
+  add: string[];
+  /** A device typed; empty: none. */
+  other: string;
+}
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -12,23 +27,43 @@ const two = (n: number) => String(n).padStart(2, "0");
 export const localDate = (now: Date): string =>
   `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 
-/** A device is chosen unasked only when there is just one. */
-export function startingFields(devices: string[], now = new Date()): Fields {
-  const only = devices.length === 1 ? devices[0] : "";
-  return { device: only, date: localDate(now), title: "" };
+/**
+ * The main device starts ticked, or the only one there is. *batch* is the one
+ * to add devices to, when that is known.
+ */
+export function startingFields(
+  { names, main }: KnownDevices,
+  batch: string | null = null,
+  now = new Date(),
+): NewBatchFields {
+  const ticked = main ?? (names.length === 1 ? names[0] : null);
+  return {
+    existing: batch !== null,
+    batch,
+    date: localDate(now),
+    title: "",
+    make: ticked === null ? [] : [ticked],
+    add: [],
+    other: "",
+  };
 }
 
-const request = ({ device, date, title }: Fields) => ({
-  devices: [device],
-  date,
-  title,
-});
+/** The devices asked for, as the fields are. */
+export function chosen(fields: NewBatchFields): string[] {
+  const ticked = fields.existing ? fields.add : fields.make;
+  const typed = fields.other.trim();
+  return typed ? [...ticked, typed] : ticked;
+}
 
 /** What must be seen before the button is pressed. */
-function notes({ new_batch, adds, new_devices, joins_settings }: NewBatchPreviewReply) {
+function notes(
+  { new_batch, adds, new_devices, joins_settings }: NewBatchPreviewReply,
+  existing: boolean,
+) {
   const said = [];
-  if (!new_batch && adds.length) {
-    said.push(`This batch exists: ${adds.join(", ")} is added to it.`);
+  if (!existing && !new_batch && adds.length) {
+    const are = adds.length > 1 ? "are" : "is";
+    said.push(`This batch exists: ${adds.join(", ")} ${are} added to it.`);
   }
   if (joins_settings.length) {
     said.push(`${joins_settings.join(", ")} is added to your devices.`);
@@ -38,27 +73,56 @@ function notes({ new_batch, adds, new_devices, joins_settings }: NewBatchPreview
   return said;
 }
 
+const ADD_DEVICES = { title: "Add devices", button: "Add device" };
+
+const adding = (adds: string[]) => ({
+  title: ADD_DEVICES.title,
+  button:
+    adds.length > 1
+      ? `Add ${adds.length} devices`
+      : adds.length
+        ? `Add ${adds[0]}`
+        : ADD_DEVICES.button,
+});
+
+const nothingYet = (idle: string): Answer => ({
+  ...ADD_DEVICES,
+  paths: [],
+  note: null,
+  idle,
+  run: () => Promise.reject(new Error(idle)),
+});
+
 export function answerOf(
   preview: NewBatchPreviewReply,
-  fields: Fields,
+  fields: NewBatchFields,
 ): Answer {
+  const { adds, devices } = preview;
   return {
-    paths: preview.adds.map((device) => ({
-      label: "Makes",
+    ...(preview.new_batch ? {} : { ...adding(adds), addsTo: preview.path }),
+    paths: adds.map((device, number) => ({
+      label: number ? "" : "Makes",
       path: `${preview.path}/${device}`,
     })),
-    note: notes(preview).join(" ") || null,
-    idle: preview.adds.length
+    note: notes(preview, fields.existing).join(" ") || null,
+    idle: adds.length
       ? null
-      : `This batch has ${preview.devices.join(", ")} already.`,
+      : `This batch has ${devices.join(", ")} already. Choose a device to add.`,
     async run() {
-      const { path, new_batch, added } = await server.createBatch({
-        ...request(fields),
+      const agreed = {
+        devices: chosen(fields),
         fingerprint: preview.fingerprint,
-      });
+      };
+      const { path, new_batch, added } = fields.existing
+        ? await server.addDevices({ path: preview.path, ...agreed })
+        : await server.createBatch({
+            date: fields.date,
+            title: fields.title,
+            ...agreed,
+          });
       return {
         path,
-        from: null,
+        from: new_batch ? null : path,
         line: (name) =>
           new_batch ? `${name} created` : `${added.join(", ")} added to ${name}`,
       };
@@ -66,13 +130,28 @@ export function answerOf(
   };
 }
 
-export const newBatchForm: NameForm = {
+export const newBatchForm: NameForm<NewBatchFields> = {
   title: "New batch",
   button: "Create batch",
   folderNotChanged:
     "The folder could not be created. Check that the darkroom can be " +
     "written to, then try again.",
   async check(fields) {
-    return answerOf(await server.previewNewBatch(request(fields)), fields);
+    const devices = chosen(fields);
+    if (!fields.existing) {
+      const { date, title } = fields;
+      return answerOf(
+        await server.previewNewBatch({ devices, date, title }),
+        fields,
+      );
+    }
+    if (fields.batch === null) {
+      return nothingYet("Choose the batch to add a device to.");
+    }
+    if (!devices.length) return nothingYet("Choose a device to add.");
+    return answerOf(
+      await server.previewAddDevices({ path: fields.batch, devices }),
+      fields,
+    );
   },
 };

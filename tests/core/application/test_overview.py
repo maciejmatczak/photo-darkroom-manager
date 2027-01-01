@@ -138,6 +138,7 @@ def test_actions_are_the_kinds_less_what_is_not_set(
     assert overview.actions(overview.folder(WALK)) == {
         Action.OPEN,
         Action.RENAME,
+        Action.ADD_DEVICE,
         Action.TIDY,
         Action.PUBLISH,
         Action.ARCHIVE,

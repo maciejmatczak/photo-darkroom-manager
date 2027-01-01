@@ -25,6 +25,7 @@ export type ButtonAction = Action | "open_album" | "open_archive";
 /** The actions that change files; one run at a time may. */
 const CHANGING: ReadonlySet<ButtonAction> = new Set<ButtonAction>([
   "rename",
+  "add_device",
   "new_batch",
   "tidy",
   "publish",
@@ -126,6 +127,11 @@ export function rowButtons(
   }
   if (allowed.has("rename")) {
     darkroom.push(button("rename", "Rename", { iconOnly: true }));
+  } else if (allowed.has("tidy")) {
+    darkroom.push(null);
+  }
+  if (allowed.has("add_device")) {
+    darkroom.push(button("add_device", "Add device", { iconOnly: true }));
   } else if (allowed.has("tidy")) {
     darkroom.push(null);
   }

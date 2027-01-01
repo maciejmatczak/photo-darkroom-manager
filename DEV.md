@@ -140,7 +140,7 @@ where they would be without it.
 | `open`, `cull`, `edit TARGET` | Open the folder, or the configured app |
 | `tidy`, `publish`, `archive TARGET` | Move files; preview first |
 | `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch |
-| `new-batch DEVICE... --date D [--title T]` | Create a batch for the devices, or add them to it |
+| `new-batch [DEVICE...] --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
 title when one is not given. `tidy`, `publish` and `archive` take a device's
@@ -154,8 +154,8 @@ folder stays, even an empty one.
 
 With `devices` set, any other folder in a batch is a project folder: `open` and
 `archive` take it, every other command refuses it, and one on the whole batch
-only archives it. `new-batch` with a device that is not in `devices` adds it
-there, after the question.
+only archives it. `new-batch` without a device is for the main one; with one
+that is not in `devices`, it adds it there, after the question.
 
 ### Targets
 

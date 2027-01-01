@@ -81,10 +81,15 @@
   const inColumn = (slots: (RowButton | null)[] = []) =>
     slots.filter((button) => button !== null);
   const darkroomButtons = $derived(
-    inColumn(buttons?.darkroom).filter((b) => b.action !== "rename"),
+    inColumn(buttons?.darkroom).filter(
+      ({ action }) => action !== "rename" && action !== "add_device",
+    ),
   );
   const rename = $derived(
     inColumn(buttons?.darkroom).find((b) => b.action === "rename"),
+  );
+  const addDevice = $derived(
+    inColumn(buttons?.darkroom).find((b) => b.action === "add_device"),
   );
 
   function leaveOnEscape(event: KeyboardEvent) {
@@ -181,7 +186,14 @@
       {/each}
     </div>
     <div>
-      <h3 class="mb-2 text-lg font-semibold">Folders</h3>
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <h3 class="text-lg font-semibold">Folders</h3>
+        {#if addDevice}
+          <div class="[--area:var(--darkroom)]">
+            <FolderAction button={addDevice} {path} {acting} size="large" />
+          </div>
+        {/if}
+      </div>
       {#each rows as row (row.folder.path)}
         <TreeRow
           {row}

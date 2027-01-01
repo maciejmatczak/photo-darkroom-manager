@@ -78,6 +78,7 @@
     open_archive: fail,
     rename: fail,
     new_batch: fail,
+    add_device: fail,
   });
 
   const sample: RowButton = {

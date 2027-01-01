@@ -1,8 +1,8 @@
 # Plan: the event on top
 
-Status: agreed in January 2027. Steps 1 to 3 are built, and so are the project
-folders; the other documents describe them. Steps 4 and 5 are open. Delete this
-page when they are done; the layout's rules are in
+Status: agreed in January 2027. Steps 1 to 4 are built, and so are the project
+folders; the other documents describe them. Step 5 is open. Delete this page
+when it is done; the layout's rules are in
 [BIG_PICTURE.md](../BIG_PICTURE.md).
 
 ## The decision
@@ -138,8 +138,8 @@ The batch's own page follows the filter too, and says which devices are hidden.
 
 ## Steps
 
-The steps go one after another: they touch the same files. Before steps 4 and
-5, the dialog and the joined row are drawn as a mockup and agreed.
+The steps go one after another: they touch the same files. Before step 5,
+the joined row is drawn as a mockup and agreed.
 
 Each step leaves a working app, with its tests and documents up to date. All
 five are one release: the new layout without the filter is worse than today.
@@ -166,7 +166,7 @@ The setting, its field on the settings screen and its key in `config set`.
 **Done when** a wrong name is explained at its field and hides no other
 setting's problem, and a settings file without the key still loads.
 
-### 4. New batch for several devices
+### 4. New batch for several devices (done)
 
 The dialog above, and "Add device" on a batch. The list of batches comes from
 the tree the page already has.

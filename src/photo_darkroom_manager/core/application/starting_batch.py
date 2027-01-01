@@ -3,7 +3,8 @@
 What the user asked for is a date, maybe a title, and one device or more. The
 folders that are missing are made: for a batch that is not there yet the batch
 and every device's folder, for one that is there only the new devices'. So
-adding a device to a batch is the same request. Each new device folder gets
+adding a device to a batch is the same request; a batch that is there can also be
+named by its path (``prepare_adding``, ``run_adding``). Each new device folder gets
 its ``PUBLISH``. A device's name that is a known one's, ignoring case, is that
 device, spelled as on disk; any other is a new device, and the user is asked
 first, as it may be a typing mistake. When the user has named their devices in
@@ -22,7 +23,7 @@ agreed. Asking for what is there already changes nothing.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -43,12 +44,26 @@ from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-__all__ = ["NewBatchPreview", "NewBatchReport", "StartingBatch"]
+__all__ = ["KnownDevices", "NewBatchPreview", "NewBatchReport", "StartingBatch"]
 
 log = structlog.get_logger(__name__)
 
 ACTION = "new_batch"
 """The name of a new batch run, in the run lock."""
+
+
+@dataclass(frozen=True)
+class KnownDevices:
+    """The devices a batch can be started for without naming a new one.
+
+    Args:
+        names: The user's devices in their order, or, when the user has named
+            none, those found in the darkroom, by name.
+        main: The user's main device; ``None`` when none is named.
+    """
+
+    names: tuple[str, ...]
+    main: str | None
 
 
 @dataclass(frozen=True)
@@ -120,6 +135,16 @@ class StartingBatch:
         self.darkroom = darkroom
         self.run_lock = run_lock
 
+    def known_devices(self) -> KnownDevices:
+        """The devices to choose from."""
+        if self.darkroom.devices:
+            return KnownDevices(self.darkroom.devices, self.darkroom.devices[0])
+        found: dict[str, str] = {}
+        for batch in self.darkroom.batch_folders():
+            for name in self.darkroom.devices_in(batch):
+                found[name_key(name)] = name  # the newest batch's spelling stays
+        return KnownDevices(tuple(sorted(found.values(), key=name_key)), None)
+
     def prepare(
         self, devices: Sequence[str], date: BatchDate, title: str | None = None
     ) -> NewBatchPreview:
@@ -137,6 +162,27 @@ class StartingBatch:
         """
         batch = Batch.new(date, title)
         path = self.darkroom.spelled_as_on_disk(self.darkroom.path_for(batch))
+        return self._preview(batch, path, devices)
+
+    def prepare_adding(
+        self, path: DarkroomPath, devices: Sequence[str]
+    ) -> NewBatchPreview:
+        """What the batch at *path* would need made for *devices*; nothing
+        changes.
+
+        Raises:
+            NotABatch: *path* is not a batch.
+            NoSuchFolder: There is no folder at *path*.
+            InvalidName, NameTaken, LinkedOutside: As ``prepare``.
+        """
+        path = self.darkroom.spelled_as_on_disk(path)
+        batch = self.darkroom.batch_at(path)
+        self.darkroom.require_folder(path)
+        return self._preview(batch, path, devices)
+
+    def _preview(
+        self, batch: Batch, path: DarkroomPath, devices: Sequence[str]
+    ) -> NewBatchPreview:
         there = self.darkroom.devices_in(path)
         asked: list[str] = []
         new_devices: list[str] = []
@@ -188,8 +234,25 @@ class StartingBatch:
             PlanChanged: The plan is no longer the one *agreed* to.
             OSError: A folder could not be created.
         """
+        return self._run(lambda: self.prepare(devices, date, title), agreed)
+
+    def run_adding(
+        self, path: DarkroomPath, devices: Sequence[str], agreed: Fingerprint
+    ) -> NewBatchReport:
+        """Give the batch at *path* the devices it lacks, as agreed.
+
+        Raises:
+            NotABatch, NoSuchFolder: As ``prepare_adding``.
+            RunInProgress, InvalidName, NameTaken, LinkedOutside, PlanChanged,
+                OSError: As ``run``.
+        """
+        return self._run(lambda: self.prepare_adding(path, devices), agreed)
+
+    def _run(
+        self, prepare: Callable[[], NewBatchPreview], agreed: Fingerprint
+    ) -> NewBatchReport:
         with exclusive(self.run_lock, ACTION):
-            preview = self.prepare(devices, date, title)
+            preview = prepare()
             if preview.fingerprint != agreed:
                 raise PlanChanged(preview.path)
             if preview.unchanged:

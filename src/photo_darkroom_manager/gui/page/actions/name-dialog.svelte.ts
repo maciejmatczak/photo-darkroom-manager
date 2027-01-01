@@ -9,7 +9,12 @@ import { Refused } from "$server/api";
 import { problemOf, sentence } from "./problem-words";
 
 export type Field = "device" | "date" | "title";
-export type Fields = Record<Field, string>;
+
+/** What every such dialog has; what it holds of devices is its form's. */
+export interface Fields {
+  date: string;
+  title: string;
+}
 
 /** Where a reason is shown: at a field, at the path, or for the whole dialog. */
 export type Place = Field | "path" | null;
@@ -27,6 +32,11 @@ export interface Answer {
   note: string | null;
   /** Why the button does nothing. */
   idle: string | null;
+  /** The dialog's title and button for just these fields, if not the form's. */
+  title?: string;
+  button?: string;
+  /** The batch that is there already, and would get what is asked. */
+  addsTo?: string;
   run(): Promise<Done>;
 }
 
@@ -40,13 +50,13 @@ export interface Done {
 }
 
 /** One action's words and requests. */
-export interface NameForm {
+export interface NameForm<F extends Fields> {
   title: string;
   /** What the button says. */
   button: string;
   /** Said when the system would not make or rename the folder. */
   folderNotChanged: string;
-  check(fields: Fields): Promise<Answer>;
+  check(fields: F): Promise<Answer>;
 }
 
 export interface NameDialogEvents {
@@ -61,8 +71,8 @@ export const PAUSE_MS = 250;
 const PLAN_CHANGED =
   "The folders changed while this was open. Look again, then try once more.";
 
-export class NameDialog {
-  fields: Fields;
+export class NameDialog<F extends Fields> {
+  fields: F;
   /** The answer to the fields as they were when last asked. */
   answer = $state.raw<Answer>();
   /** Why the fields cannot be used, as the core said. */
@@ -79,8 +89,8 @@ export class NameDialog {
   #closed = false;
 
   constructor(
-    readonly form: NameForm,
-    fields: Fields,
+    readonly form: NameForm<F>,
+    fields: F,
     private readonly events: NameDialogEvents,
   ) {
     this.fields = $state({ ...fields });
@@ -88,19 +98,20 @@ export class NameDialog {
   }
 
   /** The user typed or chose *value*. */
-  type(field: Field, value: string) {
+  type(field: "date" | "title", value: string) {
     this.#touched[field] = true;
-    this.#set(field, value);
+    this.change({ [field]: value } as Partial<F>);
   }
 
-  /** Empty a field without counting as the user's typing. */
-  clear(field: Field) {
-    this.#touched[field] = false;
-    this.#set(field, "");
+  /** The user chose *devices*. */
+  chooseDevices(devices: Partial<F>) {
+    this.#touched.device = true;
+    this.change(devices);
   }
 
-  #set(field: Field, value: string) {
-    this.fields[field] = value;
+  /** The fields change without a word about any being wrong yet. */
+  change(fields: Partial<F>) {
+    Object.assign(this.fields, fields);
     this.failure = "";
     this.#version += 1;
     clearTimeout(this.#timer);
@@ -111,8 +122,8 @@ export class NameDialog {
   reasonAt(at: Place): string {
     const reason = this.reason;
     if (!reason || reason.at !== at) return "";
-    const field = at === "path" ? null : at;
-    if (field && !this.#touched[field] && !this.fields[field]) return "";
+    const empty = at === "device" || ((at === "date" || at === "title") && !this.fields[at]);
+    if (empty && !this.#touched[at as Field]) return "";
     return reason.message;
   }
 
@@ -122,7 +133,7 @@ export class NameDialog {
     let reason: Reason | undefined;
     let gone = false;
     try {
-      answer = await this.form.check({ ...this.fields });
+      answer = await this.form.check($state.snapshot(this.fields) as F);
     } catch (error) {
       reason = reasonOf(error);
       gone = isGone(error);

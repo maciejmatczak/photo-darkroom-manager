@@ -57,6 +57,7 @@ from photo_darkroom_manager.core.application.setting_up import (
     TextsChecked,
 )
 from photo_darkroom_manager.core.application.starting_batch import (
+    KnownDevices,
     NewBatchPreview,
     NewBatchReport,
 )
@@ -190,6 +191,7 @@ __all__ = [
     "LinkedOutside",
     "NameTaken",
     "NoAreaFolder",
+    "KnownDevices",
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",

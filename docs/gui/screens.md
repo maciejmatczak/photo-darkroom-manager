@@ -40,7 +40,7 @@ A batch holds the name; the work is done in its devices' folders.
 | --- | --- |
 | Name | An icon for the kind of folder, and an arrow to open it |
 | Counts | Photos, videos and other files, in it and below it, `PUBLISH` left out; the photos' tooltip says how many sidecars come along. For a batch, a bar with its size next to the biggest batch |
-| Darkroom | Batch: open, rename, tidy. Device and below: open, tidy, cull, edit |
+| Darkroom | Batch: open, rename, add device, tidy. Device and below: open, tidy, cull, edit |
 | Showroom | Batch: publish, open the album. Device: publish |
 | Archive | Batch, project folder, device and below: archive. A batch and a device also open their archive folder |
 
@@ -161,16 +161,22 @@ Two small dialogs over the tree or a batch's page. Each is one step, so there
 is no preview, progress or result screen: the dialog shows what will happen,
 and its button is the confirmation.
 
-- **New batch** opens from the top bar. The device is a button for each one that
-  some batch has, or "Another" with a text field; none is chosen unless there
-  is only one. The
-  date is today's (`YYYY-MM-DD`, or `YYYY-MM` for a month) and the title is
-  optional. Under the fields is the path that will be made, and a note when it
-  makes a new device, so that a typing mistake is seen. When the settings name
-  the devices, the new one is added to them, and the note says that.
-- **The name of a batch that exists** is not refused: a note says that the
-  device is added to it. When it has that device, the button does nothing and
-  says so.
+- **New batch** opens from the top bar. "New" has a date, today's at first
+  (`YYYY-MM-DD`, or `YYYY-MM` for a month), and a title, which is optional.
+  "Existing" has the batches, newest first, each with its devices, and a field
+  to find one.
+- **Devices** are boxes to tick, any number: the user's devices, or those found
+  in the darkroom when none are named, and "Another" with a text field. For a
+  new batch the main device starts ticked, or the only one there is. What the
+  batch has already is ticked and stays so. Under the fields is each folder that
+  will be made, and a note when it makes a new device, so that a typing mistake
+  is seen. When the settings name the devices, the new one is added to them, and
+  the note says that.
+- **Add device**, on a batch's row and page, opens the same dialog with that
+  batch chosen.
+- **Typing the name of a batch that exists** is not refused: the dialog turns
+  into "Add devices", and a note says what is added to it. When it has all the
+  devices, the button does nothing and says so.
 - **Rename** opens from a batch's row and from its page, filled in with the name
   as the core reads it. It names the devices it covers. Emptying the title
   removes it. When the batch has an album or an archive folder, a note says that
@@ -184,9 +190,9 @@ and its button is the confirmation.
   again. A change on the disk, a run under way or a folder another program
   holds is said in the dialog, and what was typed stays.
 - **Afterwards**, a new batch's page opens; going back finds its row. A rename
-  from the tree shows the renamed row, its folders open; from the batch's page
-  you stay on it. The line at the bottom says what was done. A filter or search
-  that hides the row is cleared, and the line says so.
+  or an added device from the tree shows the batch's row, its folders open; from
+  the batch's page you stay on it. The line at the bottom says what was done. A
+  filter or search that hides the row is cleared, and the line says so.
 - Escape, Cancel and the mouse's back button close the dialog, not the screen
   under it.
 

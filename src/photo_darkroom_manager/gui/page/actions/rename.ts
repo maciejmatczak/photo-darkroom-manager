@@ -7,8 +7,13 @@ import type { RenamePreviewReply } from "$server/types";
 
 import type { Answer, Fields, NameForm } from "./name-dialog.svelte";
 
-export const fieldsOf = (preview: RenamePreviewReply): Fields => ({
-  device: preview.devices.join(", "),
+/** The devices are only shown: a rename is for all of them. */
+export interface RenameFields extends Fields {
+  devices: string;
+}
+
+export const fieldsOf = (preview: RenamePreviewReply): RenameFields => ({
+  devices: preview.devices.join(", "),
   date: preview.date,
   title: preview.title ?? "",
 });
@@ -53,9 +58,9 @@ export function answerOf(
 export async function loadRename(
   path: string,
   elsewhere: string[] = [],
-): Promise<{ form: NameForm; fields: Fields }> {
+): Promise<{ form: NameForm<RenameFields>; fields: RenameFields }> {
   const now = await server.previewRename({ path, date: null, title: null });
-  const form: NameForm = {
+  const form: NameForm<RenameFields> = {
     title: "Rename batch",
     button: "Rename",
     folderNotChanged:

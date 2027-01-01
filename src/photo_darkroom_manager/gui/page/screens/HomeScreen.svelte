@@ -16,8 +16,12 @@
   import { createActing, type Failed } from "$actions/acting";
   import { archive } from "$actions/archive";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
-  import { newBatchForm, startingFields } from "$actions/new-batch";
-  import { loadRename } from "$actions/rename";
+  import {
+    newBatchForm,
+    startingFields,
+    type NewBatchFields,
+  } from "$actions/new-batch";
+  import { loadRename, type RenameFields } from "$actions/rename";
   import { publishing } from "$actions/publish";
   import { SettingsForm } from "$actions/settings-form.svelte";
   import { savedLine } from "$actions/settings-words";
@@ -26,8 +30,9 @@
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Notice } from "$blocks/notice";
-  import BatchNameDialog from "$screens/BatchNameDialog.svelte";
   import BatchScreen from "$screens/BatchScreen.svelte";
+  import NewBatchDialog from "$screens/NewBatchDialog.svelte";
+  import RenameDialog from "$screens/RenameDialog.svelte";
   import Runs from "$screens/Runs.svelte";
   import SettingsScreen from "$screens/SettingsScreen.svelte";
   import TreeScreen from "$screens/TreeScreen.svelte";
@@ -38,7 +43,7 @@
     SetupState,
   } from "$server/types";
   import { foldersDownTo, otherDevices } from "$tree/batch-page";
-  import { devicesOf } from "$tree/folders";
+  import { batchesOf } from "$tree/folders";
   import {
     isIn,
     knownWhereabouts,
@@ -77,7 +82,8 @@
       publish: (path) => session.openPreview(publish, path, nameOf(path)),
       archive: (path) => session.openPreview(archive, path, nameOf(path)),
       rename: openRename,
-      new_batch: async () => openNewBatch(),
+      new_batch: () => openNewBatch(),
+      add_device: (path) => openNewBatch(path),
       open: api.openFolder,
       cull: api.cullFolder,
       edit: api.editFolder,
@@ -88,8 +94,11 @@
     started,
   );
 
-  /** The dialog on show, if one is; the devices to choose, for a new batch. */
-  let naming = $state.raw<{ model: NameDialog; devices?: string[] }>();
+  /** The dialog on show, if one is; the known devices, for a new batch. */
+  let naming = $state.raw<
+    | { of: "new batch"; model: NameDialog<NewBatchFields>; devices: string[] }
+    | { of: "rename"; model: NameDialog<RenameFields> }
+  >();
   let latestNaming = 0;
   /** What was just made or renamed, for the line at the bottom. */
   let made = $state("");
@@ -104,16 +113,28 @@
     },
   };
 
-  function openNewBatch() {
-    if (!darkroom) return;
-    latestNaming += 1;
+  /** *batch*: the one to add devices to; none: a new batch. */
+  async function openNewBatch(batch?: string) {
+    const asked = ++latestNaming;
+    const known = await api.readKnownDevices();
+    // Another dialog or another screen was opened meanwhile.
+    if (asked !== latestNaming || session.view !== "home") return;
     made = "";
-    const devices = devicesOf(darkroom);
-    const fields = startingFields(devices);
+    const fields = startingFields(known, batch);
     naming = {
+      of: "new batch",
       model: new NameDialog(newBatchForm, fields, namingEvents),
-      devices,
+      devices: known.names,
     };
+  }
+
+  /** From the top bar, which has no place of its own for what goes wrong. */
+  async function askForNewBatch() {
+    try {
+      await openNewBatch();
+    } catch (error) {
+      problem = words(error);
+    }
   }
 
   async function openRename(path: string) {
@@ -125,7 +146,10 @@
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
-    naming = { model: new NameDialog(form, fields, namingEvents) };
+    naming = {
+      of: "rename",
+      model: new NameDialog(form, fields, namingEvents),
+    };
   }
 
   function closeNaming() {
@@ -133,7 +157,7 @@
     naming = undefined;
   }
 
-  /** A batch was created or renamed: show it, and say so. */
+  /** A batch was created, renamed or got a device: show it, and say so. */
   async function batchNamed({ path, from, line }: Done) {
     closeNaming();
     // One bar: an ended run's makes way.
@@ -431,7 +455,7 @@
         {lock}
         onRefresh={() => read()}
         onOpenBatch={openBatch}
-        onNewBatch={() => openNewBatch()}
+        onNewBatch={askForNewBatch}
         onSettings={openSettings}
       />
     </div>
@@ -473,12 +497,17 @@
 {/if}
 <!-- As a list, so that a dialog going away never reads the one after it. -->
 {#each naming ? [naming] : [] as shown (shown)}
-  <BatchNameDialog
-    model={shown.model}
-    devices={shown.devices}
-    {lock}
-    onClose={closeNaming}
-  />
+  {#if shown.of === "rename"}
+    <RenameDialog model={shown.model} {lock} onClose={closeNaming} />
+  {:else}
+    <NewBatchDialog
+      model={shown.model}
+      devices={shown.devices}
+      batches={darkroom ? batchesOf(darkroom) : []}
+      {lock}
+      onClose={closeNaming}
+    />
+  {/if}
 {/each}
 <Runs
   {session}

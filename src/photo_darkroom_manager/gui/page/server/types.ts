@@ -3,7 +3,7 @@
 /**
  * What a user can do to a folder, if its kind allows it.
  */
-export type Action = "open" | "new_batch" | "rename" | "tidy" | "cull" | "edit" | "publish" | "archive";
+export type Action = "open" | "new_batch" | "rename" | "add_device" | "tidy" | "cull" | "edit" | "publish" | "archive";
 /**
  * The user's answer to clashes when nothing may be replaced.
  */
@@ -19,6 +19,15 @@ export type MediaKind = "photo" | "video";
  */
 export type StopSkipOrReplace = "stop" | "skip" | "replace";
 
+export interface AddDevicesRequest {
+  path: string;
+  devices: string[];
+}
+export interface AddDevicesRunRequest {
+  path: string;
+  devices: string[];
+  fingerprint: string;
+}
 export interface AppFailedReply {
   message: string;
   detail: string | null;
@@ -153,6 +162,10 @@ export interface ValidationError {
   ctx: {
     [k: string]: unknown;
   };
+}
+export interface KnownDevices {
+  names: string[];
+  main: string | null;
 }
 export interface LookRequest {
   area: "showroom" | "archive";

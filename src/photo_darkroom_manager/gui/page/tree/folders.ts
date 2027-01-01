@@ -32,15 +32,26 @@ export function photosAndVideos(folder: FolderWithActions): number {
   return folder.total ? folder.total.photos + folder.total.videos : 0;
 }
 
-/** The devices that have a folder in some batch, each once, by name. */
-export function devicesOf(darkroom: FolderWithActions): string[] {
-  const devices = new Map<string, string>();
-  const visit = (folder: FolderWithActions) => {
-    if (folder.kind !== "device") folder.children.forEach(visit);
-    else devices.set(folder.name.toLowerCase(), folder.name);
-  };
-  visit(darkroom);
-  return [...devices.values()].sort((a, b) => a.localeCompare(b));
+/** A batch in the list to choose one from. */
+export interface BatchToChoose {
+  path: string;
+  name: string;
+  devices: string[];
+}
+
+/** Every batch with the devices it has, newest first. */
+export function batchesOf(darkroom: FolderWithActions): BatchToChoose[] {
+  return darkroom.children
+    .flatMap((year) => year.children)
+    .filter((folder) => folder.kind === "batch")
+    .map(({ path, name, children }) => ({
+      path,
+      name,
+      devices: children
+        .filter((child) => child.kind === "device")
+        .map((child) => child.name),
+    }))
+    .sort((a, b) => (a.name < b.name ? 1 : -1));
 }
 
 /** What a batch says about photos and videos that lie in no device's folder. */

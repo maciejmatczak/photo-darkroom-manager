@@ -206,3 +206,20 @@ def test_a_new_device_joins_the_settings_and_is_known_at_once(
         f"{WALK}/Phone": "project",
         "2026/2026-11 Forest/Drone": "device",
     }
+
+
+def test_devices_are_added_to_a_batch_by_its_path(client, walk, darkroom_root):
+    known = client.get("/api/new-batch/devices").json()
+    assert known == {"names": ["Camera", "Phone"], "main": None}
+    body = {"path": WALK, "devices": ["Camera", "Drone"]}
+    preview = client.post("/api/add-devices/preview", body).json()
+    assert (preview["new_batch"], preview["adds"]) == (False, ["Drone"])
+
+    answer = client.post(
+        "/api/add-devices/run", body | {"fingerprint": preview["fingerprint"]}
+    )
+
+    assert answer.json() == {"path": WALK, "new_batch": False, "added": ["Drone"]}
+    assert f"{WALK}/Drone" in names(client)
+    gone = client.post("/api/add-devices/preview", body | {"path": "2026/2026-12"})
+    assert gone.status == 409

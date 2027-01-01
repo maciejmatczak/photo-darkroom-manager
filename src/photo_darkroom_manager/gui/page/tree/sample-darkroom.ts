@@ -11,7 +11,7 @@ const WHERE_WORK_IS: Action[] = ["open", "tidy", "cull", "edit", "archive"];
 const ACTIONS: Record<FolderKind, Action[]> = {
   darkroom: ["open", "new_batch"],
   year: ["open"],
-  batch: ["open", "rename", "tidy", "publish", "archive"],
+  batch: ["open", "rename", "add_device", "tidy", "publish", "archive"],
   device: [...WHERE_WORK_IS, "publish"],
   project: ["open", "archive"],
   publish: ["open"],

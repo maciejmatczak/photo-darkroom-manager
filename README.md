@@ -63,7 +63,7 @@ The actions are:
 
 | Action | What it does |
 | --- | --- |
-| New batch | Creates a batch with a device's folder, or adds one to it |
+| New batch | Creates a batch with a folder for each device you tick, or adds devices to one |
 | Rename | Changes a batch's date or title, in the darkroom only |
 | Open | Opens the folder, its album or its folder in the archive |
 | Cull, Edit | Starts your program on the folder |

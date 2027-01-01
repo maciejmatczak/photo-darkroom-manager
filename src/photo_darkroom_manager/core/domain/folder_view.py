@@ -31,6 +31,7 @@ class Action(StrEnum):
     OPEN = "open"
     NEW_BATCH = "new_batch"
     RENAME = "rename"
+    ADD_DEVICE = "add_device"
     TIDY = "tidy"
     CULL = "cull"
     EDIT = "edit"
@@ -72,7 +73,9 @@ _ALLOWS: dict[FolderKind, frozenset[Action]] = {
     FolderKind.DARKROOM: frozenset({_A.OPEN, _A.NEW_BATCH}),
     FolderKind.YEAR: frozenset({_A.OPEN}),
     # Cull and edit are a device's only: a program opens one folder of photos.
-    FolderKind.BATCH: frozenset({_A.OPEN, _A.RENAME, _A.TIDY, _A.ARCHIVE, _A.PUBLISH}),
+    FolderKind.BATCH: frozenset(
+        {_A.OPEN, _A.RENAME, _A.ADD_DEVICE, _A.TIDY, _A.ARCHIVE, _A.PUBLISH}
+    ),
     FolderKind.DEVICE: _WHERE_WORK_IS | {_A.PUBLISH},
     FolderKind.PROJECT: frozenset({_A.OPEN, _A.ARCHIVE}),
     FolderKind.PUBLISH: frozenset({_A.OPEN}),

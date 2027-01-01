@@ -2,7 +2,13 @@
 
 import { expect, test } from "vitest";
 
-import { answerOf as newAnswer, localDate, startingFields } from "./new-batch";
+import {
+  answerOf as newAnswer,
+  chosen,
+  localDate,
+  newBatchForm,
+  startingFields,
+} from "./new-batch";
 import { answerOf as renameAnswer, fieldsOf } from "./rename";
 
 const preview = {
@@ -19,39 +25,68 @@ test("the date starts as today's, on this computer's clock", () => {
   expect(localDate(new Date(2027, 0, 1, 0, 30))).toBe("2027-01-01");
 });
 
-test("only a lone device is chosen unasked", () => {
-  const now = new Date(2026, 10, 2);
+const now = new Date(2026, 10, 2);
 
-  expect(startingFields(["Camera"], now).device).toBe("Camera");
-  expect(startingFields(["Camera", "Phone"], now).device).toBe("");
-  expect(startingFields([], now).device).toBe("");
+test("the main device starts ticked, or the only one there is", () => {
+  const ticked = (names: string[], main: string | null = null) =>
+    startingFields({ names, main }, null, now).make;
+
+  expect(ticked(["Camera", "Phone"], "Camera")).toEqual(["Camera"]);
+  expect(ticked(["Camera"])).toEqual(["Camera"]);
+  expect(ticked(["Camera", "Phone"])).toEqual([]);
+  expect(ticked([])).toEqual([]);
+});
+
+const known = { names: ["Camera", "Phone"], main: "Camera" };
+const forNew = { ...startingFields(known, null, now), other: " Drone " };
+const forLake = { ...startingFields(known, "2026/2026-08 Lake", now) };
+
+test("the devices asked for are those ticked and the one typed", () => {
+  expect(chosen(forNew)).toEqual(["Camera", "Drone"]);
+  expect(chosen({ ...forLake, add: ["Phone"] })).toEqual(["Phone"]);
 });
 
 test("a new device is said, so that a typing mistake is seen", () => {
-  const fields = { device: "Drone", date: "2026-11", title: "" };
-
-  expect(newAnswer(preview, fields).note).toBe(
-    "This makes a new device, Drone.",
-  );
-  expect(newAnswer({ ...preview, new_devices: [] }, fields).note).toBeNull();
-  expect(newAnswer({ ...preview, joins_settings: ["Drone"] }, fields).note).toBe(
+  expect(newAnswer(preview, forNew).note).toBe("This makes a new device, Drone.");
+  expect(newAnswer({ ...preview, new_devices: [] }, forNew).note).toBeNull();
+  expect(newAnswer({ ...preview, joins_settings: ["Drone"] }, forNew).note).toBe(
     "Drone is added to your devices.",
   );
 });
 
-test("a batch that exists gets the device, and the dialog says so first", () => {
-  const fields = { device: "Drone", date: "2026-11", title: "" };
+test("a name that is taken turns into adding devices, and says so first", () => {
   const there = { ...preview, new_batch: false, new_devices: [] };
 
-  expect(newAnswer(there, fields)).toMatchObject({
+  expect(newAnswer(there, forNew)).toMatchObject({
+    title: "Add devices",
+    button: "Add Drone",
+    addsTo: "2026/2026-11",
     note: "This batch exists: Drone is added to it.",
     paths: [{ label: "Makes", path: "2026/2026-11/Drone" }],
     idle: null,
   });
-  expect(newAnswer({ ...there, adds: [] }, fields)).toMatchObject({
+  const both = newAnswer({ ...there, adds: ["Phone", "Drone"] }, forNew);
+  expect(both.button).toBe("Add 2 devices");
+  expect(both.note).toBe("This batch exists: Phone, Drone are added to it.");
+  expect(newAnswer({ ...there, adds: [] }, forNew)).toMatchObject({
     note: null,
-    idle: "This batch has Drone already.",
+    button: "Add device",
+    idle: "This batch has Drone already. Choose a device to add.",
   });
+});
+
+test("a batch chosen from the list needs no note that it exists", () => {
+  const there = { ...preview, new_batch: false, new_devices: [] };
+  expect(newAnswer(there, forLake).note).toBeNull();
+});
+
+test("without a batch or a device chosen there is nothing to ask", async () => {
+  expect(
+    (await newBatchForm.check({ ...forLake, batch: null, add: ["Phone"] })).idle,
+  ).toBe("Choose the batch to add a device to.");
+  expect((await newBatchForm.check(forLake)).idle).toBe(
+    "Choose a device to add.",
+  );
 });
 
 const renaming = {
@@ -66,7 +101,7 @@ const renaming = {
 
 test("rename starts with the name as the core reads it", () => {
   expect(fieldsOf(renaming)).toEqual({
-    device: "Camera, Phone",
+    devices: "Camera, Phone",
     date: "2026-10",
     title: "",
   });

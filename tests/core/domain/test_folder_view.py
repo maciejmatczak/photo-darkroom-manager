@@ -17,6 +17,8 @@ from photo_darkroom_manager.core.domain.folder_view import (
         (FolderKind.DARKROOM, Action.NEW_BATCH, True),
         (FolderKind.BATCH, Action.NEW_BATCH, False),
         (FolderKind.BATCH, Action.RENAME, True),
+        (FolderKind.BATCH, Action.ADD_DEVICE, True),
+        (FolderKind.DEVICE, Action.ADD_DEVICE, False),
         (FolderKind.BATCH, Action.TIDY, True),
         (FolderKind.BATCH, Action.ARCHIVE, True),
         (FolderKind.BATCH, Action.CULL, False),

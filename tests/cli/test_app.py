@@ -871,3 +871,13 @@ def test_a_project_folder_is_archived_but_never_tidied(cli: Cli) -> None:
     assert "Resolve is not one of your devices" in refused.err
     preview = cli("archive", "..", cwd=resolve)
     assert "Project folders: Resolve" in preview.out
+
+
+def test_a_new_batch_without_a_device_is_for_the_main_one(cli: Cli) -> None:
+    nobody = cli("new-batch", "--date", "2027-01")
+    assert nobody.code == 2
+    assert "config set devices" in nobody.err
+    cli("config", "set", "devices", "Phone, Camera")
+    assert cli("new-batch", "--date", "2027-01").code == 0
+    made = cli.roots.darkroom / "2027" / "2027-01"
+    assert [p.name for p in made.iterdir()] == ["Phone"]

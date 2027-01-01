@@ -339,7 +339,7 @@ def test_naming_the_devices_makes_any_other_folder_a_project_folder(
     page.get_by_role("button", name="New batch", exact=True).click()
     dialog = page.get_by_role("dialog")
     dialog.get_by_role("button", name="Another").click()
-    dialog.get_by_role("textbox", name="Device").fill("Drone")
+    dialog.get_by_role("textbox", name="New device's name").fill("Drone")
     expect(dialog.get_by_text("Drone is added to your devices")).to_be_visible()
     dialog.get_by_role("button", name="Create batch").click()
 
