@@ -110,8 +110,6 @@ Tests mirror the source: `core/domain/tidy_recipe.py` is tested in
 `Core` stay at the top of `tests/core/`. Every adapter of a port must pass
 that port's shared tests in `tests/core/ports/`.
 
-`docs/legacy-gui` is the old GUI, kept for reference only.
-
 ## Open work
 
 [TODO.md](TODO.md) is the one list of open work and its order. Put anything

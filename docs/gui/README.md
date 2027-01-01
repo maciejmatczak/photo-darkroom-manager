@@ -1,7 +1,8 @@
 # The GUI
 
-A new window over the core, replacing [the old GUI](../legacy-gui/README.md).
-What the core offers it is in [architecture.md](../architecture.md).
+The desktop window over the core. It replaced the old NiceGUI app, whose last
+version is tagged `last-old-gui`. What the core offers it is in
+[architecture.md](../architecture.md).
 
 | Document | Holds |
 | --- | --- |

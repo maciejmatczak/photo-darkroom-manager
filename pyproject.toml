@@ -53,8 +53,7 @@ path = "hatch_build.py"
 target-version = "py313"
 line-length = 88
 src = ["src"]
-# Parked GUI: reference material only, not source code.
-extend-exclude = ["docs/legacy-gui", "**/node_modules"]
+extend-exclude = ["**/node_modules"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -131,4 +130,4 @@ markers = [
 ]
 
 [tool.ty.src]
-exclude = ["docs/legacy-gui", "**/node_modules"]
+exclude = ["**/node_modules"]

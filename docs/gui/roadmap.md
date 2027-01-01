@@ -48,4 +48,4 @@ the later ones repeat it. Part 1 may change the details.
       never hides the others.
 - [ ] **B7. Replace the old GUI.** Start command, install steps in the README,
       a check of the installed package on Windows, then delete
-      `docs/legacy-gui/`.
+      the old GUI's reference copy.
