@@ -103,3 +103,35 @@ def test_rename_of_a_missing_folder_fails(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         folders.rename(tmp_path / "gone", tmp_path / "GONE")
     assert _names(tmp_path) == []
+
+
+def test_a_finder_finds_a_folder_in_another_letter_case(tmp_path: Path) -> None:
+    (tmp_path / "2026" / "2026-10 walk").mkdir(parents=True)
+    found = folders.FolderFinder(tmp_path).find(tmp_path / "2026" / "2026-10 Walk")
+    assert found == folders.FoundFolder(tmp_path / "2026" / "2026-10 walk")
+
+
+def test_a_finder_finds_nothing_where_there_is_nothing(tmp_path: Path) -> None:
+    found = folders.FolderFinder(tmp_path).find(tmp_path / "2026" / "Walk")
+    assert found == folders.FoundFolder(None)
+
+
+def test_a_finder_names_the_file_in_the_way(tmp_path: Path) -> None:
+    (tmp_path / "2026").write_text("x")
+    found = folders.FolderFinder(tmp_path).find(tmp_path / "2026" / "Walk")
+    assert found == folders.FoundFolder(None, tmp_path / "2026")
+
+
+def test_a_finder_lists_each_folder_once(tmp_path: Path) -> None:
+    (tmp_path / "2026" / "a").mkdir(parents=True)
+    finder = folders.FolderFinder(tmp_path)
+    assert finder.find(tmp_path / "2026" / "a").folder is not None
+    (tmp_path / "2026" / "b").mkdir()
+    assert finder.find(tmp_path / "2026" / "b").folder is None
+
+
+def test_a_finder_cannot_search_a_folder_it_cannot_list(tmp_path: Path) -> None:
+    finder = folders.FolderFinder(tmp_path / "gone")
+    for _ in range(2):  # remembered, and raised again
+        with pytest.raises(FileNotFoundError):
+            finder.find(tmp_path / "gone" / "2026")

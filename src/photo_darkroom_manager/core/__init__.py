@@ -32,6 +32,7 @@ from photo_darkroom_manager.core.application.archiving import (
     ArchiveReport,
 )
 from photo_darkroom_manager.core.application.opening import (
+    NoAreaFolder,
     NoImageFound,
     NotConfigured,
 )
@@ -56,6 +57,10 @@ from photo_darkroom_manager.core.application.starting_batch import (
 from photo_darkroom_manager.core.application.tidying import (
     TidyPreview,
     TidyReport,
+)
+from photo_darkroom_manager.core.application.whereabouts import (
+    AreaFolder,
+    BatchWhereabouts,
 )
 from photo_darkroom_manager.core.compose import (
     Core,
@@ -140,9 +145,11 @@ __all__ = [
     "ArchiveClash",
     "ArchivePreview",
     "ArchiveReport",
+    "AreaFolder",
     "AreaUnreachable",
     "AreasOverlap",
     "BatchDate",
+    "BatchWhereabouts",
     "CommandTemplate",
     "Core",
     "Counts",
@@ -159,6 +166,7 @@ __all__ = [
     "NameChange",
     "LinkedOutside",
     "NameTaken",
+    "NoAreaFolder",
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",

@@ -32,6 +32,7 @@ from photo_darkroom_manager.core.application.renaming import Renaming
 from photo_darkroom_manager.core.application.setting_up import SettingUp
 from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.application.tidying import Tidying
+from photo_darkroom_manager.core.application.whereabouts import Whereabouts
 from photo_darkroom_manager.core.compose.app_folders import (
     data_folder,
     logs_folder,
@@ -63,6 +64,7 @@ class Core:
     starting_batch: StartingBatch
     overview: Overview
     opening: Opening
+    whereabouts: Whereabouts
 
 
 def open_setup(config_dir: Path | None = None) -> SettingUp:
@@ -120,7 +122,15 @@ def build_core(
             culling=settings.cull_command is not None,
             editing=settings.edit_command is not None,
         ),
-        opening=Opening(darkroom, apps, settings.cull_command, settings.edit_command),
+        opening=Opening(
+            darkroom,
+            apps,
+            settings.cull_command,
+            settings.edit_command,
+            showroom,
+            archive,
+        ),
+        whereabouts=Whereabouts(darkroom, showroom, archive),
     )
 
 

@@ -1,6 +1,7 @@
 """Opening: handing a folder to the file manager, a cull app or an edit app.
 
-All three hand a folder to another program and read nothing back: no
+The file manager also shows a batch's album in the showroom and its folder
+in the archive. All of these hand a folder to another program and read nothing back: no
 preview, no plan, no report, nothing changes on disk. Each call gives back
 the folder's path spelled as on disk, for the client to show. The use case
 renders the user's command template for the folder; the port is given a
@@ -15,6 +16,11 @@ with ``NoImageFound``, both before any program starts. A program that
 fails to start is the port's ``AppFailed``, not a refusal. The first
 image is looked up only when the template uses it: the first by name
 directly in the folder, else the first by name in its ``PHOTOS`` (8j).
+
+An album or archive folder is asked for by the batch's darkroom path; the
+folder is found by the same-name rule. An area that cannot be reached is an
+``AreaUnreachable``, a folder that is not there a ``NoAreaFolder``; no folder
+is ever made in order to show it.
 """
 
 from __future__ import annotations
@@ -23,6 +29,8 @@ from pathlib import Path
 
 import structlog
 
+from photo_darkroom_manager.core.domain.archive import Archive
+from photo_darkroom_manager.core.domain.batch import Batch
 from photo_darkroom_manager.core.domain.command_template import (
     FIRST_IMAGE,
     FOLDER,
@@ -30,15 +38,22 @@ from photo_darkroom_manager.core.domain.command_template import (
 )
 from photo_darkroom_manager.core.domain.darkroom import (
     PHOTOS_FOLDER,
+    BatchFolder,
     Darkroom,
     own_folder_in,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.media import is_image
 from photo_darkroom_manager.core.domain.refusal import Refusal
+from photo_darkroom_manager.core.domain.settings import (
+    AreaUnreachable,
+    require_reachable,
+)
+from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.filesystem.folders import FolderFinder
 from photo_darkroom_manager.core.ports.external_apps import ExternalApps
 
-__all__ = ["NoImageFound", "NotConfigured", "Opening"]
+__all__ = ["NoAreaFolder", "NoImageFound", "NotConfigured", "Opening"]
 
 log = structlog.get_logger(__name__)
 
@@ -61,6 +76,15 @@ class NoImageFound(Refusal):
         self.path = path
 
 
+class NoAreaFolder(Refusal):
+    """The batch has no folder in the showroom or archive to show."""
+
+    def __init__(self, area: str, path: DarkroomPath, message: str) -> None:
+        super().__init__(message)
+        self.area = area
+        self.path = path
+
+
 class Opening:
     """Opens folders of one darkroom in other programs.
 
@@ -69,6 +93,8 @@ class Opening:
         apps: Starts programs and shows folders.
         cull_command: How to open a folder for culling; ``None``: off.
         edit_command: How to open a folder for editing; ``None``: off.
+        showroom: Where each batch's album belongs.
+        archive: Where each batch is kept.
     """
 
     def __init__(
@@ -77,8 +103,12 @@ class Opening:
         apps: ExternalApps,
         cull_command: CommandTemplate | None,
         edit_command: CommandTemplate | None,
+        showroom: Showroom,
+        archive: Archive,
     ) -> None:
         self.darkroom = darkroom
+        self.showroom = showroom
+        self.archive = archive
         self.apps = apps
         self.cull_command = cull_command
         self.edit_command = edit_command
@@ -105,11 +135,69 @@ class Opening:
         log.info("open", path=path.as_posix())
         return path
 
+    def album_in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
+        """Show the album of the batch at *path* in the file manager.
+
+        Raises:
+            NotABatch: *path* is not a batch.
+            AreaUnreachable: The showroom is not there.
+            NoAreaFolder: The showroom has no such album.
+            AppFailed: The file manager cannot be started.
+        """
+        path = self.darkroom.spelled_as_on_disk(path)
+        batch = self.darkroom.batch_at(path)
+        missing = f"there is no album for {batch.name} in the showroom yet"
+        self._show_in_area(
+            "showroom", self.showroom.root, self.showroom.path_for(batch), path, missing
+        )
+        return path
+
+    def archive_folder_in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
+        """Show the archive folder of the batch at *path* in the file manager.
+
+        Raises:
+            NotABatch: *path* is not a batch.
+            AreaUnreachable: The archive is not there.
+            NoAreaFolder: The archive holds nothing of this batch.
+            AppFailed: The file manager cannot be started.
+        """
+        path = self.darkroom.spelled_as_on_disk(path)
+        batch: Batch = self.darkroom.batch_at(path)
+        missing = f"nothing of {batch.device}'s {batch.name} is in the archive yet"
+        wanted = self.archive.path_for(BatchFolder(batch))
+        self._show_in_area("archive", self.archive.root, wanted, path, missing)
+        return path
+
+    def _show_in_area(
+        self,
+        area: str,
+        root: Path,
+        wanted: Path,
+        path: DarkroomPath,
+        missing: str,
+    ) -> None:
+        require_reachable(area, root)
+        try:
+            found = FolderFinder(root).find(wanted)
+        except OSError:
+            raise AreaUnreachable(area, root) from None
+        if found.file_in_the_way is not None:
+            raise NoAreaFolder(
+                area,
+                path,
+                f"a file is where a folder should be: {found.file_in_the_way}",
+            )
+        if found.folder is None:
+            raise NoAreaFolder(area, path, f"{missing}: {wanted}")
+        self.apps.show_folder(found.folder)
+        log.info("open", area=area, path=path.as_posix())
+
     def for_culling(self, path: DarkroomPath) -> DarkroomPath:
         """Open the folder at *path* in the culling app.
 
         Raises:
             NotConfigured: No culling command is set.
+            NoSuchFolder: There is no folder at *path*.
             TemplateBroken: The command cannot be rendered.
             NoImageFound: The command needs an image the folder lacks.
             AppFailed: The program cannot be started, or exits at once.
@@ -131,7 +219,7 @@ class Opening:
         if template is None:
             raise NotConfigured(what)
         path = self.darkroom.spelled_as_on_disk(path)
-        folder = self.darkroom.on_disk(path)
+        folder = self.darkroom.require_folder(path)
         values = {FOLDER: folder}
         if FIRST_IMAGE in template.tokens:
             values[FIRST_IMAGE] = self._first_image(path, folder)

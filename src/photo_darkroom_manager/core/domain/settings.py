@@ -72,9 +72,14 @@ def require_reachable(area: str, root: Path) -> None:
     now; called when the use case is asked, never when menus are drawn.
 
     Raises:
-        AreaUnreachable: *root* is missing or not a folder.
+        AreaUnreachable: *root* is missing, not a folder, or the system will
+            not say (a network drive that refuses).
     """
-    if not root.is_dir():
+    try:
+        reachable = root.is_dir()
+    except OSError:
+        reachable = False
+    if not reachable:
         raise AreaUnreachable(area, root)
 
 

@@ -224,6 +224,19 @@ class Darkroom:
             raise NoSuchFolder(path)
         return folder
 
+    def batch_folders(self) -> list[DarkroomPath]:
+        """Every folder shown as a batch (``DEVICE/YEAR/BATCH``), by path;
+        ``batch_at`` says whether its name is a batch's."""
+        found: list[DarkroomPath] = []
+        for device in sorted(_folder_names(self.root)):
+            for year in sorted(_folder_names(self.root / device)):
+                if kind_of_child(FolderKind.DEVICE, year) is not FolderKind.YEAR:
+                    continue
+                for name in sorted(_folder_names(self.root / device / year)):
+                    if kind_of_child(FolderKind.YEAR, name) is FolderKind.BATCH:
+                        found.append(DarkroomPath(PurePosixPath(device, year, name)))
+        return found
+
     def require_inside(self, path: DarkroomPath) -> None:
         """Refuse *path* when a folder on the way is a link leading out of
         the darkroom, so nothing is ever made outside it.

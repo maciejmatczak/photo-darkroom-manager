@@ -21,3 +21,8 @@ def test_a_path_keeps_its_parts() -> None:
 def test_text_that_could_leave_the_darkroom_is_refused(text: str) -> None:
     with pytest.raises(ValueError, match="inside the darkroom"):
         darkroom_path(text)
+
+
+def test_a_null_character_is_refused() -> None:
+    with pytest.raises(ValueError):
+        darkroom_path("Camera/a\0b")

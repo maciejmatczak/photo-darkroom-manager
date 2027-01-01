@@ -186,3 +186,21 @@ def test_the_publish_folder_is_spelled_as_on_disk(tmp_path: Path) -> None:
     folder.mkdir(parents=True)
     batch = Batch.named("Camera", "2026-10 Walk")
     assert str(Darkroom(tmp_path).publish_folder(batch)) == str(folder)
+
+
+def test_batch_folders_are_those_shown_as_batches(tmp_path: Path) -> None:
+    for folder in (
+        "Phone/2026/2026-10 Walk",
+        "Camera/2026/2026-10-12 Walk/PHOTOS",
+        "Camera/2026/2026-10 Łąka",
+        "Camera/2026/holiday pics",
+        "Camera/misc/2026-10 Not in a year",
+    ):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / "Camera" / "2026" / "2026-11 a file").write_text("x")
+
+    assert [p.as_posix() for p in Darkroom(tmp_path).batch_folders()] == [
+        "Camera/2026/2026-10 Łąka",
+        "Camera/2026/2026-10-12 Walk",
+        "Phone/2026/2026-10 Walk",
+    ]

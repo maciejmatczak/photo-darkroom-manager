@@ -1,4 +1,5 @@
-"""Creating and renaming folders, hiding what each OS does differently.
+"""Creating, renaming and finding folders, hiding what each OS does
+differently.
 
 Promises: ``create`` and ``rename`` create missing parent folders; neither
 replaces or merges into a folder or file already at the new path (a
@@ -6,6 +7,8 @@ replaces or merges into a folder or file already at the new path (a
 of a name works on every system, through a temporary name; a folder
 rename is one atomic step on one drive and never copies data. Any other
 failure is the OS's ``OSError``, with the folder left where it was.
+A ``FolderFinder`` changes nothing: it finds a folder by the same-name rule
+and lists each folder on the way only once, however often it is asked.
 """
 
 from __future__ import annotations
@@ -13,11 +16,72 @@ from __future__ import annotations
 import errno
 import os
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
-from photo_darkroom_manager.core.filesystem.names import same_name
+from photo_darkroom_manager.core.filesystem.names import find_same_name, same_name
 
-__all__ = ["create", "rename"]
+__all__ = ["FolderFinder", "FoundFolder", "create", "rename"]
+
+
+@dataclass(frozen=True)
+class FoundFolder:
+    """What a search for a folder came to.
+
+    Args:
+        folder: The folder, spelled as on disk; ``None`` when there is none.
+        file_in_the_way: A file that stands where the folder, or one on the
+            way to it, would be.
+    """
+
+    folder: Path | None
+    file_in_the_way: Path | None = None
+
+
+class FolderFinder:
+    """Finds folders below *root*, remembering what it has listed.
+
+    One finder answers from one reading of the disk: make a new one to see
+    changes. It lists folders instead of asking about each path, so many
+    searches below the same folders stay quick, on a network drive too.
+    """
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self._listings: dict[Path, tuple[list[str], list[str]] | OSError] = {}
+
+    def find(self, wanted: Path) -> FoundFolder:
+        """The folder that is *wanted*, a path below the root.
+
+        Raises:
+            OSError: A folder on the way, the root included, cannot be listed.
+        """
+        folder = self.root
+        for part in wanted.relative_to(self.root).parts:
+            folders, files = self._listing(folder)
+            name = find_same_name(folders, part)
+            if name is None:
+                file = find_same_name(files, part)
+                return FoundFolder(None, folder / file if file else None)
+            folder = folder / name
+        return FoundFolder(folder)
+
+    def _listing(self, folder: Path) -> tuple[list[str], list[str]]:
+        """The names of the folders and of the files directly in *folder*."""
+        if folder not in self._listings:
+            try:
+                folders: list[str] = []
+                files: list[str] = []
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        (folders if entry.is_dir() else files).append(entry.name)
+                self._listings[folder] = (folders, files)
+            except OSError as error:
+                self._listings[folder] = error
+        listing = self._listings[folder]
+        if isinstance(listing, OSError):
+            raise listing
+        return listing
 
 
 def create(folder: Path, *, exist_ok: bool = False) -> None:
