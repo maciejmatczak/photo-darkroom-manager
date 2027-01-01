@@ -8,10 +8,16 @@ after the file a run is on. The server asks the window for a folder
 (``RunningServer.folders``) and gets the system's folder dialog. The browser
 engine runs in private mode, so it keeps no profile: pywebview gives it a
 temporary folder and deletes it when the window closes.
+
+A window that cannot start says why in a system message box, as it has no
+console: a program started from a shortcut would otherwise just not appear. On
+Windows without the WebView2 Runtime pywebview would open a blank window on the
+old Internet Explorer engine, so that counts as not starting.
 """
 
 from __future__ import annotations
 
+import ctypes
 import os
 import sys
 import threading
@@ -19,6 +25,7 @@ from pathlib import Path
 
 import structlog
 import webview
+from webview.guilib import initialize as load_window_library
 
 from photo_darkroom_manager.core import configure_logging
 from photo_darkroom_manager.server import RunningServer, start_server
@@ -28,17 +35,44 @@ __all__ = ["main"]
 
 log = structlog.get_logger(__name__)
 
+_WEBVIEW2_ADDRESS = "https://developer.microsoft.com/microsoft-edge/webview2/"
+_ERROR_ICON = 0x10
+
 
 def main() -> None:
     """Show the window until the user closes it."""
     _give_output_somewhere_to_go()
-    configure_logging(console_level="WARNING")
+    log_file = None
     try:
+        log_file = configure_logging(console_level="WARNING")
+        _require_webview2()
         _show_window()
-    except Exception:
-        # Without a console, the log is the only place left to say why.
+    except Exception as error:
         log.exception("window_failed")
+        _say_why_it_failed(error, log_file)
         raise
+
+
+def _require_webview2() -> None:
+    """On Windows, fail rather than show a page the old engine cannot draw."""
+    if sys.platform != "win32":
+        return
+    if load_window_library().renderer != "edgechromium":
+        raise RuntimeError(
+            "The Microsoft Edge WebView2 Runtime is not installed. Get it from "
+            f"{_WEBVIEW2_ADDRESS} and start Darkroom again."
+        )
+
+
+def _say_why_it_failed(error: Exception, log_file: Path | None) -> None:
+    """Show *error* to the user; *log_file* holds the details, if there is one."""
+    message = f"Darkroom stopped because of an error.\n\n{error}"
+    if log_file:
+        message += f"\n\nDetails are in {log_file}"
+    if sys.platform == "win32":
+        ctypes.windll.user32.MessageBoxW(None, message, "Darkroom", _ERROR_ICON)
+    else:
+        print(message, file=sys.stderr)
 
 
 def _show_window() -> None:
