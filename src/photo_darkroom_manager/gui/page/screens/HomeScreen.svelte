@@ -16,7 +16,7 @@
   import { createActing, type Failed } from "$actions/acting";
   import { archive } from "$actions/archive";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
-  import { devicesOf, newBatchForm, startingFields } from "$actions/new-batch";
+  import { newBatchForm, startingFields } from "$actions/new-batch";
   import { loadRename } from "$actions/rename";
   import { publishing } from "$actions/publish";
   import { SettingsForm } from "$actions/settings-form.svelte";
@@ -37,9 +37,10 @@
     SaveSettingsReply,
     SetupState,
   } from "$server/types";
-  import { foldersDownTo } from "$tree/batch-page";
+  import { foldersDownTo, otherDevices } from "$tree/batch-page";
+  import { devicesOf } from "$tree/folders";
   import {
-    albumSharedWith,
+    isIn,
     knownWhereabouts,
     LOOKING,
     type Whereabouts,
@@ -51,7 +52,9 @@
   let reading = $state(false);
   let problem = $state("");
 
-  const publish = publishing((path) => albumSharedWith(whereabouts, path));
+  const publish = publishing((path) =>
+    darkroom ? otherDevices(darkroom, path) : [],
+  );
 
   const session = new Session({ tidy, publish, archive }, api, {
     runEnded: (run) => {
@@ -63,7 +66,7 @@
   });
 
   const nameOf = (path: string) =>
-    (darkroom && foldersDownTo(darkroom, path).at(-1)?.name) || path;
+    (darkroom && foldersDownTo(darkroom, path).at(-1)?.title) || path;
 
   const failures = new SvelteMap<string, Failed>();
   const started = new SvelteSet<string>();
@@ -74,7 +77,7 @@
       publish: (path) => session.openPreview(publish, path, nameOf(path)),
       archive: (path) => session.openPreview(archive, path, nameOf(path)),
       rename: openRename,
-      new_batch: async (path) => openNewBatch(nameOf(path)),
+      new_batch: async () => openNewBatch(),
       open: api.openFolder,
       cull: api.cullFolder,
       edit: api.editFolder,
@@ -101,12 +104,12 @@
     },
   };
 
-  function openNewBatch(device?: string) {
+  function openNewBatch() {
     if (!darkroom) return;
     latestNaming += 1;
     made = "";
     const devices = devicesOf(darkroom);
-    const fields = startingFields(devices, device);
+    const fields = startingFields(devices);
     naming = {
       model: new NameDialog(newBatchForm, fields, namingEvents),
       devices,
@@ -115,7 +118,10 @@
 
   async function openRename(path: string) {
     const asked = ++latestNaming;
-    const { form, fields } = await loadRename(path);
+    const elsewhere = (["showroom", "archive"] as const).filter((area) =>
+      isIn(whereabouts, path, area),
+    );
+    const { form, fields } = await loadRename(path, elsewhere);
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
@@ -376,7 +382,9 @@
    * the tree, as it was left.
    */
   function leaveIfGone(path: string) {
-    if (path === batchPath && darkroom && !foldersDownTo(darkroom, path).length) {
+    if (batchPath === null || !darkroom) return;
+    const ofThisBatch = path === batchPath || path.startsWith(`${batchPath}/`);
+    if (ofThisBatch && !foldersDownTo(darkroom, batchPath).length) {
       backToTree();
     }
   }

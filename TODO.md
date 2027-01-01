@@ -5,10 +5,10 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Next
 
-- [ ] **The event on top**: the darkroom becomes `YEAR/BATCH/DEVICE`, with a
-      device filter and new batch for several devices. Comes first: every
-      other change would build on the old layout. The decision and the steps
-      are in [event-first.md](docs/event-first.md).
+- [ ] **The event on top**: the darkroom is `YEAR/BATCH/DEVICE` now. Left:
+      actions on a whole batch, devices in the settings, new batch for several
+      devices, and a device filter: steps 2 to 5 of
+      [event-first.md](docs/event-first.md). All are one release.
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development
       computer cannot. It runs all tests on both, with the real window on
@@ -47,18 +47,16 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] A folder with only empty folders left in it cannot be archived away:
       there is nothing to move, so nothing removes them. This can follow an
       archive run that could not remove a folder.
-- [ ] Archiving a whole batch leaves its empty `DEVICE/YEAR/` folders in the
-      darkroom. Remove them, or hide empty ones in the overview?
+- [ ] Archiving a batch's last device leaves an empty batch and year in the
+      darkroom: step 2 of [event-first.md](docs/event-first.md).
 - [ ] Let the user hide a folder from the app, for example with a
       `.darkroom-ignore` file in it.
 - [ ] Open the archive folder of a folder inside a batch. The old GUI offered
-      it (and one in the showroom); the window does for a batch only.
+      it (and one in the showroom); the window does for a batch and a device.
 - [ ] Tidy: a video in a subfolder of `PHOTOS`, or a photo in one of `VIDEOS`,
       is left alone. How can it move without losing its folders?
-- [ ] Tidy: do files in a subfolder of a batch belong in that subfolder's
-      `PHOTOS` and `VIDEOS`, or in the batch's own?
-- [ ] An album counts as shared only with devices whose batch is still in the
-      darkroom. Should a device whose batch is already archived be named too?
+- [ ] Tidy: do files in a subfolder of a device's folder belong in that
+      subfolder's `PHOTOS` and `VIDEOS`, or in the device's own?
 - [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
       photo of its own by its extension. Should such files be other files?
 

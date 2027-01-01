@@ -10,7 +10,7 @@ from conftest import Roots, write_config
 
 from photo_darkroom_manager.cli import run
 
-BATCH = "Camera/2026/2026-10 Walk"
+CAMERA = "2026/2026-10 Walk/Camera"
 
 
 @dataclass(frozen=True)
@@ -50,7 +50,7 @@ class Cli:
         )
         return Run(code, out.getvalue(), err.getvalue())
 
-    def batch(self, *files: str, node_id: str = BATCH) -> Path:
+    def folder(self, *files: str, node_id: str = CAMERA) -> Path:
         path = self.roots.darkroom / node_id
         path.mkdir(parents=True, exist_ok=True)
         for name in files:

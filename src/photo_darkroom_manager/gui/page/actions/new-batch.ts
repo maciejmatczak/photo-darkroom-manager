@@ -2,12 +2,9 @@
 // with. The one module of the page that knows what starting a batch is.
 
 import * as server from "$server/api";
-import type { FolderWithActions, NewBatchPreviewReply } from "$server/types";
+import type { NewBatchPreviewReply } from "$server/types";
 
 import type { Answer, Fields, NameForm } from "./name-dialog.svelte";
-
-export const devicesOf = (darkroom: FolderWithActions): string[] =>
-  darkroom.children.filter((f) => f.kind === "device").map((f) => f.name);
 
 const two = (n: number) => String(n).padStart(2, "0");
 
@@ -15,14 +12,28 @@ const two = (n: number) => String(n).padStart(2, "0");
 export const localDate = (now: Date): string =>
   `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 
-/** *device* is the one asked for; without it, the only one there is. */
-export function startingFields(
-  devices: string[],
-  device: string | undefined,
-  now = new Date(),
-): Fields {
-  const only = devices.length === 1 ? devices[0] : undefined;
-  return { device: device ?? only ?? "", date: localDate(now), title: "" };
+/** A device is chosen unasked only when there is just one. */
+export function startingFields(devices: string[], now = new Date()): Fields {
+  const only = devices.length === 1 ? devices[0] : "";
+  return { device: only, date: localDate(now), title: "" };
+}
+
+const request = ({ device, date, title }: Fields) => ({
+  devices: [device],
+  date,
+  title,
+});
+
+/** What must be seen before the button is pressed. */
+function notes({ new_batch, adds, new_devices }: NewBatchPreviewReply) {
+  const said = [];
+  if (!new_batch && adds.length) {
+    said.push(`This batch exists: ${adds.join(", ")} is added to it.`);
+  }
+  if (new_devices.length) {
+    said.push(`This makes a new device, ${new_devices.join(", ")}.`);
+  }
+  return said;
 }
 
 export function answerOf(
@@ -30,17 +41,25 @@ export function answerOf(
   fields: Fields,
 ): Answer {
   return {
-    paths: [{ label: "Makes", path: preview.path }],
-    note: preview.new_device
-      ? `This makes a new device, ${preview.device}.`
-      : null,
-    idle: null,
+    paths: preview.adds.map((device) => ({
+      label: "Makes",
+      path: `${preview.path}/${device}`,
+    })),
+    note: notes(preview).join(" ") || null,
+    idle: preview.adds.length
+      ? null
+      : `This batch has ${preview.devices.join(", ")} already.`,
     async run() {
-      const { path } = await server.createBatch({
-        ...fields,
+      const { path, new_batch, added } = await server.createBatch({
+        ...request(fields),
         fingerprint: preview.fingerprint,
       });
-      return { path, from: null, line: (name) => `${name} created` };
+      return {
+        path,
+        from: null,
+        line: (name) =>
+          new_batch ? `${name} created` : `${added.join(", ")} added to ${name}`,
+      };
     },
   };
 }
@@ -52,6 +71,6 @@ export const newBatchForm: NameForm = {
     "The folder could not be created. Check that the darkroom can be " +
     "written to, then try again.",
   async check(fields) {
-    return answerOf(await server.previewNewBatch(fields), fields);
+    return answerOf(await server.previewNewBatch(request(fields)), fields);
   },
 };

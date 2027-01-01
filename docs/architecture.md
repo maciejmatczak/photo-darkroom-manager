@@ -86,7 +86,7 @@ if not state.ready:
     raise SystemExit("not set up")
 core = build_core(setup.current())
 
-path = darkroom_path("Camera/2026/2026-10 Walk")
+path = darkroom_path("2026/2026-10 Walk/Camera")
 preview = core.tidying.prepare(path)
 if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
     report = core.tidying.run(
@@ -103,18 +103,17 @@ path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
 `core.opening`'s answers carry that spelling. Show those, not the typed one.
 
 `core.overview` reads the darkroom as a `FolderView` tree, and a report's
-`changed` names the folders to read again. `core.whereabouts` says which
-batches the showroom and archive hold; it is a question of its own, so a slow
-or missing drive never holds up the tree. `core.opening` opens a folder, an
-album or a batch's archive folder in another program. None of these has a
-preview. `core.run_status` says whether a changing run is going on, in this
-process or another, and since when; asking changes nothing.
+`changed` names the folders to read again. `core.whereabouts` says which batches
+the showroom and archive hold; it is a question of its own, so a slow or missing
+drive never holds up the tree. `core.opening` opens a folder, an album, or the
+archive folder of a batch or a folder in it, in another program. None of these
+has a preview. `core.run_status` says whether a changing run is going on, in
+this process or another, and since when; asking changes nothing.
 
-`core.opening` also opens one side of a publish clash, named by the batch and
-the file's name, never by a full path. The system's "open" would run a
-program or a script, so only photos and videos are opened; any other file is
-shown in its folder.
-`open_setup()` works before there are settings.
+`core.opening` also opens one side of a publish clash, named by the device's
+folder and the file's name, never by a full path. The system's "open" would run
+a program or a script, so only photos and videos are opened; any other file is
+shown in its folder. `open_setup()` works before there are settings.
 
 ## Composition root
 

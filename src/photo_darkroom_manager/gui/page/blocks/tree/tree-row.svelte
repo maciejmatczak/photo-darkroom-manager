@@ -9,7 +9,7 @@
   import { AREAS } from "$blocks/area/areas";
   import { Icon, type IconName } from "$blocks/icon";
   import { rowButtons, type Slot } from "$tree/buttons";
-  import { whyNotABatch } from "$tree/folders";
+  import { looseWords, whyNotRecognised } from "$tree/folders";
   import type { FolderKind } from "$server/types";
   import type { Row } from "$tree/rows";
   import type { Whereabouts } from "$tree/whereabouts";
@@ -57,12 +57,12 @@
       : KIND_ICONS[folder.kind],
   );
 
-  // Higher levels stand out more; what is inside a batch stands back.
+  // Higher levels stand out more; what is in a device's folder stands back.
   const LOOKS = {
     darkroom: "",
-    device: "bg-accent text-[18px]",
-    year: "bg-muted",
-    batch: "",
+    year: "bg-accent text-[18px]",
+    batch: "bg-muted",
+    device: "",
     publish: "text-muted-foreground text-[14px]",
     bucket: "text-muted-foreground text-[14px]",
     subfolder: "text-muted-foreground text-[14px]",
@@ -81,9 +81,14 @@
         <span class="w-8 flex-none"></span>
       {/if}
     {/each}
+    {#if area === "darkroom" && looseWords(folder)}
+      <span class="text-darkroom text-[13px] leading-tight">
+        {looseWords(folder)}
+      </span>
+    {/if}
     {#if area === "darkroom" && folder.kind === "unrecognised"}
       <span class="text-muted-foreground text-[13px] leading-tight">
-        {whyNotABatch(row.parent)}
+        {whyNotRecognised(row.parent)}
       </span>
     {/if}
   </div>
@@ -122,7 +127,7 @@
     <Icon
       name={icon}
       class={[
-        folder.kind === "device" ? "size-5.75" : "size-4.5",
+        folder.kind === "year" ? "size-5.75" : "size-4.5",
         folder.kind === "unrecognised" && "text-darkroom",
       ]}
     />

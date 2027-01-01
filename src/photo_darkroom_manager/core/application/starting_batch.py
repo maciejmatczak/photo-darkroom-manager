@@ -1,33 +1,42 @@
-"""Starting a batch: creating a new batch folder for a device.
+"""Starting a batch: making its folder, with a folder for each device.
 
-The batch is what the user asked for: a device, a date and maybe a
-title. A device name that is an existing device's, ignoring case, is
-that device, spelled as on disk; any other name is a new device, a
-folder at the top of the darkroom that every device list shows from then
-on, so the user is asked first. A new batch gets its ``PUBLISH`` folder.
+What the user asked for is a date, maybe a title, and one device or more. The
+folders that are missing are made: for a batch that is not there yet the batch
+and every device's folder, for one that is there only the new devices'. So
+adding a device to a batch is the same request. Each new device folder gets
+its ``PUBLISH``. A device's name that is a known one's, ignoring case, is that
+device, spelled as on disk; any other is a new device, and the user is asked
+first, as it may be a typing mistake. The user is asked too before a batch
+that exists gets a device: the name may have been taken for a free one.
 
 Promises: ``prepare`` changes nothing; it refuses a name that cannot be
-a batch's (``InvalidName``), and a batch name already taken in its year,
-or a file where the device or year folder must go (``NameTaken``),
-names compared ignoring case. ``run`` holds the run lock, plans again
-under it, and refuses with ``PlanChanged`` before changing anything
-when the plan is not the one agreed.
+a batch's or a device's, or no device at all (``InvalidName``), and a file
+where a folder must go (``NameTaken``), names compared ignoring case.
+``run`` holds the run lock, plans again under it, and refuses with
+``PlanChanged`` before changing anything when the plan is not the one
+agreed. Asking for what is there already changes nothing.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 import structlog
 
-from photo_darkroom_manager.core.domain.batch import Batch, BatchDate
+from photo_darkroom_manager.core.domain.batch import (
+    Batch,
+    BatchDate,
+    DeviceFolder,
+    InvalidName,
+)
 from photo_darkroom_manager.core.domain.darkroom import Darkroom, NameTaken
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.runs import PlanChanged, exclusive
 from photo_darkroom_manager.core.filesystem import folders
-from photo_darkroom_manager.core.filesystem.names import find_same_name
+from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 __all__ = ["NewBatchPreview", "NewBatchReport", "StartingBatch"]
@@ -43,18 +52,30 @@ class NewBatchPreview:
     """What starting a batch will do: the whole plan.
 
     Args:
-        path: Where the batch will be.
-        new_device: True when the device folder does not exist yet.
-        batch: What was asked, under the device's spelling on disk.
-        fingerprint: Of the path and ``new_device``; ``run`` needs it back.
-        needs_confirmation: True when a new device would be created.
+        path: The batch: where it will be, or is.
+        batch: What was asked.
+        new_batch: True when the batch does not exist yet.
+        devices: The devices asked for, each once, as spelled on disk.
+        adds: Those of them that get a folder.
+        new_devices: Those of them that no batch in the darkroom has yet.
+        fingerprint: Of what will be made; ``run`` needs it back.
+        needs_confirmation: True when a new device would be made, or a batch
+            that exists would get a device.
     """
 
     path: DarkroomPath
-    new_device: bool
     batch: Batch
+    new_batch: bool
+    devices: tuple[str, ...]
+    adds: tuple[str, ...]
+    new_devices: tuple[str, ...]
     fingerprint: Fingerprint
     needs_confirmation: bool
+
+    @property
+    def unchanged(self) -> bool:
+        """True when the batch has every device asked for already."""
+        return not self.adds
 
 
 @dataclass(frozen=True)
@@ -62,20 +83,25 @@ class NewBatchReport:
     """What starting a batch did.
 
     Args:
-        path: The new batch.
-        changed: The folder to read again: the year, or the device when
-            the year is new, or the darkroom when the device is new.
+        path: The batch.
+        new_batch: True when it was made; else it was there.
+        added: The devices that got a folder.
+        changed: The folder to read again: the batch, or the year when the
+            batch is new, or the darkroom when the year is; none when nothing
+            changed.
     """
 
     path: DarkroomPath
+    new_batch: bool
+    added: tuple[str, ...]
     changed: tuple[DarkroomPath, ...]
 
 
 class StartingBatch:
-    """Starts batches in one darkroom.
+    """Starts batches in one darkroom, and adds devices to them.
 
     Args:
-        darkroom: The darkroom: its devices and its layout.
+        darkroom: The darkroom: its batches, devices and layout.
         run_lock: Keeps changing runs from overlapping.
     """
 
@@ -84,78 +110,111 @@ class StartingBatch:
         self.run_lock = run_lock
 
     def prepare(
-        self, device: str, date: BatchDate, title: str | None = None
+        self, devices: Sequence[str], date: BatchDate, title: str | None = None
     ) -> NewBatchPreview:
-        """Where a batch of *device* on *date* would be; nothing changes.
+        """What a batch on *date* for *devices* would need made; nothing
+        changes.
 
         Raises:
-            InvalidName: The device or title cannot be part of a path, or
-                the device has the name of a darkroom folder.
-            NameTaken: The batch's name is taken in its year, or a file is
-                where the device or year folder must go.
-            LinkedOutside: The device or year folder is a link leading out
-                of the darkroom.
+            InvalidName: A device or the title cannot be part of a path, a
+                device has the name of a darkroom folder, or no device is
+                given.
+            NameTaken: A file is where the year, the batch or a device's
+                folder must go.
+            LinkedOutside: A folder on the way is a link leading out of the
+                darkroom.
         """
-        known = self.darkroom.device_named(device)
-        batch = Batch.new(known or device, date, title)
-        path = self.darkroom.path_for(batch)
-        self._refuse_taken(path)
-        self.darkroom.require_inside(path)
-        new_device = known is None
+        batch = Batch.new(date, title)
+        path = self.darkroom.spelled_as_on_disk(self.darkroom.path_for(batch))
+        there = self.darkroom.devices_in(path)
+        asked: list[str] = []
+        new_devices: list[str] = []
+        for typed in _each_once(devices):
+            name = typed.strip()
+            known = find_same_name(there, name) or self.darkroom.device_named(name)
+            folder = DeviceFolder(batch, known or name)
+            self.darkroom.path_for_device(folder)  # refuses the darkroom's own names
+            device_path = DarkroomPath(path / folder.device)
+            self._refuse_file_in_the_way(device_path)
+            self.darkroom.require_inside(device_path)
+            asked.append(folder.device)
+            if known is None:
+                new_devices.append(folder.device)
+        if not asked:
+            raise InvalidName("device", "choose at least one device")
+        new_batch = not self.darkroom.on_disk(path).is_dir()
+        adds = tuple(name for name in asked if name not in there)
         return NewBatchPreview(
             path=path,
-            new_device=new_device,
             batch=batch,
-            fingerprint=fingerprint(path, new_device),
-            needs_confirmation=new_device,
+            new_batch=new_batch,
+            devices=tuple(asked),
+            adds=adds,
+            new_devices=tuple(new_devices),
+            fingerprint=fingerprint(path, new_batch, adds, tuple(new_devices)),
+            needs_confirmation=bool(new_devices or (adds and not new_batch)),
         )
 
     def run(
         self,
-        device: str,
+        devices: Sequence[str],
         date: BatchDate,
         title: str | None,
         agreed: Fingerprint,
     ) -> NewBatchReport:
-        """Create the batch asked for, as agreed.
+        """Make what the batch asked for lacks, as agreed.
 
         Raises:
             RunInProgress: Another changing run is going on.
-            InvalidName, NameTaken: As ``prepare``.
+            InvalidName, NameTaken, LinkedOutside: As ``prepare``.
             PlanChanged: The plan is no longer the one *agreed* to.
             OSError: A folder could not be created.
         """
         with exclusive(self.run_lock, ACTION):
-            preview = self.prepare(device, date, title)
+            preview = self.prepare(devices, date, title)
             if preview.fingerprint != agreed:
                 raise PlanChanged(preview.path)
+            if preview.unchanged:
+                return NewBatchReport(preview.path, False, (), ())
             changed = self._changed(preview)
-            for folder in self.darkroom.new_batch_folders(preview.batch):
-                folders.create(folder)
-        log.info("new_batch", path=preview.path.as_posix())
-        return NewBatchReport(preview.path, (changed,))
+            for device in preview.adds:
+                device_path = DarkroomPath(preview.path / device)
+                for folder in self.darkroom.new_device_folders(device_path):
+                    folders.create(folder)
+        log.info(
+            "new_batch",
+            path=preview.path.as_posix(),
+            new=preview.new_batch,
+            added=list(preview.adds),
+        )
+        return NewBatchReport(preview.path, preview.new_batch, preview.adds, (changed,))
 
     def _changed(self, preview: NewBatchPreview) -> DarkroomPath:
-        if preview.new_device:
-            return DARKROOM
+        if not preview.new_batch:
+            return preview.path
         year = DarkroomPath(preview.path.parent)
-        if self.darkroom.on_disk(year).is_dir():
-            return year
-        return DarkroomPath(year.parent)
+        return year if self.darkroom.on_disk(year).is_dir() else DARKROOM
 
-    def _refuse_taken(self, path: DarkroomPath) -> None:
-        """Refuse *path* when its name is taken, or a file stands where its
-        device or year folder must go."""
+    def _refuse_file_in_the_way(self, path: DarkroomPath) -> None:
+        """Refuse *path* when a file, not a folder, has its name or that of a
+        folder above it."""
         folder = self.darkroom.root
         for depth, name in enumerate(path.parts, start=1):
             found = find_same_name(_names(folder), name)
             if found is None:
                 return
-            here = folder / found
-            if depth == len(path.parts) or not here.is_dir():
+            folder = folder / found
+            if not folder.is_dir():
                 taken = DarkroomPath(PurePosixPath(*path.parts[:depth]))
-                raise NameTaken(taken, self.darkroom.id_of(here))
-            folder = here
+                raise NameTaken(taken, self.darkroom.id_of(folder))
+
+
+def _each_once(devices: Iterable[str]) -> list[str]:
+    """*devices* in order, without those that are the same name as another."""
+    first: dict[str, str] = {}
+    for device in devices:
+        first.setdefault(name_key(device.strip()), device)
+    return list(first.values())
 
 
 def _names(folder: Path) -> list[str]:

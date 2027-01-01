@@ -288,13 +288,21 @@ def _rename_text(p: RenamePreview) -> list[str]:
     return [
         f"Rename {p.path.name} to {p.new_path.name}",
         f"In: {shown(p.path.parent)}",
+        *([f"Devices: {', '.join(p.devices)}"] if p.devices else []),
     ]
 
 
 def _new_batch_text(p: NewBatchPreview) -> list[str]:
-    lines = [f"Create batch {shown(p.path)}"]
-    if p.new_device:
-        lines.append(f"New device: {p.batch.device}")
+    if p.unchanged:
+        return [f"No change: {shown(p.path)} has {', '.join(p.devices)}"]
+    lines = [
+        f"Create batch {shown(p.path)}"
+        if p.new_batch
+        else f"Add to batch {shown(p.path)}",
+        f"Devices: {', '.join(p.adds)}",
+    ]
+    if p.new_devices:
+        lines.append(f"Not in any batch yet: {', '.join(p.new_devices)}")
     return lines
 
 
@@ -393,7 +401,10 @@ def _rename_report(r: RenameReport) -> list[str]:
 
 
 def _new_batch_report(r: NewBatchReport) -> list[str]:
-    return [f"Created batch {shown(r.path)}"]
+    if not r.added:
+        return [f"No change: {shown(r.path)}"]
+    did = "Created batch" if r.new_batch else "Added to batch"
+    return [f"{did} {shown(r.path)}: {', '.join(r.added)}"]
 
 
 _REPORT_TEXT: dict[type, Callable[[Any], list[str]]] = {

@@ -137,21 +137,22 @@ where they would be without it.
 | `open`, `cull`, `edit TARGET` | Open the folder, or the configured app |
 | `tidy`, `publish`, `archive TARGET` | Move files; preview first |
 | `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch |
-| `new-batch DEVICE --date D [--title T]` | Create a batch for a device |
+| `new-batch DEVICE... --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
-title when one is not given.
+title when one is not given. `publish` and `archive` take a device's folder;
+`tidy` also takes a batch or a year, for every device in it.
 
 ### Targets
 
 A TARGET is an id or a folder in the darkroom:
 
-- `id:Camera/2026/2026-10 Walk` is an id, the path below the darkroom;
+- `id:2026/2026-10 Walk/Camera` is an id, the path below the darkroom;
   `id:` alone is the darkroom itself.
 - An absolute path, or one starting with `.`, is a path from the current
-  folder: `darkroom archive .` inside a batch archives that batch.
-- A bare name is tried as both. `2026-10 Walk` inside `Camera/2026` and
-  `Camera/2026` from anywhere both work. If it names two different
+  folder: `darkroom archive .` inside a device's folder archives it.
+- A bare name is tried as both. `Camera` inside `2026/2026-10 Walk` and
+  `2026/2026-10 Walk` from anywhere both work. If it names two different
   folders, the command is refused; write `id:` or `./` to choose.
 - Paths outside the darkroom are refused.
 
@@ -170,13 +171,13 @@ nothing:
 
 ```text
 $ darkroom archive .
-Archive Camera/2026/2026-10 Walk: 2 files, 0 already there, 1 clashes, 0 blocked
+Archive 2026/2026-10 Walk/Camera: 2 files, 0 already there, 1 clashes, 0 blocked
 To:   ...\archive\2026\2026-10 Walk\Camera
 Clashes: 1
-  Camera/2026/2026-10 Walk/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
+  2026/2026-10 Walk/Camera/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
 
 plan ee4cdb266279
-run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
+run it: darkroom archive "id:2026/2026-10 Walk/Camera" --confirm ee4cdb266279
 ```
 
 - `--confirm FINGERPRINT` runs the plan only if it is still the one shown;

@@ -9,7 +9,7 @@ Promises: nothing is changed, and no run lock is taken. A folder that is
 not part of the layout is shown by name and kind only: it is never
 walked into, and has no counts. Photos, videos, sidecars, other files and
 all files are counted directly in a folder and, in ``total``, below it;
-so are the untidy photos and videos of a batch and the folders in it.
+so are the untidy photos and videos of a device folder and those in it.
 A folder that cannot be read counts as empty. ``actions`` answers from
 the kind and the settings only, never from the disk, so it is cheap to
 ask when drawing menus; whether the showroom or archive is reachable is
@@ -101,13 +101,9 @@ class Overview:
             path,
             kind,
             _count(folder),
-            untidy_here=self._untidy_here(path, kind),
+            untidy_here=self.recipe.untidy_media_in(path),
             children=children,
         )
-
-    def _untidy_here(self, path: DarkroomPath, kind: FolderKind) -> int:
-        in_a_batch = kind in (FolderKind.BATCH, FolderKind.BUCKET, FolderKind.SUBFOLDER)
-        return self.recipe.untidy_media_in(path) if in_a_batch else 0
 
 
 def _subfolder_names(folder: Path) -> list[str]:

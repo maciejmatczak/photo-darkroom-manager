@@ -2,10 +2,12 @@
 
 A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one:
 the bucket of the folder it is in, or the sibling bucket when it sits in
-the wrong one. What a photo or video is, and which files are its own, is
-``media``'s to say. It moves whole, with its sidecars, or not at all.
-``PUBLISH`` is never tidied. All three names count in any letter case, and
-an existing bucket is used as it is spelled.
+the wrong one. Only what is in a device folder is tidied: files directly in
+a batch have no device, so they are left alone with a reason, and folders the
+darkroom does not recognise are never walked into. What a photo or video is,
+and which files are its own, is ``media``'s to say. It moves whole, with its
+sidecars, or not at all. ``PUBLISH`` is never tidied. All three names count
+in any letter case, and an existing bucket is used as it is spelled.
 
 A photo's or video's sidecars are moved before its image or video files,
 and those files wait for them. A run can stop or fail between any two
@@ -30,11 +32,14 @@ from photo_darkroom_manager.core.domain.darkroom import (
     PHOTOS_FOLDER,
     VIDEOS_FOLDER,
     Darkroom,
+    folder_kind,
     is_publish_name,
     own_folder_in,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
+from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.media import (
+    FolderMedia,
     MediaKind,
     Medium,
     media_in,
@@ -56,6 +61,9 @@ TAKEN = "taken"
 """A clash: another file already has the target's name."""
 WANTED_TWICE = "wanted twice"
 """A clash: another file of this plan goes to the same target."""
+
+_WHERE_WORK_IS = (FolderKind.DEVICE, FolderKind.BUCKET, FolderKind.SUBFOLDER)
+"""The kinds of folder whose photos and videos are tidied."""
 
 _BUCKET = {MediaKind.PHOTO: PHOTOS_FOLDER, MediaKind.VIDEO: VIDEOS_FOLDER}
 
@@ -144,6 +152,16 @@ def _subfolders(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_dir())
 
 
+def _count_of_files(media: FolderMedia) -> int:
+    things = media.photos + media.videos
+    return sum(len(thing.files) for thing in things) + len(media.others)
+
+
+def _no_device(files: int) -> str:
+    which, them = ("1 file", "it") if files == 1 else (f"{files} files", "them")
+    return f"{which} directly in the batch: move {them} into a device's folder"
+
+
 class TidyRecipe:
     """Plans tidying folders of *darkroom*."""
 
@@ -167,14 +185,14 @@ class TidyRecipe:
 
     def untidy_media_in(self, path: DarkroomPath) -> int:
         """How many photos and videos directly in *path* are not where they
-        belong.
+        belong; 0 for a folder that is not in a device folder.
 
-        One whose target is not free counts too: it still waits. So for a
-        folder of a batch, this summed over the folder and those below it is
+        One whose target is not free counts too: it still waits. So in a
+        device folder, this summed over the folder and those below it is
         what ``plan`` would move or report as clashes. ``PUBLISH``, a
         missing folder and an unreadable one give 0.
         """
-        if _in_publish(path):
+        if folder_kind(path) not in _WHERE_WORK_IS or _in_publish(path):
             return 0
         folder = self.darkroom.on_disk(path)
         try:
@@ -211,8 +229,14 @@ class _Planner:
         except OSError as error:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
             return
+        kind = folder_kind(self._id_of(folder))
+        if kind is FolderKind.UNRECOGNISED:
+            return
+        files = _count_of_files(media)
+        if kind is FolderKind.BATCH and files:
+            self._leave(folder, _no_device(files))
         for things in (media.photos, media.videos):
-            if not things:
+            if not things or kind not in _WHERE_WORK_IS:
                 continue
             # Asked once for the kind: finding a target lists the folder.
             target_folder = _target_folder(folder, things[0].kind)

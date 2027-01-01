@@ -1,4 +1,5 @@
-"""Renaming: giving a batch a new date or title, in the darkroom.
+"""Renaming: giving a batch a new date or title, in the darkroom, for all its
+devices at once.
 
 A rename is a folder change, not a file transfer: one rename of the
 batch's folder, into another year folder when the year changes (created
@@ -51,6 +52,7 @@ class RenamePreview:
         path: The batch now.
         new_path: The batch after the rename.
         batch: The batch as its name reads now.
+        devices: The devices whose folders are in it, and move along.
         change: What was asked.
         fingerprint: Of the two paths; ``run`` needs it back.
         needs_confirmation: True when the name changes.
@@ -59,6 +61,7 @@ class RenamePreview:
     path: DarkroomPath
     new_path: DarkroomPath
     batch: Batch
+    devices: tuple[str, ...]
     change: NameChange
     fingerprint: Fingerprint
     needs_confirmation: bool
@@ -116,6 +119,7 @@ class Renaming:
             path=path,
             new_path=new_path,
             batch=batch,
+            devices=tuple(self.darkroom.devices_in(path)),
             change=change,
             fingerprint=fingerprint(path, new_path),
             needs_confirmation=new_path != path,
@@ -151,12 +155,11 @@ class Renaming:
     def _refuse_taken(self, path: DarkroomPath, new_path: DarkroomPath) -> None:
         """Refuse *new_path* when anything but the batch itself has its name,
         or a file sits where its year folder must be."""
-        device = self.darkroom.on_disk(DarkroomPath(new_path.parent.parent))
         year_name = new_path.parent.name
-        found_year = find_same_name(_names(device), year_name)
+        found_year = find_same_name(_names(self.darkroom.root), year_name)
         if found_year is None:
             return
-        year = device / found_year
+        year = self.darkroom.root / found_year
         if not year.is_dir():
             raise NameTaken(DarkroomPath(new_path.parent), self.darkroom.id_of(year))
         found = find_same_name(_names(year), new_path.name)

@@ -6,13 +6,13 @@ in the archive; and one file of ``PUBLISH`` or of the album is opened, so
 that the two sides of a publish clash can be compared. All of these hand a
 folder or a file to another program and read nothing back: no preview, no
 plan, no report, nothing changes on disk. Each call gives back the asked
-folder's (for a file, its batch's) path in the darkroom, spelled as on disk,
-for the client to show. The use case renders the user's command template for
+folder's (for a file, its device folder's) path in the darkroom, spelled as
+on disk, for the client to show. The use case renders the user's command template for
 the folder; the port is given a command ready to run.
 
 Promises: a folder is only handed over by its path in the darkroom, never a
-full path. A file is asked for by its batch and its name, and found among
-the names the folder lists, so a name can reach nothing outside ``PUBLISH``
+full path. A file is asked for by its device folder and its name, and found
+among the names the folder lists, so a name can reach nothing outside ``PUBLISH``
 or the album; one that is not there is ``NoSuchFile``. The system runs the
 programs and scripts it is asked to open, so only an image or video file is
 opened; any other is only shown in its folder. Culling and editing are known
@@ -24,8 +24,8 @@ program that fails to start is the port's ``AppFailed``, not a refusal. The
 first image is looked up only when the template uses it: the first by name
 directly in the folder, else the first by name in its ``PHOTOS`` (8j).
 
-An album or archive folder is asked for by the batch's darkroom path, or for
-the archive by a folder in a batch; the folder is found by the same-name
+An album or archive folder is asked for by the darkroom path of the batch or
+of any folder in it; the folder is found by the same-name
 rule. An area that cannot be reached is an ``AreaUnreachable``, a folder that
 is not there a ``NoAreaFolder``; no folder is ever made in order to show it.
 """
@@ -45,7 +45,6 @@ from photo_darkroom_manager.core.domain.command_template import (
 from photo_darkroom_manager.core.domain.darkroom import (
     PHOTOS_FOLDER,
     PUBLISH_FOLDER,
-    BatchFolder,
     Darkroom,
     own_folder_in,
 )
@@ -158,69 +157,75 @@ class Opening:
         return path
 
     def album_in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
-        """Show the album of the batch at *path* in the file manager.
+        """Show the album of the batch that *path* is, or is in, in the file
+        manager.
 
         Raises:
-            NotABatch: *path* is not a batch.
+            NotABatch: *path* is not in a batch.
             AreaUnreachable: The showroom is not there.
             NoAreaFolder: The showroom has no such album.
             AppFailed: The file manager cannot be started.
         """
         path = self.darkroom.spelled_as_on_disk(path)
-        batch = self.darkroom.batch_at(path)
+        batch = self.darkroom.batch_of(path)
         missing = f"there is no album for {batch.name} in the showroom yet"
         self._show_in_area(
-            "showroom", self.showroom.root, self.showroom.path_for(batch), path, missing
+            "showroom",
+            self.showroom.root,
+            self.showroom.path_for(batch),
+            path,
+            missing,
         )
         return path
 
     def archive_folder_in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
         """Show the archive folder of *path* in the file manager.
 
-        *path* is a batch, or a folder in one, which need not be in the
-        darkroom any more.
+        *path* is a batch, a device folder or a folder in one, which need not
+        be in the darkroom any more.
 
         Raises:
-            NotABatch: *path* is not a batch or a folder in one.
+            NotABatch, NotADeviceFolder: *path* is none of these.
             AreaUnreachable: The archive is not there.
-            NoAreaFolder: The archive holds nothing of this batch.
+            NoAreaFolder: The archive holds nothing of it.
             AppFailed: The file manager cannot be started.
         """
         path = self.darkroom.spelled_as_on_disk(path)
-        folder: BatchFolder = self.darkroom.folder_at(path)
-        batch = folder.batch
-        what = "/".join((batch.name, *folder.subfolder.parts))
-        missing = f"nothing of {batch.device}'s {what} is in the archive yet"
-        wanted = self.archive.path_for(folder)
+        if len(path.parts) <= 2:
+            wanted = self.archive.path_for_batch(self.darkroom.batch_at(path))
+        else:
+            wanted = self.archive.path_for(self.darkroom.work_folder_at(path))
+        what = "/".join(path.parts[1:])
+        missing = f"nothing of {what} is in the archive yet"
         self._show_in_area("archive", self.archive.root, wanted, path, missing)
         return path
 
     def file_to_publish(self, path: DarkroomPath, name: str) -> DarkroomPath:
-        """Open the file *name* of the ``PUBLISH`` folder of the batch at *path*.
+        """Open the file *name* of the ``PUBLISH`` of the device folder at *path*.
 
         Raises:
-            NotABatch: *path* is not a batch.
+            NotADeviceFolder, NotABatch: *path* is not a device folder.
             NoSuchFolder: There is no folder at *path*.
             NoSuchFile: ``PUBLISH`` holds no file of that name.
             AppFailed: No program can be started for it.
         """
         path = self.darkroom.spelled_as_on_disk(path)
-        batch = self.darkroom.batch_at(path)
+        folder = self.darkroom.device_folder_at(path)
         self.darkroom.require_folder(path)
-        self._open_file(self.darkroom.publish_folder(batch), name, PUBLISH_FOLDER)
+        self._open_file(self.darkroom.publish_folder(folder), name, PUBLISH_FOLDER)
         return path
 
     def file_in_album(self, path: DarkroomPath, name: str) -> DarkroomPath:
-        """Open the file *name* of the album of the batch at *path*.
+        """Open the file *name* of the album of the batch that *path* is, or is in.
 
         Raises:
-            NotABatch: *path* is not a batch.
+            NotABatch: *path* is not in a batch.
             AreaUnreachable: The showroom is not there.
             NoSuchFile: The album holds no file of that name.
             AppFailed: No program can be started for it.
         """
         path = self.darkroom.spelled_as_on_disk(path)
-        batch = self.darkroom.batch_at(path)
+        batch = self.darkroom.batch_of(path)
         require_reachable("showroom", self.showroom.root)
         self._open_file(self.showroom.path_for(batch), name, "the album")
         return path

@@ -1,5 +1,5 @@
-// What is known about a batch outside the darkroom, and how the two buttons
-// that open its album and archive folder look because of it. Not knowing is
+// What is known about a batch and its devices outside the darkroom, and how the
+// buttons that open an album and an archive folder look because of it. Not knowing is
 // never shown as "there is none".
 
 import type { AreaFolder, BatchWhereabouts } from "$server/types";
@@ -7,7 +7,10 @@ import type { AreaFolder, BatchWhereabouts } from "$server/types";
 export type Whereabouts =
   | { state: "looking" }
   | { state: "failed"; reason: string }
-  | { state: "known"; batches: ReadonlyMap<string, BatchWhereabouts> };
+  | { state: "known"; places: ReadonlyMap<string, Places> };
+
+/** Where a batch or a device's folder is; only a batch has an album. */
+type Places = Partial<Record<OutsideArea, AreaFolder>>;
 
 export type OutsideArea = "showroom" | "archive";
 
@@ -15,7 +18,14 @@ export const LOOKING: Whereabouts = { state: "looking" };
 
 export const knownWhereabouts = (batches: BatchWhereabouts[]): Whereabouts => ({
   state: "known",
-  batches: new Map(batches.map((batch) => [batch.path, batch])),
+  places: new Map(
+    batches.flatMap(({ path, album, archive_folder, devices }) => [
+      [path, { showroom: album, archive: archive_folder }] as const,
+      ...devices.map(
+        (device) => [device.path, { archive: device.archive_folder }] as const,
+      ),
+    ]),
+  ),
 });
 
 const WORDS = {
@@ -38,7 +48,7 @@ export interface AreaButton {
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** Why it is not known whether the batch at *path* is in *area*, if so. */
+/** Why it is not known whether the folder at *path* is in *area*, if so. */
 export function whyUnknown(
   where: Whereabouts,
   path: string,
@@ -46,14 +56,10 @@ export function whyUnknown(
 ): string | undefined {
   if (where.state === "failed") return where.reason;
   if (where.state === "looking") return undefined;
-  const batch = where.batches.get(path);
-  if (!batch) return "Press Refresh to look for it";
-  const folder = folderIn(batch, area);
+  const folder = where.places.get(path)?.[area];
+  if (!folder) return "Press Refresh to look for it";
   return folder.there === null ? sentence(folder.problem ?? "") : undefined;
 }
-
-const folderIn = (batch: BatchWhereabouts, area: OutsideArea): AreaFolder =>
-  area === "showroom" ? batch.album : batch.archive_folder;
 
 export function areaButton(
   where: Whereabouts,
@@ -66,15 +72,15 @@ export function areaButton(
   }
   const unknown = whyUnknown(where, path, area);
   if (unknown !== undefined) return { state: "faded", tooltip: unknown };
-  const batch = where.state === "known" ? where.batches.get(path) : undefined;
-  return batch && folderIn(batch, area).there
+  return isIn(where, path, area)
     ? { state: "outline", tooltip: words.there }
     : { state: "faded", tooltip: words.absent };
 }
 
-/** The other devices whose batch goes to the same album as this one. */
-export function albumSharedWith(where: Whereabouts, path: string): string[] {
-  return where.state === "known"
-    ? (where.batches.get(path)?.album_shared_with ?? [])
-    : [];
-}
+/** True when the folder at *path* is known to have one in *area*. */
+export const isIn = (
+  where: Whereabouts,
+  path: string,
+  area: OutsideArea,
+): boolean =>
+  where.state === "known" && !!where.places.get(path)?.[area]?.there;

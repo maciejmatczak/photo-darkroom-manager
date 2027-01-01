@@ -5,7 +5,9 @@ counts of what folders hold, the untidy too, add up the tree.
 
 Promises: a view is immutable; its ``total`` is always its own counts plus
 its children's totals, and ``untidy_total`` its own ``untidy_here`` plus
-theirs, however the tree was assembled. A batch's ``PUBLISH`` holds
+theirs, however the tree was assembled. A batch's own counts are its loose
+files, which have no device; they count in its total and are never untidy.
+A device folder's ``PUBLISH`` holds
 exports of photos already counted, so it adds nothing to the totals above
 it; its own view has its counts. An unrecognised folder has no counts and
 nothing untidy, and adds nothing to its parent. Nothing here reads the
@@ -39,9 +41,11 @@ class FolderKind(Enum):
     """What a folder is in the darkroom's layout; ``darkroom`` recognises it."""
 
     DARKROOM = "darkroom"
-    DEVICE = "device"
     YEAR = "year"
     BATCH = "batch"
+    """One event, of all devices."""
+    DEVICE = "device"
+    """One device's part of a batch."""
     PUBLISH = "publish"
     BUCKET = "bucket"
     """``PHOTOS`` or ``VIDEOS``, where tidy puts files."""
@@ -59,15 +63,15 @@ class FolderKind(Enum):
 
 
 _A = Action
-_IN_A_BATCH = frozenset({_A.OPEN, _A.TIDY, _A.CULL, _A.EDIT, _A.ARCHIVE})
+_WHERE_WORK_IS = frozenset({_A.OPEN, _A.TIDY, _A.CULL, _A.EDIT, _A.ARCHIVE})
 _ALLOWS: dict[FolderKind, frozenset[Action]] = {
-    FolderKind.DARKROOM: frozenset({_A.OPEN}),
-    FolderKind.DEVICE: frozenset({_A.OPEN, _A.NEW_BATCH}),
+    FolderKind.DARKROOM: frozenset({_A.OPEN, _A.NEW_BATCH}),
     FolderKind.YEAR: frozenset({_A.OPEN}),
-    FolderKind.BATCH: _IN_A_BATCH | {_A.RENAME, _A.PUBLISH},
+    FolderKind.BATCH: frozenset({_A.OPEN, _A.RENAME}),
+    FolderKind.DEVICE: _WHERE_WORK_IS | {_A.PUBLISH},
     FolderKind.PUBLISH: frozenset({_A.OPEN}),
-    FolderKind.BUCKET: _IN_A_BATCH,
-    FolderKind.SUBFOLDER: _IN_A_BATCH,
+    FolderKind.BUCKET: _WHERE_WORK_IS,
+    FolderKind.SUBFOLDER: _WHERE_WORK_IS,
     FolderKind.UNRECOGNISED: frozenset({_A.OPEN}),
 }
 

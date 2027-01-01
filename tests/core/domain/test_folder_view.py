@@ -14,9 +14,13 @@ from photo_darkroom_manager.core.domain.folder_view import (
 @pytest.mark.parametrize(
     ("kind", "action", "allowed"),
     [
-        (FolderKind.BATCH, Action.PUBLISH, True),
+        (FolderKind.DARKROOM, Action.NEW_BATCH, True),
         (FolderKind.BATCH, Action.NEW_BATCH, False),
-        (FolderKind.DEVICE, Action.NEW_BATCH, True),
+        (FolderKind.BATCH, Action.RENAME, True),
+        (FolderKind.BATCH, Action.TIDY, False),
+        (FolderKind.DEVICE, Action.PUBLISH, True),
+        (FolderKind.DEVICE, Action.ARCHIVE, True),
+        (FolderKind.DEVICE, Action.RENAME, False),
         (FolderKind.BUCKET, Action.TIDY, True),
         (FolderKind.SUBFOLDER, Action.RENAME, False),
         (FolderKind.UNRECOGNISED, Action.OPEN, True),
@@ -44,15 +48,20 @@ def _leaf(path: str, photos: int, *, untidy_here: int = 0) -> FolderView:
 
 
 def _tree() -> FolderView:
-    batch = FolderView.of(
-        darkroom_path("C/2026/2026-10"),
-        FolderKind.BATCH,
+    device = FolderView.of(
+        darkroom_path("2026/2026-10/C"),
+        FolderKind.DEVICE,
         Counts(1, 1, 0, 1, 3),
-        children=(_leaf("C/2026/2026-10/a", 2), _leaf("C/2026/2026-10/b", 3)),
+        children=(_leaf("2026/2026-10/C/a", 2), _leaf("2026/2026-10/C/b", 3)),
     )
-    odd = FolderView.of(darkroom_path("C/2026/odd"), FolderKind.UNRECOGNISED, None)
+    odd = FolderView.of(
+        darkroom_path("2026/2026-10/PHOTOS"), FolderKind.UNRECOGNISED, None
+    )
     return FolderView.of(
-        darkroom_path("C/2026"), FolderKind.YEAR, Counts(), children=(batch, odd)
+        darkroom_path("2026/2026-10"),
+        FolderKind.BATCH,
+        Counts(),
+        children=(device, odd),
     )
 
 
@@ -64,35 +73,35 @@ def test_totals_add_up_and_skip_unrecognised_folders() -> None:
 
 
 def test_the_untidy_add_up_the_tree() -> None:
-    batch = FolderView.of(
-        darkroom_path("C/2026/2026-10"),
-        FolderKind.BATCH,
+    device = FolderView.of(
+        darkroom_path("2026/2026-10/C"),
+        FolderKind.DEVICE,
         Counts(2, files=2),
         untidy_here=2,
         children=(
-            _leaf("C/2026/2026-10/a", 3, untidy_here=3),
-            _leaf("C/2026/2026-10/b", 4, untidy_here=4),
+            _leaf("2026/2026-10/C/a", 3, untidy_here=3),
+            _leaf("2026/2026-10/C/b", 4, untidy_here=4),
         ),
     )
-    year = FolderView.of(
-        darkroom_path("C/2026"), FolderKind.YEAR, Counts(), children=(batch,)
+    batch = FolderView.of(
+        darkroom_path("2026/2026-10"), FolderKind.BATCH, Counts(), children=(device,)
     )
-    assert (batch.untidy_here, batch.untidy_total) == (2, 9)
-    assert (year.untidy_here, year.untidy_total) == (0, 9)
-    after = year.replaced(_leaf("C/2026/2026-10/a", 1, untidy_here=1))
+    assert (device.untidy_here, device.untidy_total) == (2, 9)
+    assert (batch.untidy_here, batch.untidy_total) == (0, 9)
+    after = batch.replaced(_leaf("2026/2026-10/C/a", 1, untidy_here=1))
     assert (after.untidy_total, after.children[0].untidy_total) == (7, 7)
     assert after.children[0].untidy_here == 2
 
 
 def test_a_replaced_part_updates_the_sums_above_it() -> None:
-    tree = _tree().replaced(_leaf("C/2026/2026-10/a", 10, untidy_here=10))
+    tree = _tree().replaced(_leaf("2026/2026-10/C/a", 10, untidy_here=10))
     assert tree.total == Counts(14, 1, 0, 1, 16)
     assert (tree.untidy_here, tree.untidy_total) == (0, 10)
     assert tree.children[0].untidy_total == 10
 
 
 def test_a_new_folder_is_added_under_its_parent() -> None:
-    tree = _tree().replaced(_leaf("C/2026/2026-10/aa", 1))
+    tree = _tree().replaced(_leaf("2026/2026-10/C/aa", 1))
     names = [c.name for c in tree.children[0].children]
     assert names == ["a", "aa", "b"]
     assert tree.total == Counts(7, 1, 0, 1, 9)
@@ -100,25 +109,27 @@ def test_a_new_folder_is_added_under_its_parent() -> None:
 
 def test_a_part_outside_the_tree_is_refused() -> None:
     with pytest.raises(KeyError):
-        _tree().replaced(_leaf("C/2025/x/y", 1))
+        _tree().replaced(_leaf("2025/x/y", 1))
 
 
 @pytest.mark.parametrize(
-    "path", ["C/2026/b/PUBLISH", "C/2026/b/publish"], ids=["PUBLISH", "publish"]
+    "path",
+    ["2026/2026-10/C/PUBLISH", "2026/2026-10/C/publish"],
+    ids=["PUBLISH", "publish"],
 )
 def test_publish_adds_nothing_to_the_totals_above_it(path: str) -> None:
     exports = FolderView.of(
         darkroom_path(path), FolderKind.PUBLISH, Counts(2, 1, 1, 1, 5)
     )
-    batch = FolderView.of(
-        darkroom_path("C/2026/b"),
-        FolderKind.BATCH,
+    device = FolderView.of(
+        darkroom_path("2026/2026-10/C"),
+        FolderKind.DEVICE,
         Counts(1, files=1),
         children=(exports,),
     )
-    year = FolderView.of(
-        darkroom_path("C/2026"), FolderKind.YEAR, Counts(), children=(batch,)
+    batch = FolderView.of(
+        darkroom_path("2026/2026-10"), FolderKind.BATCH, Counts(), children=(device,)
     )
     assert exports.total == Counts(2, 1, 1, 1, 5)
-    assert batch.total == year.total == Counts(1, files=1)
-    assert year.replaced(exports).total == year.total
+    assert device.total == batch.total == Counts(1, files=1)
+    assert batch.replaced(exports).total == batch.total

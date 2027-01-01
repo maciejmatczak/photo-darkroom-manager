@@ -67,6 +67,7 @@ from photo_darkroom_manager.core.application.tidying import (
 from photo_darkroom_manager.core.application.whereabouts import (
     AreaFolder,
     BatchWhereabouts,
+    DeviceWhereabouts,
 )
 from photo_darkroom_manager.core.compose import (
     Core,
@@ -92,6 +93,8 @@ from photo_darkroom_manager.core.domain.darkroom import (
     NameTaken,
     NoSuchFolder,
     NotABatch,
+    NotADeviceFolder,
+    title_of,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import (
     DARKROOM,
@@ -171,6 +174,7 @@ __all__ = [
     "Counts",
     "DARKROOM",
     "DarkroomPath",
+    "DeviceWhereabouts",
     "Failure",
     "Fingerprint",
     "FolderKind",
@@ -190,6 +194,7 @@ __all__ = [
     "NoSuchFile",
     "NoSuchFolder",
     "NotABatch",
+    "NotADeviceFolder",
     "NotConfigured",
     "NotReady",
     "PlanChanged",
@@ -227,4 +232,5 @@ __all__ = [
     "darkroom_path",
     "folder_from_text",
     "open_setup",
+    "title_of",
 ]

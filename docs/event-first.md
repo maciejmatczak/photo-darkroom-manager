@@ -1,8 +1,8 @@
 # Plan: the event on top
 
-Status: agreed in January 2027, not built. Until it is, the code and the other
-documents describe `DEVICE/YEAR/BATCH`. Delete this page when the work is done
-and its rules are in [BIG_PICTURE.md](../BIG_PICTURE.md).
+Status: agreed in January 2027. Step 1 is built: the code and the other
+documents describe the new layout. Steps 2 to 5 are open. Delete this page when
+they are done; the layout's rules are in [BIG_PICTURE.md](../BIG_PICTURE.md).
 
 ## The decision
 
@@ -132,34 +132,16 @@ The steps go one after another: they touch the same files. Before steps 4 and
 Each step leaves a working app, with its tests and documents up to date. All
 five are one release: the new layout without the filter is worse than today.
 
-### 1. The layout
+### 1. The layout (done)
 
-The same features as today, in the new layout. New batch still takes one
-device on the page; the core already takes several.
-
-- `domain/batch.py`: `Batch` is a date and a title. The device leaves it.
-- `domain/darkroom.py`: a new `DeviceFolder` (a batch and a device); recognise
-  `YEAR/BATCH/DEVICE`; `BatchFolder` becomes a folder in a device folder.
-- `domain/folder_view.py`: what a batch and a device folder allow.
-- `domain/archive.py`, `showroom.py`, `publish_recipe.py`: take the new types.
-- `application/`: publish and archive work on a device folder; rename on a
-  batch; `starting_batch.py` takes several devices and an existing batch.
-  `whereabouts.py` answers the album for a batch and the archive for a device
-  folder. `album_shared_with` goes: a batch now shows its own devices.
-- `cli/`, `server/`, then `npm run types`, and the page's tree, batch page and
-  dialogs for the moved levels.
-- `tests/data/` and its script, then the tests, `tests/end_to_end/` too.
-- README, BIG_PICTURE, DEV, AGENTS, `docs/architecture.md` and
-  `docs/gui/screens.md`. The README's note on moving older folders goes.
-
-**Done when** one event with two devices goes through new batch, tidy, publish
-and archive, device by device, and one rename covers both.
+The same features in the new layout. New batch takes one device on the page; the
+core and the command line take several, and add devices to a batch that exists.
+Tidy already takes a batch, as it takes a year: it was built that way.
 
 ### 2. Actions on a whole batch
 
-Tidy, publish and archive on a batch. The tidy recipe passes over the batch's
-loose files, the publish recipe joins several `PUBLISH` folders, and archiving
-removes an emptied batch and year.
+Publish and archive on a batch, and tidy on its row. The publish recipe joins
+several `PUBLISH` folders, and archiving removes an emptied batch and year.
 
 **Done when** tests cover: loose files stay and are reported; one name in two
 devices' `PUBLISH` stays in both; archiving one device never touches another's
@@ -211,8 +193,6 @@ archive keeps both under one batch.
 Remove from [TODO.md](../TODO.md) with the step that does it:
 
 - Empty `DEVICE/YEAR/` folders left by archiving a batch (step 2).
-- Naming a device whose batch is already archived as sharing an album (step
-  1). Before replacing a file, the publish preview shows both sides anyway.
 
 [Albums in the showroom](research/showroom-albums.md) stays open. It gets
 easier: one batch is one event, so it needs one `batch.yaml`.

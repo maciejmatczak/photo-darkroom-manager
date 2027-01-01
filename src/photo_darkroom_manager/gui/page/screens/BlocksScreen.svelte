@@ -45,16 +45,21 @@
   // One batch has an album, the showroom of the other is away.
   const whereabouts = knownWhereabouts([
     {
-      path: "Camera/2026/2026-10-12 Walk",
+      path: "2026/2026-10-12 Walk",
       album: { there: true, problem: null },
       archive_folder: { there: false, problem: null },
-      album_shared_with: ["Phone"],
+      devices: [
+        {
+          path: "2026/2026-10-12 Walk/Camera",
+          archive_folder: { there: false, problem: null },
+        },
+      ],
     },
     {
-      path: "Phone/2026/2026-08 Lake",
+      path: "2026/2026-08 Lake",
       album: { there: null, problem: "the showroom is not reachable" },
       archive_folder: { there: true, problem: null },
-      album_shared_with: [],
+      devices: [],
     },
   ]);
 
@@ -196,7 +201,7 @@
     <h2 class="font-semibold">From where to where</h2>
     <Ends
       ends={{
-        from: { title: "Loose photos and videos", detail: "Camera/2026/2026-10 Walk" },
+        from: { title: "Loose photos and videos", detail: "2026/2026-10 Walk/Camera" },
         to: { title: "PHOTOS and VIDEOS", detail: "next to where they are" },
       }}
       count="157 of 600 files"
@@ -291,7 +296,7 @@
 
   <div class="grid gap-2">
     <h2 class="font-semibold">Input</h2>
-    <Input type="search" placeholder="Find a batch" aria-label="Find a batch" />
+    <Input type="search" placeholder="Batch or device" aria-label="Find a batch" />
   </div>
 </main>
 

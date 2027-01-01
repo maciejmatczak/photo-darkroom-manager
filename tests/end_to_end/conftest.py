@@ -30,7 +30,8 @@ from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_server
 
-BATCH = "Camera/2026/2026-10 Walk"
+WALK = "2026/2026-10 Walk"
+CAMERA = f"{WALK}/Camera"
 NAME = "2026-10 Walk"
 WAIT_MS = 10_000
 INSTALLED = ("msedge", "chrome")
@@ -91,12 +92,12 @@ def darkroom(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def batch(darkroom: Path) -> Path:
-    batch = darkroom / BATCH
-    batch.mkdir(parents=True)
+def camera(darkroom: Path) -> Path:
+    camera = darkroom / CAMERA
+    camera.mkdir(parents=True)
     for number in range(1, 6):
-        (batch / f"IMG_{number}.jpg").write_text(f"photo {number}")
-    return batch
+        (camera / f"IMG_{number}.jpg").write_text(f"photo {number}")
+    return camera
 
 
 @pytest.fixture

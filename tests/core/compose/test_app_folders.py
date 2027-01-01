@@ -145,16 +145,16 @@ def test_an_explicit_folder_wins_over_everything(
     monkeypatch.setenv(HOME_VARIABLE, str(tmp_path / "home"))
     config, logs, data = (tmp_path / n for n in ("given-c", "given-l", "given-d"))
     darkroom, showroom, archive = (tmp_path / n for n in ("dark", "show", "arch"))
-    batch = darkroom / "Camera/2026/2026-10 Walk"
-    for folder in (batch, showroom, archive):
+    camera = darkroom / "2026/2026-10 Walk/Camera"
+    for folder in (camera, showroom, archive):
         folder.mkdir(parents=True)
-    (batch / "a.jpg").write_bytes(b"a")
+    (camera / "a.jpg").write_bytes(b"a")
 
     log_file = configure_logging(logs_dir=logs)
     settings = Settings(darkroom, showroom, archive)
     open_setup(config, data).store(settings)
     core = build_core(settings, logs / "runs", data)
-    path = darkroom_path("Camera/2026/2026-10 Walk")
+    path = darkroom_path("2026/2026-10 Walk/Camera")
     preview = core.tidying.prepare(path)
     core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, _NoWatch())
 
@@ -226,10 +226,10 @@ def test_main_from_the_checkout_writes_only_under_the_home_variable(
 ) -> None:
     home = tmp_path / "home"
     darkroom, showroom, archive = (tmp_path / n for n in ("dark", "show", "arch"))
-    batch = darkroom / "Camera/2026/2026-10 Walk"
-    for folder in (batch, showroom, archive):
+    camera = darkroom / "2026/2026-10 Walk/Camera"
+    for folder in (camera, showroom, archive):
         folder.mkdir(parents=True)
-    (batch / "a.jpg").write_bytes(b"a")
+    (camera / "a.jpg").write_bytes(b"a")
     checkout_folders_before = _files_under(REPOSITORY / ".dev")
 
     def darkroom_command(*argv: str) -> None:
@@ -246,7 +246,7 @@ def test_main_from_the_checkout_writes_only_under_the_home_variable(
         "config", "set", "darkroom", str(darkroom),
         "showroom", str(showroom), "archive", str(archive),
     )  # fmt: skip
-    darkroom_command("tidy", "id:Camera/2026/2026-10 Walk", "--yes")
+    darkroom_command("tidy", "id:2026/2026-10 Walk/Camera", "--yes")
 
     assert (home / "config" / "config.yaml").is_file()
     assert any((home / "logs").glob("*.log"))

@@ -27,7 +27,7 @@ ENDS_WITHIN_S = 30
 
 
 @pytest.fixture
-def home(tmp_path: Path, darkroom: Path, batch: Path) -> Path:
+def home(tmp_path: Path, darkroom: Path, camera: Path) -> Path:
     """The app's home folder, set up on the temporary areas."""
     home = tmp_path / "home"
     settings = Settings(darkroom, tmp_path / "showroom", tmp_path / "archive")
@@ -90,7 +90,7 @@ def test_the_mouse_back_button_leaves_a_batch(
 
 
 def test_closing_during_a_run_asks_and_then_stops_between_files(
-    playwright: Playwright, tmp_path: Path, home: Path, batch: Path
+    playwright: Playwright, tmp_path: Path, home: Path, camera: Path
 ) -> None:
     before = contents(tmp_path)
     release = tmp_path / "release"
@@ -113,13 +113,13 @@ def test_closing_during_a_run_asks_and_then_stops_between_files(
         release.touch()
 
         assert app.exit_code(within_s=ENDS_WITHIN_S) == 0
-    assert len(list((batch / "PHOTOS").iterdir())) == 3
-    assert len(list(batch.glob("*.jpg"))) == 2
+    assert len(list((camera / "PHOTOS").iterdir())) == 3
+    assert len(list(camera.glob("*.jpg"))) == 2
     assert contents(tmp_path) == before
 
 
 def test_a_first_start_shows_the_settings_and_then_the_tree(
-    playwright: Playwright, tmp_path: Path, darkroom: Path, batch: Path
+    playwright: Playwright, tmp_path: Path, darkroom: Path, camera: Path
 ) -> None:
     with hidden_window(playwright, tmp_path / "new-home") as app:
         page = app.page

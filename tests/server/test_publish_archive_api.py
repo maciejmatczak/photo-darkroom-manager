@@ -14,7 +14,7 @@ from photo_darkroom_manager.core.adapters import builtin_transfer
 
 from .test_runs_api import ended, run_of
 
-BATCH = "Camera/2026/2026-10 Walk"
+CAMERA = "2026/2026-10 Walk/Camera"
 ALBUM = Path("2026/2026-10 Walk")
 KEPT = Path("2026/2026-10 Walk/Camera")
 
@@ -36,24 +36,24 @@ def contents(roots) -> list[str]:
 
 
 @pytest.fixture
-def batch(set_up, roots) -> Path:
-    batch = roots.darkroom / BATCH
-    write(batch / "PHOTOS" / "a.jpg", "raw a")
-    write(batch / "PUBLISH" / "a.jpg", "export a")
-    write(batch / "PUBLISH" / "b.jpg", "export b")
-    return batch
+def camera(set_up, roots) -> Path:
+    camera = roots.darkroom / CAMERA
+    write(camera / "PHOTOS" / "a.jpg", "raw a")
+    write(camera / "PUBLISH" / "a.jpg", "export a")
+    write(camera / "PUBLISH" / "b.jpg", "export b")
+    return camera
 
 
 @pytest.fixture
-def clash(batch, roots) -> Path:
+def clash(camera, roots) -> Path:
     return write(roots.showroom / ALBUM / "a.jpg", "the older a")
 
 
-def preview(client, action, path=BATCH):
+def preview(client, action, path=CAMERA):
     return client.post(f"/api/{action}/preview", {"path": path})
 
 
-def start(client, action, choice, path=BATCH):
+def start(client, action, choice, path=CAMERA):
     shown = preview(client, action, path).json()
     return client.post(
         f"/api/{action}/start",
@@ -110,7 +110,7 @@ def test_a_clash_that_changed_is_refused_at_start(client, clash, roots):
 
     answer = client.post(
         "/api/publish/start",
-        {"path": BATCH, "fingerprint": shown["fingerprint"], "choice": "replace"},
+        {"path": CAMERA, "fingerprint": shown["fingerprint"], "choice": "replace"},
     )
 
     assert (answer.status, answer.json()["kind"]) == (409, "PlanChanged")
@@ -118,7 +118,7 @@ def test_a_clash_that_changed_is_refused_at_start(client, clash, roots):
     assert clash.read_text(encoding="utf-8") == "an edited a"
 
 
-def test_an_archive_run_of_the_whole_batch(client, batch, roots):
+def test_an_archive_run_of_a_whole_device_folder(client, camera, roots):
     client.get("/api/darkroom")
     shown = preview(client, "archive").json()
     assert (shown["files"], shown["from_publish"]) == (3, 2)
@@ -128,13 +128,14 @@ def test_an_archive_run_of_the_whole_batch(client, batch, roots):
     run = ended(client)
 
     assert (run["action"], run["report"]["archived"]) == ("archive", 3)
-    assert not batch.exists()
+    assert not camera.exists()
     assert contents(roots) == before
     assert kept_equals_fresh(client)
-    assert client.get("/api/whereabouts").json() == []
+    (walk,) = client.get("/api/whereabouts").json()
+    assert (walk["archive_folder"]["there"], walk["devices"]) == (True, [])
 
 
-def test_an_archive_run_with_a_clash_and_a_blocker(client, batch, roots):
+def test_an_archive_run_with_a_clash_and_a_blocker(client, camera, roots):
     write(roots.archive / KEPT / "PUBLISH" / "a.jpg", "another a")
     write(roots.archive / KEPT / "PHOTOS", "in the way")
     shown = preview(client, "archive").json()
@@ -153,23 +154,23 @@ def test_an_archive_run_with_a_clash_and_a_blocker(client, batch, roots):
     assert found["archive_folder"]["there"] is True
 
 
-def test_a_folder_of_a_batch_archived_alone(client, batch, roots):
+def test_a_folder_of_a_batch_archived_alone(client, camera, roots):
     client.get("/api/darkroom")
     before = contents(roots)
 
-    start(client, "archive", "stop", f"{BATCH}/PHOTOS")
+    start(client, "archive", "stop", f"{CAMERA}/PHOTOS")
     report = ended(client)["report"]
 
     assert report["archived"] == 1
-    assert report["changed"] == [BATCH]
-    assert not (batch / "PHOTOS").exists()
-    assert (batch / "PUBLISH" / "a.jpg").is_file()
+    assert report["changed"] == [CAMERA]
+    assert not (camera / "PHOTOS").exists()
+    assert (camera / "PUBLISH" / "a.jpg").is_file()
     assert contents(roots) == before
     assert kept_equals_fresh(client)
 
 
 @pytest.mark.parametrize("action", ["publish", "archive"])
-def test_an_area_that_is_not_there(client, batch, roots, action):
+def test_an_area_that_is_not_there(client, camera, roots, action):
     area = roots.showroom if action == "publish" else roots.archive
     shown = preview(client, action).json()
     shutil.rmtree(area)
@@ -178,7 +179,7 @@ def test_an_area_that_is_not_there(client, batch, roots, action):
         preview(client, action),
         client.post(
             f"/api/{action}/start",
-            {"path": BATCH, "fingerprint": shown["fingerprint"], "choice": "stop"},
+            {"path": CAMERA, "fingerprint": shown["fingerprint"], "choice": "stop"},
         ),
     ):
         assert (answer.status, answer.json()["kind"]) == (409, "AreaUnreachable")
@@ -186,7 +187,9 @@ def test_an_area_that_is_not_there(client, batch, roots, action):
 
 
 @pytest.mark.parametrize("action", ["publish", "archive"])
-def test_an_area_that_goes_away_during_a_run(client, batch, roots, monkeypatch, action):
+def test_an_area_that_goes_away_during_a_run(
+    client, camera, roots, monkeypatch, action
+):
     area = roots.showroom if action == "publish" else roots.archive
     move = builtin_transfer._make
     moved = []
@@ -201,7 +204,7 @@ def test_an_area_that_goes_away_during_a_run(client, batch, roots, monkeypatch, 
 
     monkeypatch.setattr(builtin_transfer, "_make", the_area_goes_after_one_file)
     client.get("/api/darkroom")
-    darkroom_before = sorted(f.read_text() for f in batch.rglob("*") if f.is_file())
+    darkroom_before = sorted(f.read_text() for f in camera.rglob("*") if f.is_file())
 
     start(client, action, "stop")
     run = ended(client)
@@ -209,7 +212,7 @@ def test_an_area_that_goes_away_during_a_run(client, batch, roots, monkeypatch, 
     total = 2 if action == "publish" else 3
     report = run["report"]
     assert len(report["failed"]) == total - 1
-    left = [f.read_text() for f in batch.rglob("*") if f.is_file()]
+    left = [f.read_text() for f in camera.rglob("*") if f.is_file()]
     assert len(left) == len(darkroom_before) - 1
     assert kept_equals_fresh(client)
 
@@ -223,9 +226,9 @@ def test_opening_a_side_of_a_clash(client, clash, roots, monkeypatch, side, root
     viewed: list[Path] = []
     monkeypatch.setattr(OsExternalApps, "view_file", lambda _s, p: viewed.append(p))
 
-    answer = client.post(f"/api/open-{side}-file", {"path": BATCH, "name": "a.jpg"})
+    answer = client.post(f"/api/open-{side}-file", {"path": CAMERA, "name": "a.jpg"})
 
-    assert (answer.status, answer.json()["path"]) == (200, BATCH)
+    assert (answer.status, answer.json()["path"]) == (200, CAMERA)
     (opened,) = viewed
     assert opened.is_relative_to(getattr(roots, root))
 
@@ -233,5 +236,5 @@ def test_opening_a_side_of_a_clash(client, clash, roots, monkeypatch, side, root
 @pytest.mark.parametrize("side", ["publish", "album"])
 def test_a_name_that_leaves_the_folder_is_refused(client, clash, side):
     for name in ("../a.jpg", "..", str(clash)):
-        answer = client.post(f"/api/open-{side}-file", {"path": BATCH, "name": name})
+        answer = client.post(f"/api/open-{side}-file", {"path": CAMERA, "name": name})
         assert (answer.status, answer.json()["kind"]) == (409, "NoSuchFile")

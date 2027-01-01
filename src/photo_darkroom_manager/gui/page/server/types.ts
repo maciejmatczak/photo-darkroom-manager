@@ -11,7 +11,7 @@ export type StopOrSkip = "stop" | "skip";
 /**
  * What a folder is in the darkroom's layout; ``darkroom`` recognises it.
  */
-export type FolderKind = "darkroom" | "device" | "year" | "batch" | "publish" | "bucket" | "subfolder" | "unrecognised";
+export type FolderKind = "darkroom" | "year" | "batch" | "device" | "publish" | "bucket" | "subfolder" | "unrecognised";
 export type MediaKind = "photo" | "video";
 /**
  * The user's answer to clashes when replacing is allowed (publish).
@@ -89,7 +89,11 @@ export interface BatchWhereabouts {
   path: string;
   album: AreaFolder;
   archive_folder: AreaFolder;
-  album_shared_with: string[];
+  devices: DeviceWhereabouts[];
+}
+export interface DeviceWhereabouts {
+  path: string;
+  archive_folder: AreaFolder;
 }
 export interface ChooseFolderRequest {
   text: string;
@@ -126,6 +130,7 @@ export interface FolderWithActions {
   untidy_total: number;
   children: FolderWithActions[];
   name: string;
+  title: string;
   actions: Action[];
 }
 export interface HTTPValidationError {
@@ -157,22 +162,26 @@ export interface SettingTexts {
   transfer: string;
 }
 export interface NewBatchCreateRequest {
-  device: string;
+  devices: string[];
   date: string;
   title: string;
   fingerprint: string;
 }
 export interface NewBatchPreviewReply {
   path: string;
-  device: string;
-  new_device: boolean;
+  new_batch: boolean;
+  devices: string[];
+  adds: string[];
+  new_devices: string[];
   fingerprint: string;
 }
 export interface NewBatchReply {
   path: string;
+  new_batch: boolean;
+  added: string[];
 }
 export interface NewBatchRequest {
-  device: string;
+  devices: string[];
   date: string;
   title: string;
 }
@@ -236,7 +245,7 @@ export interface RefusalReply {
 export interface RenamePreviewReply {
   path: string;
   new_path: string;
-  device: string;
+  devices: string[];
   date: string;
   title: string | null;
   unchanged: boolean;

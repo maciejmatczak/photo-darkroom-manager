@@ -7,15 +7,15 @@ import type {
   FolderWithActions,
 } from "$server/types";
 
-const IN_A_BATCH: Action[] = ["open", "tidy", "cull", "edit", "archive"];
+const WHERE_WORK_IS: Action[] = ["open", "tidy", "cull", "edit", "archive"];
 const ACTIONS: Record<FolderKind, Action[]> = {
-  darkroom: ["open"],
-  device: ["open", "new_batch"],
+  darkroom: ["open", "new_batch"],
   year: ["open"],
-  batch: [...IN_A_BATCH, "rename", "publish"],
+  batch: ["open", "rename"],
+  device: [...WHERE_WORK_IS, "publish"],
   publish: ["open"],
-  bucket: IN_A_BATCH,
-  subfolder: IN_A_BATCH,
+  bucket: WHERE_WORK_IS,
+  subfolder: WHERE_WORK_IS,
   unrecognised: ["open"],
 };
 
@@ -28,6 +28,11 @@ interface Contents {
   files?: number;
   untidy?: number;
 }
+
+const titleOf = (path: string) => {
+  const parts = path.split("/");
+  return parts.length > 2 ? parts.slice(1).join(" / ") : parts.at(-1)!;
+};
 
 /** A folder as the server would send it, with its sums worked out. */
 export function folder(
@@ -58,6 +63,7 @@ export function folder(
   return {
     path,
     name: path.slice(path.lastIndexOf("/") + 1),
+    title: titleOf(path),
     kind,
     here,
     total,
@@ -68,33 +74,35 @@ export function folder(
   };
 }
 
-const walk = "Camera/2026/2026-10-12 Walk";
-const lake = "Phone/2026/2026-08 Lake";
+const walk = "2026/2026-10-12 Walk";
+const mountains = "2026/2026-09 Mountains";
+const lake = "2026/2026-08 Lake";
 
 export const sampleDarkroom = folder(".", "darkroom", {}, [
-  folder("Camera", "device", {}, [
-    folder("Camera/2026", "year", {}, [
-      folder(walk, "batch", { photos: 12, sidecars: 3, untidy: 12 }, [
-        folder(`${walk}/PHOTOS`, "bucket", {
+  folder("2026", "year", {}, [
+    folder(walk, "batch", {}, [
+      folder(`${walk}/Camera`, "device", { photos: 12, sidecars: 3, untidy: 12 }, [
+        folder(`${walk}/Camera/PHOTOS`, "bucket", {
           photos: 63,
           sidecars: 63,
           files: 189,
         }),
-        folder(`${walk}/PUBLISH`, "publish", { photos: 9 }),
+        folder(`${walk}/Camera/PUBLISH`, "publish", { photos: 9 }),
       ]),
-      folder("Camera/2026/2026-09 Mountains", "batch", {}, [
-        folder("Camera/2026/2026-09 Mountains/PHOTOS", "bucket", {
-          photos: 376,
-        }),
-      ]),
-      folder("Camera/2026/holiday pics", "unrecognised"),
-    ]),
-  ]),
-  folder("Phone", "device", {}, [
-    folder("Phone/2026", "year", {}, [
-      folder(lake, "batch", {}, [
-        folder(`${lake}/PUBLISH`, "publish", { photos: 5 }),
+      folder(`${walk}/Phone`, "device", {}, [
+        folder(`${walk}/Phone/PHOTOS`, "bucket", { photos: 20 }),
       ]),
     ]),
+    folder(mountains, "batch", { photos: 2 }, [
+      folder(`${mountains}/Camera`, "device", {}, [
+        folder(`${mountains}/Camera/PHOTOS`, "bucket", { photos: 374 }),
+      ]),
+    ]),
+    folder(lake, "batch", {}, [
+      folder(`${lake}/Phone`, "device", {}, [
+        folder(`${lake}/Phone/PUBLISH`, "publish", { photos: 5 }),
+      ]),
+    ]),
+    folder("2026/holiday pics", "unrecognised"),
   ]),
 ]);

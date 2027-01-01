@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from photo_darkroom_manager.core.domain.batch import Batch, BatchDate
+from photo_darkroom_manager.core.domain.batch import Batch, BatchDate, DeviceFolder
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.move import Move
@@ -15,8 +15,9 @@ from photo_darkroom_manager.core.domain.publish_recipe import (
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.content import size_and_date
 
-WALK = Batch("Camera", BatchDate(2026, 10), "Walk")
-PUBLISH = "Camera/2026/2026-10 Walk/PUBLISH"
+WALK = Batch(BatchDate(2026, 10), "Walk")
+CAMERA = DeviceFolder(WALK, "Camera")
+PUBLISH = "2026/2026-10 Walk/Camera/PUBLISH"
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def _write(folder: Path, name: str, content: bytes = b"x") -> Path:
 
 
 def test_no_publish_folder_is_an_empty_plan(recipe: PublishRecipe) -> None:
-    plan = recipe.plan(WALK)
+    plan = recipe.plan(CAMERA)
     assert plan.new == plan.already_there == plan.clashes == plan.left_alone == ()
     assert plan.showroom_path == recipe.showroom.path_for(WALK)
 
@@ -46,7 +47,7 @@ def test_files_are_sorted_by_what_the_showroom_holds(
     other = _write(publish, "other.jpg", b"ours")
     _write(target, "SAME.JPG", b"one")
     _write(target, "other.jpg", b"theirs")
-    plan = recipe.plan(WALK)
+    plan = recipe.plan(CAMERA)
     assert plan.new == (Move(fresh, target / "new.jpg"),)
     assert plan.already_there == (Move(same, target / "SAME.JPG"),)
     assert plan.clashes == (
@@ -83,7 +84,7 @@ def test_a_replacing_move_writes_over_the_showroom_file(
 def test_subfolders_are_left_alone(tmp_path: Path, recipe: PublishRecipe) -> None:
     (tmp_path / "dr" / PUBLISH / "extra").mkdir(parents=True)
     _write(tmp_path / "dr" / PUBLISH, "a.jpg")
-    plan = recipe.plan(WALK)
+    plan = recipe.plan(CAMERA)
     assert len(plan.new) == 1
     ((alone),) = plan.left_alone
     assert alone.file == darkroom_path(f"{PUBLISH}/extra")

@@ -36,19 +36,20 @@ from photo_darkroom_manager.core import (
 )
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 
-BATCH = DarkroomPath(PurePosixPath("Camera/2026/2026-10 Walk"))
+WALK = DarkroomPath(PurePosixPath("2026/2026-10 Walk"))
+CAMERA = DarkroomPath(PurePosixPath("2026/2026-10 Walk/Camera"))
 FP = Fingerprint("0123456789ab")
 ARCHIVE = Path("/archive/2026/2026-10 Walk/Camera")
 
 
 def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePreview:
     return ArchivePreview(
-        path=BATCH,
+        path=CAMERA,
         archive_path=ARCHIVE,
         files=files,
         already_there=0,
         clashes=tuple(
-            ArchiveClash(DarkroomPath(BATCH / f"{i}.jpg"), ARCHIVE / f"{i}.jpg")
+            ArchiveClash(DarkroomPath(CAMERA / f"{i}.jpg"), ARCHIVE / f"{i}.jpg")
             for i in range(clashes)
         ),
         blockers=tuple(
@@ -64,7 +65,7 @@ def test_an_archive_preview_in_text() -> None:
     text = _render.preview_text(_archive(clashes=1), "darkroom archive --confirm x")
     lines = text.splitlines()
     assert (
-        lines[0] == f"Archive {BATCH}: 2 files, 0 already there, 1 clashes, 0 blocked"
+        lines[0] == f"Archive {CAMERA}: 2 files, 0 already there, 1 clashes, 0 blocked"
     )
     assert f"To:   {ARCHIVE}" in lines
     assert "Clashes: 1" in lines
@@ -78,13 +79,13 @@ def test_a_preview_in_json_has_the_fields_and_the_way_to_run_it() -> None:
     )
     assert json.loads(json.dumps(data)) == data
     assert data["kind"] == "plan"
-    assert data["id"] == BATCH.as_posix()
+    assert data["id"] == CAMERA.as_posix()
     assert data["fingerprint"] == FP
     assert data["needs_confirmation"] is True
     assert data["archive_path"] == ARCHIVE.as_posix()
     assert data["clashes"] == [
         {
-            "file": f"{BATCH}/0.jpg",
+            "file": f"{CAMERA}/0.jpg",
             "taken_by": (ARCHIVE / "0.jpg").as_posix(),
         }
     ]
@@ -99,44 +100,45 @@ def test_blockers_are_listed() -> None:
 
 
 def test_nothing_to_do_says_so_and_prints_no_run_command() -> None:
-    empty = TidyPreview(BATCH, 0, 0, 0, (), (), FP, needs_confirmation=False)
+    empty = TidyPreview(CAMERA, 0, 0, 0, (), (), FP, needs_confirmation=False)
     text = _render.preview_text(empty, None)
-    assert text.startswith(f"Nothing to tidy in {BATCH}")
+    assert text.startswith(f"Nothing to tidy in {CAMERA}")
     assert "run it" not in text
     assert _render.preview_data("tidy", empty, None)["confirm"] is None
 
 
-_BATCH_NEW = Batch("Drone", BatchDate(2027, 1), "Fly")
-_BATCH_NOW = Batch("Camera", BatchDate(2026, 10), "Walk")
+_BATCH_NEW = Batch(BatchDate(2027, 1), "Fly")
+_BATCH_NOW = Batch(BatchDate(2026, 10), "Walk")
 _PREVIEWS = [
     (
         TidyPreview(
-            BATCH,
+            CAMERA,
             3,
             1,
             7,
             (),
-            (LeftAlone(DarkroomPath(BATCH / "x"), "unknown"),),
+            (LeftAlone(DarkroomPath(CAMERA / "x"), "unknown"),),
             FP,
             True,
         ),
-        f"Tidy {BATCH}: 3 photos, 1 video (7 files)",
+        f"Tidy {CAMERA}: 3 photos, 1 video (7 files)",
     ),
     (
         PublishPreview(
-            BATCH, Path("/show/x"), 2, 1, (), (), FP, needs_confirmation=True
+            CAMERA, Path("/show/x"), 2, 1, (), (), FP, needs_confirmation=True
         ),
-        f"Publish {BATCH}: 2 new, 1 already there, 0 clashes",
+        f"Publish {CAMERA}: 2 new, 1 already there, 0 clashes",
     ),
     (
         _archive(),
-        f"Archive {BATCH}: 2 files, 0 already there, 0 clashes, 0 blocked",
+        f"Archive {CAMERA}: 2 files, 0 already there, 0 clashes, 0 blocked",
     ),
     (
         RenamePreview(
-            BATCH,
-            DarkroomPath(BATCH.parent / "2026-10 Hike"),
+            WALK,
+            DarkroomPath(WALK.parent / "2026-10 Hike"),
             _BATCH_NOW,
+            ("Camera", "Phone"),
             NameChange(title="Hike"),
             FP,
             True,
@@ -144,18 +146,21 @@ _PREVIEWS = [
         "Rename 2026-10 Walk to 2026-10 Hike",
     ),
     (
-        RenamePreview(BATCH, BATCH, _BATCH_NOW, NameChange(), FP, False),
+        RenamePreview(WALK, WALK, _BATCH_NOW, (), NameChange(), FP, False),
         "No change: 2026-10 Walk",
     ),
     (
         NewBatchPreview(
-            DarkroomPath(PurePosixPath("Drone/2027/2027-01 Fly")),
-            True,
+            DarkroomPath(PurePosixPath("2027/2027-01 Fly")),
             _BATCH_NEW,
+            True,
+            ("Camera", "Drone"),
+            ("Camera", "Drone"),
+            ("Drone",),
             FP,
             True,
         ),
-        "Create batch Drone/2027/2027-01 Fly",
+        "Create batch 2027/2027-01 Fly",
     ),
 ]
 
@@ -170,28 +175,45 @@ def test_each_preview_speaks_its_own_terms(
     assert json.loads(json.dumps(data)) == data
 
 
-def test_the_new_device_is_named() -> None:
+def test_a_new_batch_names_its_devices_and_the_new_ones() -> None:
     text = _render.preview_text(_PREVIEWS[-1][0], None)
-    assert "New device: Drone" in text
+    assert "Devices: Camera, Drone" in text
+    assert "Not in any batch yet: Drone" in text
+
+
+def test_a_batch_that_exists_is_added_to_or_left() -> None:
+    added = NewBatchPreview(
+        WALK, _BATCH_NOW, False, ("Camera", "Phone"), ("Phone",), (), FP, True
+    )
+    text = _render.preview_text(added, None)
+    assert text.startswith(f"Add to batch {WALK}")
+    assert "Devices: Phone" in text
+    nothing = NewBatchPreview(WALK, _BATCH_NOW, False, ("Camera",), (), (), FP, False)
+    assert _render.preview_text(nothing, None).startswith("No change")
+
+
+def test_a_rename_names_the_devices_it_covers() -> None:
+    text = _render.preview_text(_PREVIEWS[3][0], None)
+    assert "Devices: Camera, Phone" in text
 
 
 def test_an_archive_report_in_text_and_json() -> None:
     report = ArchiveReport(
-        path=BATCH,
+        path=CAMERA,
         archive_path=ARCHIVE,
         archived=1,
-        failed=(Failure(DarkroomPath(BATCH / "b.jpg"), "locked"),),
+        failed=(Failure(DarkroomPath(CAMERA / "b.jpg"), "locked"),),
         skipped=2,
         not_reached=3,
         stopped=None,
         kept_folders=(),
         log=Path("/logs/x.log"),
-        changed=(DarkroomPath(BATCH.parent),),
+        changed=(DarkroomPath(CAMERA.parent),),
     )
     lines = _render.report_text("failed", report).splitlines()
-    assert lines[0] == f"failed: Archived {BATCH}: 1 files"
+    assert lines[0] == f"failed: Archived {CAMERA}: 1 files"
     assert "failed: 1 file(s)" in lines
-    assert f"  {BATCH}/b.jpg: locked" in lines
+    assert f"  {CAMERA}/b.jpg: locked" in lines
     assert "skipped: 2 clash(es)" in lines
     assert "not reached: 3 file(s)" in lines
     assert "log: " + str(Path("/logs/x.log")) in lines
@@ -199,28 +221,30 @@ def test_an_archive_report_in_text_and_json() -> None:
     assert json.loads(json.dumps(data)) == data
     assert data["outcome"] == "failed"
     assert data["archived"] == 1
-    assert data["failed"] == [{"file": f"{BATCH}/b.jpg", "reason": "locked"}]
-    assert data["changed"] == [BATCH.parent.as_posix()]
+    assert data["failed"] == [{"file": f"{CAMERA}/b.jpg", "reason": "locked"}]
+    assert data["changed"] == [CAMERA.parent.as_posix()]
 
 
 def test_each_report_speaks_its_own_terms() -> None:
-    tidy = TidyReport(BATCH, 2, 1, 5, (), 0, 0, None, (), None, ())
-    publish = PublishReport(BATCH, Path("/show"), 2, 1, (), 0, 0, None, (), None, ())
-    rename = RenameReport(BATCH, DarkroomPath(BATCH.parent / "x"), ())
-    unchanged = RenameReport(BATCH, BATCH, ())
-    created = NewBatchReport(BATCH, ())
+    tidy = TidyReport(CAMERA, 2, 1, 5, (), 0, 0, None, (), None, ())
+    publish = PublishReport(CAMERA, Path("/show"), 2, 1, (), 0, 0, None, (), None, ())
+    rename = RenameReport(WALK, DarkroomPath(WALK.parent / "x"), ())
+    unchanged = RenameReport(WALK, WALK, ())
+    created = NewBatchReport(WALK, True, ("Camera",), ())
+    added = NewBatchReport(WALK, False, ("Phone",), ())
     assert _render.report_text("ok", tidy).startswith(
-        f"ok: Tidied {BATCH}: 2 photos, 1 video moved (5 files)"
+        f"ok: Tidied {CAMERA}: 2 photos, 1 video moved (5 files)"
     )
     assert "Published" in _render.report_text("ok", publish)
     assert _render.report_text("ok", rename) == "ok: Renamed 2026-10 Walk to x"
     assert _render.report_text("ok", unchanged) == "ok: No change: 2026-10 Walk"
-    assert _render.report_text("ok", created) == f"ok: Created batch {BATCH}"
+    assert _render.report_text("ok", created) == f"ok: Created batch {WALK}: Camera"
+    assert _render.report_text("ok", added) == f"ok: Added to batch {WALK}: Phone"
 
 
 def test_the_darkroom_is_an_empty_id_and_reads_as_a_name() -> None:
     assert _render.ident(DARKROOM) == ""
-    assert _render.ident(BATCH) == BATCH.as_posix()
+    assert _render.ident(CAMERA) == CAMERA.as_posix()
     assert _render.shown(DARKROOM) == "(darkroom)"
     assert _render.plain(DARKROOM) == ""
 
@@ -230,7 +254,7 @@ def _json_counts(photos: int) -> dict[str, int]:
 
 
 def test_counts_in_text_name_sidecars_and_all_files() -> None:
-    view = FolderView.of(BATCH, FolderKind.BATCH, Counts(84, 1, 12, 2, 131))
+    view = FolderView.of(WALK, FolderKind.BATCH, Counts(84, 1, 12, 2, 131))
     assert (
         "  files here: 84 photos, 1 video, 12 sidecars, 2 other (131 files)"
         in _render.view_text(view, _actions, 0).splitlines()
@@ -240,23 +264,23 @@ def test_counts_in_text_name_sidecars_and_all_files() -> None:
 def test_a_tidy_clash_shows_the_photo_s_files_and_what_is_taken() -> None:
     clash = TidyClash(
         MediaKind.PHOTO,
-        (DarkroomPath(BATCH / "a.xmp"), DarkroomPath(BATCH / "a.raf")),
+        (DarkroomPath(CAMERA / "a.xmp"), DarkroomPath(CAMERA / "a.raf")),
         (
             TakenTarget(
-                DarkroomPath(BATCH / "a.raf"),
-                DarkroomPath(BATCH / "PHOTOS/a.raf"),
-                DarkroomPath(BATCH / "PHOTOS/A.RAF"),
+                DarkroomPath(CAMERA / "a.raf"),
+                DarkroomPath(CAMERA / "PHOTOS/a.raf"),
+                DarkroomPath(CAMERA / "PHOTOS/A.RAF"),
                 "taken",
             ),
         ),
     )
-    preview = TidyPreview(BATCH, 12, 0, 31, (clash,), (), FP, True)
+    preview = TidyPreview(CAMERA, 12, 0, 31, (clash,), (), FP, True)
     lines = _render.preview_text(preview, None).splitlines()
     assert lines[:4] == [
-        f"Tidy {BATCH}: 12 photos, 0 videos (31 files), 1 clash",
+        f"Tidy {CAMERA}: 12 photos, 0 videos (31 files), 1 clash",
         "Clashes: 1",
-        f"  photo in {BATCH}: a.xmp with a.raf",
-        f"    a.raf → {BATCH}/PHOTOS/a.raf (taken: {BATCH}/PHOTOS/A.RAF)",
+        f"  photo in {CAMERA}: a.xmp with a.raf",
+        f"    a.raf → {CAMERA}/PHOTOS/a.raf (taken: {CAMERA}/PHOTOS/A.RAF)",
     ]
     data = _render.preview_data("tidy", preview, None)
     assert json.loads(json.dumps(data)) == data
@@ -272,16 +296,16 @@ def test_a_tidy_clash_shows_the_photo_s_files_and_what_is_taken() -> None:
     ],
 )
 def test_a_tidy_report_says_what_was_skipped(skipped: int, line: str) -> None:
-    report = TidyReport(BATCH, 2, 1, 5, (), skipped, 0, None, (), None, ())
+    report = TidyReport(CAMERA, 2, 1, 5, (), skipped, 0, None, (), None, ())
     assert line in _render.report_text("ok", report).splitlines()
 
 
 def _view() -> FolderView:
     photos = FolderView.of(
-        DarkroomPath(BATCH / "PHOTOS"), FolderKind.BUCKET, Counts(2, files=2)
+        DarkroomPath(CAMERA / "PHOTOS"), FolderKind.BUCKET, Counts(2, files=2)
     )
     return FolderView.of(
-        BATCH, FolderKind.BATCH, Counts(1, files=1), untidy_here=1, children=(photos,)
+        CAMERA, FolderKind.BATCH, Counts(1, files=1), untidy_here=1, children=(photos,)
     )
 
 
@@ -291,7 +315,7 @@ def _actions(view: FolderView) -> frozenset[Action]:
 
 def test_a_folder_view_in_json_counts_children_beyond_the_depth() -> None:
     data = _render.view_data(_view(), _actions, 0)
-    assert data["id"] == BATCH.as_posix()
+    assert data["id"] == CAMERA.as_posix()
     assert data["kind"] == "batch"
     assert data["files"] == _json_counts(1)
     assert data["total"] == _json_counts(3)
@@ -304,7 +328,7 @@ def test_a_folder_view_in_json_counts_children_beyond_the_depth() -> None:
 def test_a_folder_view_in_text() -> None:
     text = _render.view_text(_view(), _actions, 1)
     lines = text.splitlines()
-    assert lines[0] == f"{BATCH}  [batch]"
+    assert lines[0] == f"{CAMERA}  [batch]"
     assert "  files total: 3 photos, 0 videos, 0 other (3 files)" in lines
     assert "  untidy: 1 photo or video to tidy directly here" in lines
     assert "  actions: open, tidy" in lines
@@ -339,22 +363,22 @@ def test_untidy_files_in_text(
     here: int, below: int, view_line: str | None, tree_mark: str
 ) -> None:
     child = FolderView.of(
-        DarkroomPath(BATCH / "sub"),
+        DarkroomPath(CAMERA / "sub"),
         FolderKind.SUBFOLDER,
         Counts(),
         untidy_here=below,
     )
     batch = FolderView.of(
-        BATCH, FolderKind.BATCH, Counts(), untidy_here=here, children=(child,)
+        CAMERA, FolderKind.BATCH, Counts(), untidy_here=here, children=(child,)
     )
     year = FolderView.of(
-        DarkroomPath(BATCH.parent), FolderKind.YEAR, Counts(), children=(batch,)
+        DarkroomPath(CAMERA.parent), FolderKind.YEAR, Counts(), children=(batch,)
     )
     lines = _render.view_text(batch, _actions, 0).splitlines()
     marked = [x for x in lines if x.startswith(("  untidy", "  needs attention"))]
     assert marked == ([] if view_line is None else [view_line])
     counts = "0 photos, 0 videos, 0 other (0 files)"
-    expected = f"    {BATCH.name}  [batch]  {counts}{tree_mark}"
+    expected = f"    {CAMERA.name}  [batch]  {counts}{tree_mark}"
     assert expected in _render.view_text(year, _actions, 1).splitlines()
 
 

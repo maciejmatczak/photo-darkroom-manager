@@ -168,7 +168,7 @@
   const FILTERS = [
     { key: "untidy", label: "Untidy", icon: BrushCleaning, tone: "darkroom" },
     { key: "publish", label: "To publish", icon: Upload, tone: "showroom" },
-    { key: "odd", label: "Not a batch", icon: TriangleAlert, tone: undefined },
+    { key: "odd", label: "Not recognised", icon: TriangleAlert, tone: undefined },
   ] as const;
 </script>
 
@@ -195,8 +195,8 @@
     <Input
       type="search"
       class="w-42"
-      placeholder="Find a batch"
-      aria-label="Find a batch"
+      placeholder="Batch or device"
+      aria-label="Find a batch or device"
       bind:value={() => search, (value) => {
         closedWhileNarrowed.clear();
         search = value;
@@ -214,8 +214,8 @@
   {#if !darkroom.children.length}
     <Notice title="The darkroom is empty">
       <p>
-        Begin with a batch: press New batch, copy your photos into it, then press
-        Refresh.
+        Begin with a batch: press New batch, copy your photos into its device's
+        folder, then press Refresh.
       </p>
     </Notice>
   {:else}
@@ -231,7 +231,7 @@
         {onOpenBatch}
       />
     {:else}
-      <Notice title="No batch matches">
+      <Notice title="Nothing matches">
         <Button variant="outline" onclick={clearNarrowing}>
           Show everything
         </Button>

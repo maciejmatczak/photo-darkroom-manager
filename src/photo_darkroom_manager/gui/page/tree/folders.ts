@@ -2,10 +2,14 @@
 
 import type { Counts, FolderWithActions } from "$server/types";
 
-/** The files waiting to be published: those directly in a batch's PUBLISH. */
+/**
+ * The files waiting to be published: those directly in a device's PUBLISH, and
+ * for a batch those of all its devices.
+ */
 export function filesToPublish(folder: FolderWithActions): number {
   let files = 0;
   for (const child of folder.children) {
+    if (child.kind === "device") files += filesToPublish(child);
     if (child.kind !== "publish" || !child.here) continue;
     files += child.here.files;
   }
@@ -28,13 +32,37 @@ export function photosAndVideos(folder: FolderWithActions): number {
   return folder.total ? folder.total.photos + folder.total.videos : 0;
 }
 
+/** The devices that have a folder in some batch, each once, by name. */
+export function devicesOf(darkroom: FolderWithActions): string[] {
+  const devices = new Map<string, string>();
+  const visit = (folder: FolderWithActions) => {
+    if (folder.kind !== "device") folder.children.forEach(visit);
+    else devices.set(folder.name.toLowerCase(), folder.name);
+  };
+  visit(darkroom);
+  return [...devices.values()].sort((a, b) => a.localeCompare(b));
+}
+
+/** What a batch says about photos and videos that lie in no device's folder. */
+export function looseWords(folder: FolderWithActions): string {
+  if (folder.kind !== "batch" || !folder.here) return "";
+  const loose = folder.here.photos + folder.here.videos;
+  if (!loose) return "";
+  return loose === 1
+    ? "1 photo or video is in no device's folder"
+    : `${loose} photos and videos are in no device's folder`;
+}
+
 /**
  * Why a folder is not part of the layout, in plain words. The server marks
  * it; only the folder it sits in says which rule its name misses.
  */
-export function whyNotABatch(parent: FolderWithActions): string {
-  return parent.kind === "device"
-    ? "A year folder is named with four digits, like 2026"
+export function whyNotRecognised(parent: FolderWithActions): string {
+  if (parent.kind === "darkroom") {
+    return "A year folder is named with four digits, like 2026";
+  }
+  return parent.kind === "batch"
+    ? "Belongs in a device's folder, like Camera"
     : "Name needs a date, like 2026-08";
 }
 
@@ -42,17 +70,19 @@ export function whyNotABatch(parent: FolderWithActions): string {
 export function darkroomTotals(darkroom: FolderWithActions) {
   let toPublish = 0;
   let biggestBatch = 0;
-  const batches = { untidy: 0, publish: 0 };
-  let notBatches = 0;
+  const devices = { untidy: 0, publish: 0 };
+  let notRecognised = 0;
 
   const visit = (folder: FolderWithActions) => {
-    if (folder.kind === "unrecognised") notBatches += 1;
+    if (folder.kind === "unrecognised") notRecognised += 1;
     if (folder.kind === "batch") {
+      biggestBatch = Math.max(biggestBatch, photosAndVideos(folder));
+    }
+    if (folder.kind === "device") {
       const waiting = filesToPublish(folder);
       toPublish += waiting;
-      if (waiting > 0) batches.publish += 1;
-      if (folder.untidy_total > 0) batches.untidy += 1;
-      biggestBatch = Math.max(biggestBatch, photosAndVideos(folder));
+      if (waiting > 0) devices.publish += 1;
+      if (folder.untidy_total > 0) devices.untidy += 1;
       return;
     }
     folder.children.forEach(visit);
@@ -66,6 +96,6 @@ export function darkroomTotals(darkroom: FolderWithActions) {
     toPublish,
     biggestBatch,
     /** How many folders each filter keeps. */
-    matching: { ...batches, odd: notBatches },
+    matching: { ...devices, odd: notRecognised },
   };
 }

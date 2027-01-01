@@ -1,4 +1,5 @@
-"""Archiving: carrying a batch, or a folder in one, into the archive for good.
+"""Archiving: carrying a device's folder in a batch, or a folder in it, into
+the archive for good.
 
 Every file under the folder goes to the same place below the folder's
 archive path, merging into folders already there. The archive holds
@@ -13,12 +14,12 @@ earlier run was interrupted) and the run removes our copy. After the
 move, the folders left empty in the darkroom are removed.
 
 Promises: ``prepare`` changes nothing and creates no folder in the
-archive; it refuses a path that is not in a batch (``NotABatch``) or an
-unreachable archive (``AreaUnreachable``). ``run`` holds the run lock,
-plans again under it, and refuses with ``PlanChanged`` before changing
-anything when the plan is not the one agreed; with clashes or blockers
-and ``STOP`` it moves nothing and opens no run log. A report's counts
-add up to the preview's files.
+archive; it refuses a path that is not in a device folder
+(``NotADeviceFolder``) or an unreachable archive (``AreaUnreachable``).
+``run`` holds the run lock, plans again under it, and refuses with
+``PlanChanged`` before changing anything when the plan is not the one
+agreed; with clashes or blockers and ``STOP`` it moves nothing and opens
+no run log. A report's counts add up to the preview's files.
 """
 
 from __future__ import annotations
@@ -28,8 +29,8 @@ from pathlib import Path, PurePosixPath
 
 from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import (
-    BatchFolder,
     Darkroom,
+    WorkFolder,
     is_publish_name,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
@@ -101,7 +102,7 @@ class ArchivePlan:
     """The work of archiving a folder, file by file; never leaves the core.
 
     Args:
-        folder: The folder archived, as a folder in a batch.
+        folder: The folder archived, as a folder of a device.
         path: The same folder, in the darkroom.
         archive_path: Where it goes, a full path.
         moves: Files whose place in the archive is free, subfolders kept;
@@ -111,7 +112,7 @@ class ArchivePlan:
         blockers: Files in the archive where our folders must go.
     """
 
-    folder: BatchFolder
+    folder: WorkFolder
     path: DarkroomPath
     archive_path: Path
     moves: tuple[Move, ...] = ()
@@ -134,7 +135,7 @@ class ArchivePreview:
         blockers: Files in the archive where our folders must go, each with
             how many files it holds back; those stay too.
         from_publish: How many of ``files`` and ``already_there`` are in the
-            batch's ``PUBLISH``: exports that go to the archive, not to the
+            device's ``PUBLISH``: exports that go to the archive, not to the
             showroom.
         fingerprint: The plan's; ``run`` needs it back.
         needs_confirmation: True when anything would move.
@@ -181,10 +182,10 @@ class ArchiveReport:
 
 
 class Archiving:
-    """Archives batches, or folders in them, of one darkroom into one archive.
+    """Archives device folders, or folders in them, of one darkroom into one archive.
 
     Args:
-        darkroom: The darkroom, to recognise batch folders and name files.
+        darkroom: The darkroom, to recognise device folders and name files.
         archive: The archive, its layout and its root.
         transfer: Moves the files and removes the folders left empty.
         run_log: Opens each run's record.
@@ -209,7 +210,8 @@ class Archiving:
         """What archiving the folder at *path* would do; nothing changes.
 
         Raises:
-            NotABatch: *path* is not a batch or a folder in one.
+            NotADeviceFolder, NotABatch: *path* is not a device folder or a
+                folder in one.
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             OSError: The folder, or a folder of the archive, cannot be read.
@@ -238,7 +240,8 @@ class Archiving:
 
         Raises:
             RunInProgress: Another changing run is going on.
-            NotABatch: *path* is not a batch or a folder in one.
+            NotADeviceFolder, NotABatch: *path* is not a device folder or a
+                folder in one.
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
@@ -291,18 +294,18 @@ class Archiving:
             return self._report(plan, result, kept=tuple(kept), log=run_log.path)
 
     def _count_from_publish(self, plan: ArchivePlan) -> int:
-        batch_folder = self.darkroom.on_disk(
+        device_folder = self.darkroom.on_disk(
             DarkroomPath(PurePosixPath(*plan.path.parts[:3]))
         )
         count = 0
         for move in plan.moves + plan.already_there:
-            parts = move.source.relative_to(batch_folder).parts
+            parts = move.source.relative_to(device_folder).parts
             count += len(parts) > 1 and is_publish_name(parts[0])
         return count
 
     def _plan(self, path: DarkroomPath) -> ArchivePlan:
         path = self.darkroom.spelled_as_on_disk(path)
-        folder = self.darkroom.folder_at(path)
+        folder = self.darkroom.work_folder_at(path)
         source = self.darkroom.require_folder(path)
         require_reachable("archive", self.archive.root)
         require_apart_from_darkroom("archive", self.archive.root, self.darkroom.root)

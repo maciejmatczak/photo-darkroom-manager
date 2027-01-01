@@ -84,8 +84,8 @@ export function rowButtons(
       iconOnly,
       tooltip: locked ? lock : tooltip,
       name: waiting?.count
-        ? `${label} ${folder.name}, ${waiting.counted}`
-        : `${label} ${folder.name}`,
+        ? `${label} ${folder.title}, ${waiting.counted}`
+        : `${label} ${folder.title}`,
     };
   };
 
@@ -114,7 +114,7 @@ export function rowButtons(
     label: "Open",
     count: 0,
     iconOnly: true,
-    name: `Open ${what} of ${folder.name}`,
+    name: `Open ${what} of ${folder.title}`,
     ...areaButton(whereabouts, folder.path, area),
   });
 
@@ -142,9 +142,6 @@ export function rowButtons(
   }
   if (allowed.has("cull")) darkroom.push(button("cull", "Cull"));
   if (allowed.has("edit")) darkroom.push(button("edit", "Edit"));
-  if (allowed.has("new_batch")) {
-    darkroom.push(button("new_batch", "New batch"));
-  }
 
   const showroom: Slot[] = [];
   if (allowed.has("publish")) {
@@ -160,9 +157,12 @@ export function rowButtons(
   }
   const archive: Slot[] = [];
   if (allowed.has("archive")) archive.push(button("archive", "Archive"));
-  // Only a batch has a place of its own in the other areas.
+  // A batch's devices share its album, and each has a folder in the archive.
   if (folder.kind === "batch" && allowed.has("open")) {
     showroom.push(opening("open_album", "showroom", "album"));
+  }
+  const isArchived = folder.kind === "batch" || folder.kind === "device";
+  if (isArchived && allowed.has("open")) {
     archive.push(opening("open_archive", "archive", "archive folder"));
   }
 

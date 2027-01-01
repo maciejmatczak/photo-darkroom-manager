@@ -9,7 +9,7 @@ from .conftest import NAME, Gate
 
 
 def tidy_button(page: Page):
-    """The Tidy button on the batch's row."""
+    """The Tidy button on the row of the batch's only device."""
     return page.get_by_role("button", name=re.compile(f"^Tidy {NAME}"))
 
 
@@ -18,27 +18,27 @@ def contents(folder: Path) -> list[str]:
     return sorted(p.read_text() for p in folder.rglob("*") if p.is_file())
 
 
-def test_tidy_to_the_end(page: Page, batch: Path) -> None:
-    before = contents(batch)
+def test_tidy_to_the_end(page: Page, camera: Path) -> None:
+    before = contents(camera)
     tidy_button(page).click()
     page.get_by_role("button", name="Tidy 5 photos (5 files)").click()
 
     bar = page.get_by_role("region", name="Run")
     expect(bar).to_contain_text("5 photos tidied")
-    expect(page.get_by_role("heading", name=f"Tidy {NAME}?")).to_be_hidden()
+    expect(page.get_by_role("heading", name=f"Tidy {NAME} / Camera?")).to_be_hidden()
     expect(tidy_button(page)).to_have_attribute("aria-disabled", "true")
-    assert sorted(p.name for p in (batch / "PHOTOS").iterdir())[0] == "IMG_1.jpg"
-    assert contents(batch) == before
+    assert sorted(p.name for p in (camera / "PHOTOS").iterdir())[0] == "IMG_1.jpg"
+    assert contents(camera) == before
     bar.get_by_role("button", name="Show report").click()
     expect(page.get_by_text("moved into PHOTOS and VIDEOS")).to_be_visible()
     page.get_by_role("button", name="Back to the darkroom").click()
     expect(bar).to_be_hidden()
 
 
-def test_a_clash_is_skipped(page: Page, batch: Path) -> None:
-    (batch / "PHOTOS").mkdir()
-    (batch / "PHOTOS" / "IMG_2.jpg").write_text("another photo")
-    before = contents(batch)
+def test_a_clash_is_skipped(page: Page, camera: Path) -> None:
+    (camera / "PHOTOS").mkdir()
+    (camera / "PHOTOS" / "IMG_2.jpg").write_text("another photo")
+    before = contents(camera)
     page.get_by_role("button", name="Refresh").click()
 
     tidy_button(page).click()
@@ -47,14 +47,14 @@ def test_a_clash_is_skipped(page: Page, batch: Path) -> None:
     page.get_by_role("button", name="Tidy 4 photos (4 files)").click()
 
     expect(page.get_by_text("1 photo or video left where it was")).to_be_visible()
-    assert (batch / "IMG_2.jpg").read_text() == "photo 2"
-    assert contents(batch) == before
+    assert (camera / "IMG_2.jpg").read_text() == "photo 2"
+    assert contents(camera) == before
 
 
 def test_stop_in_the_middle_then_tidy_the_rest(
-    page: Page, batch: Path, gate: Gate
+    page: Page, camera: Path, gate: Gate
 ) -> None:
-    before = contents(batch)
+    before = contents(camera)
     gate.hold_after(2)
     tidy_button(page).click()
     page.get_by_role("button", name="Tidy 5 photos (5 files)").click()
@@ -70,10 +70,10 @@ def test_stop_in_the_middle_then_tidy_the_rest(
     tidy_button(page).click()
     page.get_by_role("button", name="Tidy 2 photos (2 files)").click()
     expect(page.get_by_role("region", name="Run")).to_contain_text("2 photos tidied")
-    assert contents(batch) == before
+    assert contents(camera) == before
 
 
-def test_a_reload_during_a_run(page: Page, batch: Path, gate: Gate) -> None:
+def test_a_reload_during_a_run(page: Page, camera: Path, gate: Gate) -> None:
     gate.hold_after(1)
     tidy_button(page).click()
     page.get_by_role("button", name="Tidy 5 photos (5 files)").click()
@@ -87,7 +87,7 @@ def test_a_reload_during_a_run(page: Page, batch: Path, gate: Gate) -> None:
     gate.open()
     expect(bar).to_contain_text("5 photos tidied")
     expect(tidy_button(page)).to_have_attribute("aria-disabled", "true")
-    assert len(list((batch / "PHOTOS").iterdir())) == 5
+    assert len(list((camera / "PHOTOS").iterdir())) == 5
 
 
 HOLD_START_ANSWER = """() => {
@@ -103,7 +103,7 @@ HOLD_START_ANSWER = """() => {
 
 
 def test_a_run_over_before_its_start_is_answered_leaves_the_run_screen(
-    page: Page, batch: Path
+    page: Page, camera: Path
 ) -> None:
     tidy_button(page).click()
     page.evaluate(HOLD_START_ANSWER)

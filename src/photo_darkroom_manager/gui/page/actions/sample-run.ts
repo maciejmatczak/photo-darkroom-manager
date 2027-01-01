@@ -12,7 +12,7 @@ import type {
   TidyRunReply,
 } from "$server/types";
 
-export const WALK = "Camera/2026/2026-10 Walk";
+export const WALK = "2026/2026-10 Walk/Camera";
 
 export const sampleReport = (
   more: Partial<TidyReport> = {},
@@ -91,7 +91,7 @@ export const sampleArchiveRun = (
     stopped: null,
     kept_folders: [],
     log: null,
-    changed: ["Camera/2026"],
+    changed: ["2026/2026-10 Walk"],
     ...report,
   },
   ...more,

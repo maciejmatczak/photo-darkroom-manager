@@ -19,6 +19,7 @@ from photo_darkroom_manager.core import (
     BatchDate,
     Core,
     Counts,
+    DarkroomPath,
     NameChange,
     Settings,
     StopOrSkip,
@@ -56,10 +57,13 @@ def core(areas: Settings, tmp_path: Path) -> Core:
     return build_core(areas, tmp_path / "logs", tmp_path / "data")
 
 
-def _new_batch(core: Core, device: str, date: BatchDate, title: str | None = None):
-    preview = core.starting_batch.prepare(device, date, title)
-    core.starting_batch.run(device, date, title, preview.fingerprint)
-    return preview.path
+def _new_batch(
+    core: Core, device: str, date: BatchDate, title: str | None = None
+) -> DarkroomPath:
+    """Start the batch for *device*; return the device's folder."""
+    preview = core.starting_batch.prepare([device], date, title)
+    core.starting_batch.run([device], date, title, preview.fingerprint)
+    return preview.path / device
 
 
 def _tidy(core: Core, path):
@@ -80,20 +84,20 @@ def _archive(core: Core, path) -> ArchiveReport:
 def test_a_new_batch_is_seen_from_the_darkroom_down(core: Core, areas: Settings):
     assert core.overview.darkroom().children == ()
     path = _new_batch(core, "Camera", BatchDate(2026, 10))
-    assert path == darkroom_path("Camera/2026/2026-10")
+    assert path == darkroom_path("2026/2026-10/Camera")
     (areas.darkroom / path / "loose.jpg").write_bytes(b"image")
     view = core.overview.darkroom()
-    device = view.children[0]
-    year = device.children[0]
-    batch = year.children[0]
-    assert [v.path for v in (device, year, batch)] == [
-        darkroom_path("Camera"),
-        darkroom_path("Camera/2026"),
+    (year,) = view.children
+    (batch,) = year.children
+    (device,) = batch.children
+    assert [v.path for v in (year, batch, device)] == [
+        darkroom_path("2026"),
+        darkroom_path("2026/2026-10"),
         path,
     ]
     one_photo = Counts(photos=1, files=1)
-    assert all(v.total == one_photo for v in (view, device, year, batch))
-    assert all(v.untidy_total == 1 for v in (view, device, year, batch))
+    assert all(v.total == one_photo for v in (view, year, batch, device))
+    assert all(v.untidy_total == 1 for v in (view, year, batch, device))
 
 
 def test_the_untidy_count_is_what_tidy_would_move_or_clash(core: Core, areas: Settings):
@@ -162,7 +166,7 @@ def test_a_batch_with_polish_letters_is_published_and_archived(
     core: Core, areas: Settings, form: Literal["NFC", "NFD"]
 ):
     name = unicodedata.normalize(form, "2026-10 Zażółć gęślą jaźń")
-    path = darkroom_path(f"Camera/2026/{name}")
+    path = darkroom_path(f"2026/{name}/Camera")
     batch = areas.darkroom / path
     (batch / "PUBLISH").mkdir(parents=True)
     (batch / "PUBLISH" / "a.jpg").write_bytes(b"a")
@@ -188,25 +192,26 @@ def test_the_same_name_from_two_devices_is_a_clash(core: Core, areas: Settings):
     assert ours.read_bytes() == b"Phone"
 
 
-def test_a_fully_archived_batch_leaves_the_darkroom(core: Core, areas: Settings):
+def test_an_archived_device_folder_leaves_the_darkroom(core: Core, areas: Settings):
     batch = _new_batch(core, "Camera", BatchDate(2026, 10))
     (areas.darkroom / batch / "original.raw").write_bytes(b"raw")
     report = _archive(core, batch)
     assert report.archived == 1
     assert not (areas.darkroom / batch).exists()
-    assert core.overview.folder(darkroom_path("Camera/2026")).children == ()
+    assert core.overview.folder(darkroom_path("2026/2026-10")).children == ()
 
 
 def test_a_rename_leaves_the_archive_and_showroom_at_the_old_name(
     core: Core, areas: Settings
 ):
-    batch = _new_batch(core, "Camera", BatchDate(2026, 10))
+    _new_batch(core, "Camera", BatchDate(2026, 10))
+    batch = darkroom_path("2026/2026-10")
     for root in (areas.archive, areas.showroom):
         (root / "2026" / "2026-10" / "Camera").mkdir(parents=True)
     change = NameChange(title="Walk")
     preview = core.renaming.prepare(batch, change)
     core.renaming.run(batch, change, preview.fingerprint)
-    assert (areas.darkroom / "Camera/2026/2026-10 Walk").is_dir()
+    assert (areas.darkroom / "2026/2026-10 Walk/Camera").is_dir()
     for root in (areas.archive, areas.showroom):
         assert (root / "2026/2026-10/Camera").is_dir()
         assert not (root / "2026" / "2026-10 Walk").exists()
@@ -229,6 +234,40 @@ def test_tidying_loose_media_keeps_publish(core: Core, areas: Settings):
     for name in ("shot.cr3", "shot.jpg", "shot.xmp", "other.jpg"):
         assert (folder / "PHOTOS" / name).is_file()
     assert (folder / "VIDEOS/clip.mp4").is_file()
+
+
+def test_one_event_with_two_devices_from_start_to_archive(core: Core, areas: Settings):
+    devices, date = ("Camera", "Phone"), BatchDate(2026, 10)
+    started = core.starting_batch.prepare(devices, date)
+    core.starting_batch.run(devices, date, None, started.fingerprint)
+    for device in devices:
+        folder = areas.darkroom / started.path / device
+        (folder / "IMG_1.jpg").write_bytes(device.encode())
+        (folder / "PUBLISH" / f"{device}.jpg").write_bytes(b"edited " + device.encode())
+
+    change = NameChange(title="Walk")
+    renamed = core.renaming.prepare(started.path, change)
+    core.renaming.run(started.path, change, renamed.fingerprint)
+    walk = renamed.new_path
+    assert renamed.devices == devices
+    assert sorted(p.name for p in (areas.darkroom / "2026").iterdir()) == [
+        "2026-10 Walk"
+    ]
+
+    _tidy(core, walk)  # both devices at once
+    for device in devices:
+        _publish(core, walk / device)
+        _archive(core, walk / device)
+
+    assert _contents(areas.darkroom) == {}
+    assert _contents(areas.showroom) == {
+        "2026/2026-10 Walk/Camera.jpg": b"edited Camera",
+        "2026/2026-10 Walk/Phone.jpg": b"edited Phone",
+    }
+    assert _contents(areas.archive) == {
+        "2026/2026-10 Walk/Camera/PHOTOS/IMG_1.jpg": b"Camera",
+        "2026/2026-10 Walk/Phone/PHOTOS/IMG_1.jpg": b"Phone",
+    }
 
 
 # -- tidying photos of several files -------------------------------------------

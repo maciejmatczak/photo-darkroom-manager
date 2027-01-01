@@ -13,7 +13,7 @@ from photo_darkroom_manager.core.adapters.yaml_settings_store import (
     YamlSettingsStore,
 )
 
-WALK = "Camera/2026/2026-10 Walk"
+WALK = "2026/2026-10 Walk/Camera"
 
 
 @pytest.fixture
@@ -30,11 +30,11 @@ def texts(roots):
 
 @pytest.fixture
 def walk(darkroom_root):
-    batch = darkroom_root / WALK
-    batch.mkdir(parents=True)
+    camera = darkroom_root / WALK
+    camera.mkdir(parents=True)
     for name in ("a.jpg", "b.jpg"):
-        (batch / name).write_text(name)
-    return batch
+        (camera / name).write_text(name)
+    return camera
 
 
 def save(client, texts):

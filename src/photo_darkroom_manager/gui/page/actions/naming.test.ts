@@ -6,9 +6,11 @@ import { answerOf as newAnswer, localDate, startingFields } from "./new-batch";
 import { answerOf as renameAnswer, fieldsOf } from "./rename";
 
 const preview = {
-  path: "Drone/2026/2026-11",
-  device: "Drone",
-  new_device: true,
+  path: "2026/2026-11",
+  new_batch: true,
+  devices: ["Drone"],
+  adds: ["Drone"],
+  new_devices: ["Drone"],
   fingerprint: "f",
 };
 
@@ -19,10 +21,9 @@ test("the date starts as today's, on this computer's clock", () => {
 test("only a lone device is chosen unasked", () => {
   const now = new Date(2026, 10, 2);
 
-  expect(startingFields(["Camera"], undefined, now).device).toBe("Camera");
-  expect(startingFields(["Camera", "Phone"], undefined, now).device).toBe("");
-  expect(startingFields(["Camera", "Phone"], "Phone", now).device).toBe("Phone");
-  expect(startingFields([], undefined, now).device).toBe("");
+  expect(startingFields(["Camera"], now).device).toBe("Camera");
+  expect(startingFields(["Camera", "Phone"], now).device).toBe("");
+  expect(startingFields([], now).device).toBe("");
 });
 
 test("a new device is said, so that a typing mistake is seen", () => {
@@ -31,13 +32,28 @@ test("a new device is said, so that a typing mistake is seen", () => {
   expect(newAnswer(preview, fields).note).toBe(
     "This makes a new device, Drone.",
   );
-  expect(newAnswer({ ...preview, new_device: false }, fields).note).toBeNull();
+  expect(newAnswer({ ...preview, new_devices: [] }, fields).note).toBeNull();
+});
+
+test("a batch that exists gets the device, and the dialog says so first", () => {
+  const fields = { device: "Drone", date: "2026-11", title: "" };
+  const there = { ...preview, new_batch: false, new_devices: [] };
+
+  expect(newAnswer(there, fields)).toMatchObject({
+    note: "This batch exists: Drone is added to it.",
+    paths: [{ label: "Makes", path: "2026/2026-11/Drone" }],
+    idle: null,
+  });
+  expect(newAnswer({ ...there, adds: [] }, fields)).toMatchObject({
+    note: null,
+    idle: "This batch has Drone already.",
+  });
 });
 
 const renaming = {
-  path: "Camera/2026/2026-10",
-  new_path: "Camera/2026/2026-10",
-  device: "Camera",
+  path: "2026/2026-10",
+  new_path: "2026/2026-10",
+  devices: ["Camera", "Phone"],
   date: "2026-10",
   title: null,
   unchanged: true,
@@ -46,7 +62,7 @@ const renaming = {
 
 test("rename starts with the name as the core reads it", () => {
   expect(fieldsOf(renaming)).toEqual({
-    device: "Camera",
+    device: "Camera, Phone",
     date: "2026-10",
     title: "",
   });
@@ -55,5 +71,18 @@ test("rename starts with the name as the core reads it", () => {
 test("the name it has is why the button does nothing", () => {
   expect(renameAnswer(renaming, fieldsOf(renaming)).idle).toBe(
     "This is the name the batch has.",
+  );
+});
+
+test("a rename says where the old name stays", () => {
+  const renamed = { ...renaming, new_path: "2026/2026-10 Walk", unchanged: false };
+  const fields = { ...fieldsOf(renaming), title: "Walk" };
+  const note = (elsewhere: string[]) =>
+    renameAnswer(renamed, fields, elsewhere).note;
+
+  expect(note([])).toBeNull();
+  expect(note(["showroom", "archive"])).toBe(
+    "This batch is also in the showroom and the archive, and keeps its old " +
+      "name there.",
   );
 });

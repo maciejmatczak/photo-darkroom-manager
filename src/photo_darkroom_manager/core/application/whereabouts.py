@@ -1,9 +1,9 @@
 """Whereabouts: which batches of the darkroom are also elsewhere.
 
-A query: for each batch, whether the showroom has its album, whether the
-archive has its folder, and which other devices' batches share its album.
-Where those are is the ``Showroom``'s and ``Archive``'s rule; whether a name
-there is the same is the same-name rule.
+A query: for each batch, whether the showroom has its album and whether the
+archive has anything of it; and for each of its device folders, whether the
+archive has that one. Where those are is the ``Showroom``'s and ``Archive``'s
+rule; whether a name there is the same is the same-name rule.
 
 It is a question of its own, apart from the overview: the showroom and the
 archive can be slow or not connected, and the darkroom must not wait for
@@ -12,23 +12,19 @@ them.
 Promises: nothing is changed, and no run lock is taken. An area that cannot
 be reached or read is answered as unknown with the reason, never as "no
 folder", and does not stop the other area's answers. Each folder on the way
-is listed once, whatever the number of batches. Sharing an album is read
-from the names in the darkroom alone, so it is answered with the showroom
-away too; batches no longer in the darkroom are not counted.
+is listed once, whatever the number of batches.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
 from photo_darkroom_manager.core.domain.archive import Archive
-from photo_darkroom_manager.core.domain.batch import Batch, InvalidName
 from photo_darkroom_manager.core.domain.darkroom import (
-    BatchFolder,
     Darkroom,
     NotABatch,
+    NotADeviceFolder,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.settings import (
@@ -37,14 +33,13 @@ from photo_darkroom_manager.core.domain.settings import (
 )
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.folders import FolderFinder
-from photo_darkroom_manager.core.filesystem.names import name_key
 
-__all__ = ["AreaFolder", "BatchWhereabouts", "Whereabouts"]
+__all__ = ["AreaFolder", "BatchWhereabouts", "DeviceWhereabouts", "Whereabouts"]
 
 
 @dataclass(frozen=True)
 class AreaFolder:
-    """Whether a batch has a folder in the showroom or the archive.
+    """Whether something of the darkroom has a folder in another area.
 
     Args:
         there: Whether the folder is there; ``None`` when that is not known.
@@ -56,21 +51,34 @@ class AreaFolder:
 
 
 @dataclass(frozen=True)
+class DeviceWhereabouts:
+    """Where one device folder of the darkroom is outside it.
+
+    Args:
+        path: The device folder, spelled as on disk.
+        archive_folder: Its folder in the archive.
+    """
+
+    path: DarkroomPath
+    archive_folder: AreaFolder
+
+
+@dataclass(frozen=True)
 class BatchWhereabouts:
     """Where one batch of the darkroom is outside it.
 
     Args:
         path: The batch, spelled as on disk.
-        album: Its album in the showroom.
-        archive_folder: Its folder in the archive.
-        album_shared_with: The other devices whose batch in the darkroom goes
-            to the same album, by name.
+        album: Its album in the showroom, which its devices share.
+        archive_folder: Its folder in the archive, there as soon as any of
+            its devices is, also one no longer in the darkroom.
+        devices: The same for each device folder it has in the darkroom.
     """
 
     path: DarkroomPath
     album: AreaFolder
     archive_folder: AreaFolder
-    album_shared_with: tuple[str, ...] = ()
+    devices: tuple[DeviceWhereabouts, ...] = ()
 
 
 class Whereabouts:
@@ -79,7 +87,7 @@ class Whereabouts:
     Args:
         darkroom: The darkroom: which batches there are.
         showroom: Where each batch's album belongs.
-        archive: Where each batch is kept.
+        archive: Where each device folder is kept.
     """
 
     def __init__(
@@ -96,40 +104,41 @@ class Whereabouts:
             NoSuchFolder: The darkroom folder is not there.
         """
         self._darkroom.require_folder(DARKROOM)
-        batches: list[tuple[DarkroomPath, Batch | str]] = []
-        devices_of_album: defaultdict[tuple[str, ...], set[str]] = defaultdict(set)
-        for path in self._darkroom.batch_folders():
-            try:
-                batch = self._darkroom.batch_at(path)
-            except (NotABatch, InvalidName) as refusal:
-                batches.append((path, str(refusal)))
-                continue
-            batches.append((path, batch))
-            devices_of_album[self._album_key(batch)].add(batch.device)
-
         albums = _AreaSearch("showroom", self._showroom.root)
         kept = _AreaSearch("archive", self._archive.root)
-        found: list[BatchWhereabouts] = []
-        for path, batch in batches:
-            if isinstance(batch, str):
-                unknown = AreaFolder(None, batch)
-                found.append(BatchWhereabouts(path, unknown, unknown))
-                continue
-            others = devices_of_album[self._album_key(batch)] - {batch.device}
-            found.append(
-                BatchWhereabouts(
-                    path,
-                    albums.look_for(self._showroom.path_for(batch)),
-                    kept.look_for(self._archive.path_for(BatchFolder(batch))),
-                    tuple(sorted(others)),
-                )
-            )
-        return tuple(found)
+        return tuple(
+            self._of(path, albums, kept) for path in self._darkroom.batch_folders()
+        )
 
-    def _album_key(self, batch: Batch) -> tuple[str, ...]:
-        """Equal for the batches whose files go to one album."""
-        below = self._showroom.path_for(batch).relative_to(self._showroom.root)
-        return tuple(name_key(part) for part in below.parts)
+    def _of(
+        self, path: DarkroomPath, albums: _AreaSearch, kept: _AreaSearch
+    ) -> BatchWhereabouts:
+        device_paths = [
+            DarkroomPath(path / name) for name in self._darkroom.devices_in(path)
+        ]
+        try:
+            batch = self._darkroom.batch_at(path)
+        except NotABatch as refusal:
+            unknown = AreaFolder(None, str(refusal))
+            return BatchWhereabouts(
+                path,
+                unknown,
+                unknown,
+                tuple(DeviceWhereabouts(p, unknown) for p in device_paths),
+            )
+        return BatchWhereabouts(
+            path,
+            albums.look_for(self._showroom.path_for(batch)),
+            kept.look_for(self._archive.path_for_batch(batch)),
+            tuple(DeviceWhereabouts(p, self._kept(p, kept)) for p in device_paths),
+        )
+
+    def _kept(self, path: DarkroomPath, kept: _AreaSearch) -> AreaFolder:
+        try:
+            folder = self._darkroom.work_folder_at(path)
+        except NotADeviceFolder as refusal:
+            return AreaFolder(None, str(refusal))
+        return kept.look_for(self._archive.path_for(folder))
 
 
 class _AreaSearch:

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from .conftest import BATCH, NAME
+from .conftest import NAME, WALK
 
 
 def row(page: Page, name: str):
@@ -25,7 +25,7 @@ def contents(folder: Path) -> list[str]:
 
 
 @pytest.fixture(autouse=True)
-def read_again(page: Page, batch: Path) -> None:
+def read_again(page: Page, camera: Path) -> None:
     page.get_by_role("button", name="Refresh").click()
     expect(row(page, NAME)).to_be_visible()
 
@@ -43,7 +43,7 @@ def test_a_batch_for_a_known_device(page: Page, darkroom: Path) -> None:
 
     page.get_by_label("Date").fill("2026-10")
     page.get_by_label("Title, if you like").fill("walk")
-    expect(dialog(page).get_by_text("The name is taken")).to_be_visible()
+    expect(dialog(page).get_by_text("This batch has Camera already")).to_be_visible()
 
     page.get_by_label("Title, if you like").fill("Forest")
     page.get_by_label("Title, if you like").press("Enter")
@@ -51,20 +51,29 @@ def test_a_batch_for_a_known_device(page: Page, darkroom: Path) -> None:
     new = "2026-10 Forest"
     expect(page.get_by_role("heading", name=new)).to_be_visible()
     expect(dialog(page)).to_be_hidden()
-    assert (darkroom / "Camera/2026" / new / "PUBLISH").is_dir()
+    assert (darkroom / "2026" / new / "Camera" / "PUBLISH").is_dir()
     page.get_by_role("button", name="Darkroom", exact=True).click()
     expect(row(page, new)).to_be_focused()
 
 
-def test_a_device_row_chooses_its_device(page: Page, darkroom: Path) -> None:
-    (darkroom / "Phone").mkdir()
+def test_a_batch_that_exists_gets_the_other_device(page: Page, darkroom: Path) -> None:
+    (darkroom / "2026" / "2026-09 Lake" / "Phone").mkdir(parents=True)
+    before = contents(darkroom)
     page.get_by_role("button", name="Refresh").click()
+    expect(row(page, "2026-09 Lake")).to_be_visible()
 
-    page.get_by_role("button", name="New batch Phone").click()
+    open_new_batch(page)
+    dialog(page).get_by_role("button", name="Phone", exact=True).click()
+    page.get_by_label("Date").fill("2026-10")
+    page.get_by_label("Title, if you like").fill("Walk")
+    expect(dialog(page).get_by_text("Phone is added to it")).to_be_visible()
+    page.get_by_label("Title, if you like").press("Enter")
 
-    chosen = dialog(page).get_by_role("button", name="Phone", exact=True)
-    expect(chosen).to_have_attribute("aria-pressed", "true")
-    expect(dialog(page).locator("code")).to_contain_text("Phone/")
+    expect(page.get_by_role("heading", name=NAME)).to_be_visible()
+    expect(page.get_by_role("button", name="Folders in Phone")).to_be_visible()
+    expect(page.get_by_role("region", name="Run")).to_contain_text("Phone added to")
+    assert (darkroom / WALK / "Phone" / "PUBLISH").is_dir()
+    assert contents(darkroom) == before
 
 
 def test_a_batch_for_a_new_device(page: Page, darkroom: Path) -> None:
@@ -77,7 +86,7 @@ def test_a_batch_for_a_new_device(page: Page, darkroom: Path) -> None:
     page.get_by_role("button", name="Create batch").dblclick()
 
     expect(page.get_by_role("heading", name="2026-11")).to_be_visible()
-    assert sorted(p.name for p in darkroom.iterdir()) == ["Camera", "Drone"]
+    assert (darkroom / "2026" / "2026-11" / "Drone" / "PUBLISH").is_dir()
     expect(page.get_by_role("region", name="Run")).to_contain_text("2026-11 created")
 
 
@@ -93,7 +102,7 @@ def test_rename_from_the_page_stays_on_the_batch(page: Page, darkroom: Path) -> 
 
     expect(page.get_by_role("heading", name="2026-10")).to_be_visible()
     expect(page.get_by_text("This batch is no longer there")).to_be_hidden()
-    assert not (darkroom / BATCH).exists()
+    assert not (darkroom / WALK).exists()
     assert contents(darkroom) == before
 
 
@@ -107,18 +116,18 @@ def test_rename_into_another_year_shows_the_row(page: Page, darkroom: Path) -> N
     new = "2027-01-02 Walk"
     expect(row(page, new)).to_be_focused()
     expect(row(page, NAME)).to_be_hidden()
-    assert (darkroom / "Camera/2027" / new).is_dir()
+    assert (darkroom / "2027" / new / "Camera").is_dir()
     assert contents(darkroom) == before
 
 
 def test_a_filter_that_hides_the_new_name_is_cleared(page: Page) -> None:
-    page.get_by_label("Find a batch").fill("walk")
+    page.get_by_label("Find a batch or device").fill("walk")
     page.get_by_role("button", name=re.compile(f"^Rename {NAME}")).click()
     page.get_by_label("Title, if you like").fill("Lake")
     page.get_by_role("button", name="Rename", exact=True).click()
 
     expect(row(page, "2026-10 Lake")).to_be_focused()
-    expect(page.get_by_label("Find a batch")).to_have_value("")
+    expect(page.get_by_label("Find a batch or device")).to_have_value("")
     expect(page.get_by_role("region", name="Run")).to_contain_text("filter was cleared")
 
 

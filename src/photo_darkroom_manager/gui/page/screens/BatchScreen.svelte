@@ -1,6 +1,7 @@
 <!--
   One batch: the same counts and buttons as its row, larger, each area with a
-  line of text, and its folders as tree rows. Which of its folders are open is
+  line of text, and its devices as tree rows, with what is done to each. Which
+  folders are open is
   kept here, apart from the tree's. Back, Escape and the mouse's back button
   leave it.
 -->
@@ -80,11 +81,8 @@
 
   const inColumn = (slots: (RowButton | null)[] = []) =>
     slots.filter((button) => button !== null);
-  // Open comes last here, after what is done to the shoot.
   const darkroomButtons = $derived(
-    ["tidy", "cull", "edit", "open"].flatMap((action) =>
-      inColumn(buttons?.darkroom).filter((b) => b.action === action),
-    ),
+    inColumn(buttons?.darkroom).filter((b) => b.action !== "rename"),
   );
   const rename = $derived(
     inColumn(buttons?.darkroom).find((b) => b.action === "rename"),
@@ -184,7 +182,7 @@
       {/each}
     </div>
     <div>
-      <h3 class="mb-2 text-lg font-semibold">Folders</h3>
+      <h3 class="mb-2 text-lg font-semibold">Devices</h3>
       {#each rows as row (row.folder.path)}
         <TreeRow
           {row}
@@ -196,7 +194,7 @@
         />
       {:else}
         <p class="text-muted-foreground">
-          No folders yet. Tidy makes PHOTOS and VIDEOS.
+          No device has a folder here.
         </p>
       {/each}
     </div>

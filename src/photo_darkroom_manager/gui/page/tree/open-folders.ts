@@ -6,7 +6,7 @@ import type { FolderKind, FolderWithActions } from "$server/types";
 /** Open or closed, by path, for each folder the user has decided about. */
 export type OpenChoices = Map<string, boolean>;
 
-const OPEN_AT_FIRST: ReadonlySet<FolderKind> = new Set(["device", "year"]);
+const OPEN_AT_FIRST: ReadonlySet<FolderKind> = new Set(["year", "batch"]);
 
 export function isOpen(
   choices: ReadonlyMap<string, boolean>,

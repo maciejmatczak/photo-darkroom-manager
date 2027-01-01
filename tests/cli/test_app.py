@@ -12,7 +12,7 @@ import pytest
 import yaml
 from conftest import write_config
 
-from cli.conftest import BATCH, Cli, Run
+from cli.conftest import CAMERA, Cli, Run
 from photo_darkroom_manager.cli import main, run
 from photo_darkroom_manager.core.adapters import builtin_transfer, os_external_apps
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
@@ -75,15 +75,15 @@ def test_alias_runs_the_same_command(
     scripts = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]["scripts"]
     assert scripts["darkroom"] == scripts["dr"] == "photo_darkroom_manager.cli:main"
 
-    batch = cli.batch("a.jpg")
-    monkeypatch.chdir(batch)
+    camera = cli.folder("a.jpg")
+    monkeypatch.chdir(camera)
     outputs = []
     for prog in ("darkroom", "dr"):
         monkeypatch.setattr(sys, "argv", [prog])
         assert main(["--config", str(cli.config), "inspect", "."]) == 0
         outputs.append(capsys.readouterr().out)
     assert outputs[0] == outputs[1]
-    assert outputs[0].startswith(BATCH)
+    assert outputs[0].startswith(CAMERA)
 
     monkeypatch.setattr(sys, "argv", ["dr"])
     assert main(["--help"]) == 0
@@ -213,9 +213,9 @@ def test_the_log_level_is_a_flag_not_a_setting(cli: Cli) -> None:
 
 
 def test_batch_with_depth_one(cli: Cli) -> None:
-    batch = cli.batch("a.jpg", "PHOTOS/b.jpg", "PHOTOS/deep/c.jpg")
-    result = _ok(cli("--json", "inspect", "--depth", "1", cwd=batch))["result"]
-    assert result["id"] == BATCH
+    camera = cli.folder("a.jpg", "PHOTOS/b.jpg", "PHOTOS/deep/c.jpg")
+    result = _ok(cli("--json", "inspect", "--depth", "1", cwd=camera))["result"]
+    assert result["id"] == CAMERA
     assert result["total"]["photos"] == 3
     assert (result["untidy_here"], result["untidy_total"]) == (1, 2)
     (photos,) = result["children"]
@@ -223,7 +223,7 @@ def test_batch_with_depth_one(cli: Cli) -> None:
     assert photos["child_count"] == 1
     assert "children" not in photos
 
-    text = cli("inspect", "--depth", "1", cwd=batch).out
+    text = cli("inspect", "--depth", "1", cwd=camera).out
     assert (
         "  untidy: 1 photo or video to tidy directly here, 2 with those below" in text
     )
@@ -236,31 +236,31 @@ def test_batch_with_depth_one(cli: Cli) -> None:
 
 
 def test_machine_readable_inspect(cli: Cli) -> None:
-    cli.batch("a.jpg")
-    out = cli("--json", "inspect", "id:Camera")
+    cli.folder("a.jpg")
+    out = cli("--json", "inspect", "id:2026")
     assert out.code == 0
     document = json.loads(out.out)
     assert document["format"] == 1
     assert document["command"] == "inspect"
     assert document["ok"] is True
     node = document["result"]
-    assert node["id"] == "Camera"
-    assert [c["id"] for c in node["children"]] == ["Camera/2026"]
+    assert node["id"] == "2026"
+    assert [c["id"] for c in node["children"]] == ["2026/2026-10 Walk"]
 
 
 def test_inspect_without_a_target_outside_the_darkroom(cli: Cli) -> None:
-    cli.batch()
+    cli.folder()
     result = _ok(cli("--json", "inspect"))["result"]
     assert result["id"] == ""
     assert result["kind"] == "darkroom"
 
 
 def test_actions_follow_the_settings(cli: Cli) -> None:
-    cli.batch()
-    before = _ok(cli("--json", "inspect", f"id:{BATCH}"))["result"]["actions"]
+    cli.folder()
+    before = _ok(cli("--json", "inspect", f"id:{CAMERA}"))["result"]["actions"]
     assert "cull" not in before
     assert cli("config", "set", "cull_command", "viewer {folder}").code == 0
-    after = _ok(cli("--json", "inspect", f"id:{BATCH}"))["result"]["actions"]
+    after = _ok(cli("--json", "inspect", f"id:{CAMERA}"))["result"]["actions"]
     assert "cull" in after
 
 
@@ -270,23 +270,23 @@ def test_actions_follow_the_settings(cli: Cli) -> None:
 
 
 def test_archive_preview(cli: Cli) -> None:
-    batch = cli.batch("a.jpg", "b.jpg")
-    out = cli("archive", ".", cwd=batch)
+    camera = cli.folder("a.jpg", "b.jpg")
+    out = cli("archive", ".", cwd=camera)
     assert out.code == 0
-    assert f"Archive {BATCH}: 2 files" in out.out
+    assert f"Archive {CAMERA}: 2 files" in out.out
     fingerprint = next(
         line.split()[1] for line in out.out.splitlines() if line.startswith("plan ")
     )
     assert f"--confirm {fingerprint}" in out.out
-    assert f'archive "id:{BATCH}"' in out.out or f"archive id:{BATCH}" in out.out
-    assert (batch / "a.jpg").is_file()
+    assert f'archive "id:{CAMERA}"' in out.out or f"archive id:{CAMERA}" in out.out
+    assert (camera / "a.jpg").is_file()
     assert not any(cli.roots.archive.rglob("*.jpg"))
 
 
 def test_confirm_the_plan_shown(cli: Cli) -> None:
     """Two processes: the first previews, the second runs what was agreed."""
-    batch = cli.batch("a.jpg", "b.jpg")
-    argv = _confirm_argv(cli("--json", "archive", ".", cwd=batch))
+    camera = cli.folder("a.jpg", "b.jpg")
+    argv = _confirm_argv(cli("--json", "archive", ".", cwd=camera))
     out = cli(*argv)
     assert out.code == 0, out
     archived = cli.roots.archive / "2026/2026-10 Walk/Camera"
@@ -296,10 +296,10 @@ def test_confirm_the_plan_shown(cli: Cli) -> None:
 
 
 def test_confirm_a_stale_plan(cli: Cli) -> None:
-    batch = cli.batch("a.jpg")
-    preview = _ok(cli("--json", "archive", f"id:{BATCH}"))["result"]
-    (batch / "late.jpg").write_bytes(b"")
-    out = cli("--json", "archive", f"id:{BATCH}", "--confirm", preview["fingerprint"])
+    camera = cli.folder("a.jpg")
+    preview = _ok(cli("--json", "archive", f"id:{CAMERA}"))["result"]
+    (camera / "late.jpg").write_bytes(b"")
+    out = cli("--json", "archive", f"id:{CAMERA}", "--confirm", preview["fingerprint"])
     assert out.code == 3
     document = out.json()
     assert document["ok"] is False
@@ -309,86 +309,111 @@ def test_confirm_a_stale_plan(cli: Cli) -> None:
     assert preview["fingerprint"] in message
     assert current in message
     assert current != preview["fingerprint"]
-    assert (batch / "a.jpg").is_file()
+    assert (camera / "a.jpg").is_file()
 
 
 def test_a_made_up_fingerprint_is_refused(cli: Cli) -> None:
-    batch = cli.batch("a.jpg")
-    out = cli("archive", ".", "--confirm", "0123456789ab", cwd=batch)
+    camera = cli.folder("a.jpg")
+    out = cli("archive", ".", "--confirm", "0123456789ab", cwd=camera)
     assert out.code == 3
-    assert (batch / "a.jpg").is_file()
+    assert (camera / "a.jpg").is_file()
 
 
 def test_both_options(cli: Cli) -> None:
-    cli.batch("a.jpg")
-    out = cli("archive", f"id:{BATCH}", "--yes", "--confirm", "abc")
+    cli.folder("a.jpg")
+    out = cli("archive", f"id:{CAMERA}", "--yes", "--confirm", "abc")
     assert out.code == 2
     assert "not allowed with argument" in out.err
 
 
 def test_apply_is_the_same_yes(cli: Cli) -> None:
-    batch = cli.batch("a.jpg")
-    assert cli("archive", ".", "--apply", cwd=batch).code == 0
-    assert not batch.exists()
+    camera = cli.folder("a.jpg")
+    assert cli("archive", ".", "--apply", cwd=camera).code == 0
+    assert not camera.exists()
 
 
 def test_open_runs_at_once(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
-    batch = cli.batch()
+    camera = cli.folder()
     opened: list[Path] = []
     monkeypatch.setattr(
         os_external_apps.OsExternalApps,
         "show_folder",
         lambda _self, path: opened.append(path),
     )
-    out = cli("open", ".", cwd=batch)
+    out = cli("open", ".", cwd=camera)
     assert out.code == 0, out
-    assert opened == [batch]
+    assert opened == [camera]
     assert out.out.startswith("ok: opened")
 
 
 def test_apply_a_new_batch(cli: Cli) -> None:
     argv = ("--json", "new-batch", "Drone", "--date", "2027-01", "--title", "Fly")
     assert _ok(cli(*argv))["result"]["kind"] == "plan"
-    assert not (cli.roots.darkroom / "Drone").exists()
+    assert list(cli.roots.darkroom.iterdir()) == []
     result = _ok(cli(*argv, "--yes"))["result"]
     assert result["outcome"] == "ok"
-    assert result["path"] == "Drone/2027/2027-01 Fly"
-    assert (cli.roots.darkroom / "Drone/2027/2027-01 Fly/PUBLISH").is_dir()
+    assert result["path"] == "2027/2027-01 Fly"
+    assert result["added"] == ["Drone"]
+    assert (cli.roots.darkroom / "2027/2027-01 Fly/Drone/PUBLISH").is_dir()
+
+
+def test_a_new_batch_takes_several_devices(cli: Cli) -> None:
+    cli.folder()
+    cli.folder(node_id="2026/2026-10 Walk/Phone")
+    out = cli("new-batch", "camera", "phone", "--date", "2027-01")
+    assert out.code == 0, out
+    assert "Created batch 2027/2027-01: Camera, Phone" in out.out
+    for device in ("Camera", "Phone"):
+        assert (cli.roots.darkroom / "2027/2027-01" / device / "PUBLISH").is_dir()
+
+
+def test_a_device_is_added_to_a_batch_after_a_question(cli: Cli) -> None:
+    cli.folder("a.jpg")
+    argv = ("new-batch", "Camera", "Phone", "--date", "2026-10", "--title", "Walk")
+    preview = cli(*argv)
+    assert "Add to batch 2026/2026-10 Walk" in preview.out
+    assert not (cli.roots.darkroom / "2026/2026-10 Walk/Phone").exists()
+    out = cli(*argv, "--yes")
+    assert "Added to batch 2026/2026-10 Walk: Phone" in out.out
+    assert (cli.roots.darkroom / "2026/2026-10 Walk/Phone/PUBLISH").is_dir()
+    assert (cli.roots.darkroom / CAMERA / "a.jpg").read_bytes() == b"a.jpg"
 
 
 def test_a_known_device_needs_no_question(cli: Cli) -> None:
-    cli.batch()
+    cli.folder()
     out = cli("--json", "new-batch", "Camera", "--date", "2027-01")
     result = _ok(out)["result"]
     assert result["outcome"] == "ok"
-    assert (cli.roots.darkroom / "Camera/2027/2027-01").is_dir()
+    assert (cli.roots.darkroom / "2027/2027-01/Camera").is_dir()
 
 
 def test_apply_tidy(cli: Cli) -> None:
-    batch = cli.batch("a.jpg", "b.mp4")
-    out = cli("tidy", ".", "--yes", cwd=batch)
+    camera = cli.folder("a.jpg", "b.mp4")
+    out = cli("tidy", ".", "--yes", cwd=camera)
     assert out.code == 0, out
     assert "1 photo, 1 video moved (2 files)" in out.out
-    assert (batch / "PHOTOS/a.jpg").is_file()
-    assert (batch / "VIDEOS/b.mp4").is_file()
+    assert (camera / "PHOTOS/a.jpg").is_file()
+    assert (camera / "VIDEOS/b.mp4").is_file()
 
 
 def test_apply_rename(cli: Cli) -> None:
-    cli.batch()
-    preview = cli("rename", f"id:{BATCH}", "--title", "Hike")
+    cli.folder()
+    preview = cli("rename", "id:2026/2026-10 Walk", "--title", "Hike")
     assert "Rename 2026-10 Walk to 2026-10 Hike" in preview.out
     assert "--title Hike --confirm" in preview.out
-    argv = _confirm_argv(cli("--json", "rename", f"id:{BATCH}", "--title", "Hike"))
+    argv = _confirm_argv(
+        cli("--json", "rename", "id:2026/2026-10 Walk", "--title", "Hike")
+    )
     result = _ok(cli("--json", *argv))["result"]
-    assert result["new_path"] == "Camera/2026/2026-10 Hike"
-    out = cli("rename", "id:Camera/2026/2026-10 Hike", "--no-title", "--yes")
+    assert result["new_path"] == "2026/2026-10 Hike"
+    out = cli("rename", "id:2026/2026-10 Hike", "--no-title", "--yes")
     assert out.code == 0, out
-    assert (cli.roots.darkroom / "Camera/2026/2026-10").is_dir()
+    assert (cli.roots.darkroom / "2026/2026-10/Camera").is_dir()
 
 
 def test_nothing_to_do_asks_nothing_and_exits_zero(cli: Cli) -> None:
-    cli.batch()
-    out = cli("--json", "tidy", f"id:{BATCH}")
+    cli.folder()
+    out = cli("--json", "tidy", f"id:{CAMERA}")
     assert out.code == 0
     result = out.json()["result"]
     assert result["kind"] == "result"
@@ -438,13 +463,13 @@ def test_an_unreadable_settings_file(cli: Cli) -> None:
 
 
 def test_exit_code_failed(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
-    cli.batch("a.jpg")
+    cli.folder("a.jpg")
 
     def boom(*_a: object, **_k: object) -> None:
         raise RuntimeError("disk on fire")
 
     monkeypatch.setattr(builtin_transfer.BuiltinTransfer, "run", boom)
-    out = cli("--json", "archive", f"id:{BATCH}", "--yes")
+    out = cli("--json", "archive", f"id:{CAMERA}", "--yes")
     assert out.code == 1
     error = out.json()["error"]
     assert error["kind"] == "failed"
@@ -454,16 +479,16 @@ def test_exit_code_failed(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_a_program_that_will_not_start_is_a_failure(
     cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    batch = cli.batch()
+    camera = cli.folder()
 
     def refuse(_path: Path) -> None:
         raise OSError("no file manager")
 
     monkeypatch.setattr(os_external_apps.os, "startfile", refuse, raising=False)
     monkeypatch.setattr(
-        os_external_apps.subprocess, "Popen", lambda *_a, **_k: refuse(batch)
+        os_external_apps.subprocess, "Popen", lambda *_a, **_k: refuse(camera)
     )
-    out = cli("--json", "open", ".", cwd=batch)
+    out = cli("--json", "open", ".", cwd=camera)
     assert out.code == 1
     assert out.json()["error"]["kind"] == "failed"
 
@@ -473,35 +498,36 @@ def test_exit_code_usage(cli: Cli) -> None:
     assert cli("new-batch", "Camera").code == 2
 
 
-def test_archive_a_year(cli: Cli) -> None:
-    cli.batch("a.jpg")
-    out = cli("--json", "archive", "id:Camera/2026")
-    assert out.code == 3
-    assert out.json()["error"]["kind"] == "refused"
+def test_archive_a_batch_or_a_year(cli: Cli) -> None:
+    cli.folder("a.jpg")
+    for target in ("id:2026", "id:2026/2026-10 Walk"):
+        out = cli("--json", "archive", target)
+        assert out.code == 3
+        assert out.json()["error"]["kind"] == "refused"
 
 
 def test_unknown_id(cli: Cli) -> None:
-    cli.batch()
-    out = cli("inspect", "id:Camera/1999")
+    cli.folder()
+    out = cli("inspect", "id:1999")
     assert out.code == 5
     assert out.out == ""
-    assert "Camera/1999" in out.err
+    assert "1999" in out.err
 
 
 def test_a_taken_rename_name_exits_three(cli: Cli) -> None:
-    cli.batch()
-    cli.batch(node_id="Camera/2026/2026-10 Hike")
-    out = cli("--json", "rename", f"id:{BATCH}", "--title", "Hike", "--yes")
+    cli.folder()
+    cli.folder(node_id="2026/2026-10 Hike/Camera")
+    out = cli("--json", "rename", "id:2026/2026-10 Walk", "--title", "Hike", "--yes")
     assert out.code == 3
     error = out.json()["error"]
     assert error["kind"] == "refused"
     assert "2026-10 Hike" in error["message"]
-    assert (cli.roots.darkroom / BATCH).is_dir()
+    assert (cli.roots.darkroom / CAMERA).is_dir()
 
 
 def test_refused_prepare_exits_three(cli: Cli) -> None:
-    cli.batch()
-    out = cli("cull", f"id:{BATCH}")
+    cli.folder()
+    out = cli("cull", f"id:{CAMERA}")
     assert out.code == 3
     assert "cull" in out.err
 
@@ -513,31 +539,31 @@ def test_a_bad_date_exits_three(cli: Cli) -> None:
 
 
 def test_a_second_run_is_refused_while_one_holds_the_lock(cli: Cli) -> None:
-    cli.batch("a.jpg")
+    cli.folder("a.jpg")
     with RunLock(cli.data).held("tidy"):
-        out = cli("--json", "archive", f"id:{BATCH}", "--yes")
+        out = cli("--json", "archive", f"id:{CAMERA}", "--yes")
     assert out.code == 3
     error = out.json()["error"]
     assert error["kind"] == "busy"
     assert "tidy" in error["message"]
-    assert (cli.roots.darkroom / BATCH / "a.jpg").is_file()
+    assert (cli.roots.darkroom / CAMERA / "a.jpg").is_file()
 
 
 def test_json_is_one_document_and_logs_stay_off_stdout(cli: Cli) -> None:
-    cli.batch("a.jpg")
-    out = cli("--json", "-vv", "archive", f"id:{BATCH}", "--yes")
+    cli.folder("a.jpg")
+    out = cli("--json", "-vv", "archive", f"id:{CAMERA}", "--yes")
     assert out.code == 0
     assert json.loads(out.out)["command"] == "archive"
 
 
 def test_yes_without_a_terminal(cli: Cli, monkeypatch: pytest.MonkeyPatch) -> None:
-    batch = cli.batch("a.jpg")
+    camera = cli.folder("a.jpg")
     closed = io.StringIO()
     closed.close()
     monkeypatch.setattr(sys, "stdin", closed)
-    out = cli("archive", ".", "--yes", cwd=batch)
+    out = cli("archive", ".", "--yes", cwd=camera)
     assert out.code == 0, out
-    assert not batch.exists()
+    assert not camera.exists()
 
 
 # ---------------------------------------------------------------------------
@@ -548,52 +574,52 @@ ARCHIVED = Path("2026/2026-10 Walk/Camera")
 
 
 def _hundred_with_ten_archived(cli: Cli) -> Path:
-    batch = cli.batch(*(f"{i:03}.jpg" for i in range(100)))
+    camera = cli.folder(*(f"{i:03}.jpg" for i in range(100)))
     archived = cli.roots.archive / ARCHIVED
     archived.mkdir(parents=True)
     for i in range(0, 100, 10):
         (archived / f"{i:03}.jpg").write_bytes(b"old")
-    return batch
+    return camera
 
 
 def test_preview_with_conflicts(cli: Cli) -> None:
-    batch = _hundred_with_ten_archived(cli)
-    out = cli("archive", ".", cwd=batch)
+    camera = _hundred_with_ten_archived(cli)
+    out = cli("archive", ".", cwd=camera)
     assert out.code == 0
     assert "90 files, 0 already there, 10 clashes" in out.out
     assert "Clashes: 10" in out.out
     assert "000.jpg (taken by " in out.out
-    plan = _ok(cli("--json", "archive", ".", "--on-conflict", "skip", cwd=batch))
+    plan = _ok(cli("--json", "archive", ".", "--on-conflict", "skip", cwd=camera))
     assert len(plan["result"]["clashes"]) == 10
     assert plan["result"]["confirm"][-4:-2] == ["--on-conflict", "skip"]
 
 
 def test_conflicts_without_an_option(cli: Cli) -> None:
-    batch = _hundred_with_ten_archived(cli)
-    out = cli("--json", "archive", ".", "--yes", cwd=batch)
+    camera = _hundred_with_ten_archived(cli)
+    out = cli("--json", "archive", ".", "--yes", cwd=camera)
     assert out.code == 3
     document = out.json()
     assert document["error"]["kind"] == "refused"
     assert len(document["result"]["clashes"]) == 10
-    assert len(list(batch.iterdir())) == 100
-    text = cli("archive", ".", "--yes", cwd=batch).out
+    assert len(list(camera.iterdir())) == 100
+    text = cli("archive", ".", "--yes", cwd=camera).out
     assert text.startswith("refused: stopped: clashes, as chosen")
     assert "fix: choose with --on-conflict skip" in text
 
 
 def test_archive_skipping_conflicts(cli: Cli) -> None:
-    batch = _hundred_with_ten_archived(cli)
-    out = cli("archive", ".", "--yes", "--on-conflict", "skip", cwd=batch)
+    camera = _hundred_with_ten_archived(cli)
+    out = cli("archive", ".", "--yes", "--on-conflict", "skip", cwd=camera)
     assert out.code == 0, out
     assert "skipped: 10 clash(es)" in out.out
-    assert len(list(batch.iterdir())) == 10
+    assert len(list(camera.iterdir())) == 10
     assert len(list((cli.roots.archive / ARCHIVED).iterdir())) == 100
 
 
 def test_confirm_carries_the_conflict_option(cli: Cli) -> None:
-    batch = _hundred_with_ten_archived(cli)
+    camera = _hundred_with_ten_archived(cli)
     argv = _confirm_argv(
-        cli("--json", "archive", ".", "--on-conflict", "skip", cwd=batch)
+        cli("--json", "archive", ".", "--on-conflict", "skip", cwd=camera)
     )
     out = cli(*argv)
     assert out.code == 0, out
@@ -601,25 +627,27 @@ def test_confirm_carries_the_conflict_option(cli: Cli) -> None:
 
 
 def test_replace_on_archive_is_a_usage_error(cli: Cli) -> None:
-    batch = cli.batch("a.jpg")
-    out = cli("--json", "archive", ".", "--on-conflict", "replace", cwd=batch)
+    camera = cli.folder("a.jpg")
+    out = cli("--json", "archive", ".", "--on-conflict", "replace", cwd=camera)
     assert out.code == 2
     assert out.json()["error"]["kind"] == "usage"
-    assert cli("archive", ".", "--yes", "--on-conflict", "replace", cwd=batch).code == 2
-    assert cli("rename", f"id:{BATCH}", "--on-conflict", "skip").code == 2
+    assert (
+        cli("archive", ".", "--yes", "--on-conflict", "replace", cwd=camera).code == 2
+    )
+    assert cli("rename", f"id:{CAMERA}", "--on-conflict", "skip").code == 2
 
 
 def test_republish_needs_a_choice(cli: Cli) -> None:
-    batch = cli.batch("PUBLISH/a.jpg", "PUBLISH/b.jpg")
+    camera = cli.folder("PUBLISH/a.jpg", "PUBLISH/b.jpg")
     showroom = cli.roots.showroom / "2026/2026-10 Walk"
     showroom.mkdir(parents=True)
     (showroom / "a.jpg").write_bytes(b"old")
-    assert cli("publish", ".", "--yes", cwd=batch).code == 3
+    assert cli("publish", ".", "--yes", cwd=camera).code == 3
     assert (showroom / "a.jpg").read_bytes() == b"old"
-    out = cli("publish", ".", "--yes", "--on-conflict", "replace", cwd=batch)
+    out = cli("publish", ".", "--yes", "--on-conflict", "replace", cwd=camera)
     assert out.code == 0, out
     assert (showroom / "a.jpg").read_bytes() == b"PUBLISH/a.jpg"
-    assert list((batch / "PUBLISH").iterdir()) == []
+    assert list((camera / "PUBLISH").iterdir()) == []
 
 
 class _Terminal(io.StringIO):
@@ -639,29 +667,29 @@ def _run_with_stderr(cli: Cli, stderr: io.StringIO, *argv: str, cwd: Path) -> in
 
 
 def test_agent_run_writes_one_document_and_no_progress(cli: Cli) -> None:
-    batch = cli.batch("a.jpg", "b.jpg")
-    out = cli("--json", "archive", ".", "--yes", cwd=batch)
+    camera = cli.folder("a.jpg", "b.jpg")
+    out = cli("--json", "archive", ".", "--yes", cwd=camera)
     assert out.code == 0
     assert json.loads(out.out)["result"]["outcome"] == "ok"
     assert "\r" not in out.err
 
 
 def test_progress_on_a_terminal_shows_the_current_file(cli: Cli) -> None:
-    batch = cli.batch("a.jpg", "b.jpg")
+    camera = cli.folder("a.jpg", "b.jpg")
     stderr = _Terminal()
-    code = _run_with_stderr(cli, stderr, "archive", ".", "--yes", cwd=batch)
+    code = _run_with_stderr(cli, stderr, "archive", ".", "--yes", cwd=camera)
     assert code == 0
     drawn = stderr.getvalue()
-    assert f"\rarchive {BATCH}: 0/2  a.jpg" in drawn
-    assert f"archive {BATCH}: 1/2  b.jpg" in drawn
-    assert f"archive {BATCH}: 2/2" in drawn
+    assert f"\rarchive {CAMERA}: 0/2  a.jpg" in drawn
+    assert f"archive {CAMERA}: 1/2  b.jpg" in drawn
+    assert f"archive {CAMERA}: 2/2" in drawn
     assert drawn.endswith("\r")
 
 
 def test_ctrl_c_stops_the_run_between_files(
     cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    batch = cli.batch(*(f"{i:03}.jpg" for i in range(10)))
+    camera = cli.folder(*(f"{i:03}.jpg" for i in range(10)))
     real_move = builtin_transfer._move_file
     moved = 0
 
@@ -673,7 +701,7 @@ def test_ctrl_c_stops_the_run_between_files(
         moved += 1
 
     monkeypatch.setattr(builtin_transfer, "_move_file", interrupted)
-    out = cli("--json", "archive", ".", "--yes", cwd=batch)
+    out = cli("--json", "archive", ".", "--yes", cwd=camera)
 
     assert out.code == 130
     document = out.json()
@@ -688,7 +716,7 @@ def test_ctrl_c_stops_the_run_between_files(
 def test_a_file_that_could_not_be_moved_is_reported(
     cli: Cli, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    batch = cli.batch("a.jpg", "b.jpg")
+    camera = cli.folder("a.jpg", "b.jpg")
     real = builtin_transfer._move_file
 
     def locked(src: Path, dst: Path, **options: Any) -> None:
@@ -697,60 +725,61 @@ def test_a_file_that_could_not_be_moved_is_reported(
         real(src, dst, **options)
 
     monkeypatch.setattr(builtin_transfer, "_move_file", locked)
-    out = cli("--json", "archive", ".", "--yes", cwd=batch)
+    out = cli("--json", "archive", ".", "--yes", cwd=camera)
     assert out.code == 1, out
     result = out.json()["result"]
     assert result["outcome"] == "failed"
     assert result["archived"] == 1
     assert [Path(f["file"]).name for f in result["failed"]] == ["b.jpg"]
 
-    text = cli("archive", ".", "--yes", cwd=batch)
+    text = cli("archive", ".", "--yes", cwd=camera)
     assert "failed: 1 file(s)" in text.out
 
 
 def test_a_changing_run_leaves_its_own_log(cli: Cli) -> None:
-    batch = cli.batch("a.jpg")
-    assert cli("tidy", ".", "--yes", cwd=batch).code == 0
+    camera = cli.folder("a.jpg")
+    assert cli("tidy", ".", "--yes", cwd=camera).code == 0
     assert [p for p in (cli.logs / "runs").iterdir() if "_tidy_" in p.name]
 
 
 def test_another_letter_case_is_spelled_as_on_disk(cli: Cli) -> None:
-    cli.batch("PUBLISH/a.jpg", node_id="Phone/2026/2026-12")
-    typed = "id:phone/2026/2026-12"
+    cli.folder("PUBLISH/a.jpg", node_id="2026/2026-12/Phone")
+    typed = "id:2026/2026-12/phone"
     preview = _ok(cli("--json", "publish", typed))["result"]
-    assert preview["id"] == "Phone/2026/2026-12"
-    assert preview["confirm"][-3] == "id:Phone/2026/2026-12"
+    assert preview["id"] == "2026/2026-12/Phone"
+    assert preview["confirm"][-3] == "id:2026/2026-12/Phone"
     opened = cli("publish", typed, "--yes")
     assert opened.code == 0, opened
-    assert "Phone/2026/2026-12" in opened.out
+    assert "2026/2026-12/Phone" in opened.out
     album = cli.roots.showroom / "2026/2026-12"
     assert [p.name for p in album.iterdir()] == ["a.jpg"]
 
 
 def test_a_new_batch_names_the_device_as_spelled_on_disk(cli: Cli) -> None:
-    cli.batch(node_id="Phone/2026/2026-12")
+    cli.folder(node_id="2026/2026-12/Phone")
     out = _ok(cli("--json", "new-batch", "phone", "--date", "2027-01"))
-    assert out["result"]["path"] == "Phone/2027/2027-01"
+    assert out["result"]["path"] == "2027/2027-01"
+    assert out["result"]["added"] == ["Phone"]
 
 
 def test_an_archive_with_only_clashes_names_them(cli: Cli) -> None:
-    batch = cli.batch("a.jpg")
+    camera = cli.folder("a.jpg")
     archived = cli.roots.archive / ARCHIVED
     archived.mkdir(parents=True)
     (archived / "a.jpg").write_bytes(b"old")
-    out = cli("archive", ".", cwd=batch)
+    out = cli("archive", ".", cwd=camera)
     assert out.code == 3
     assert out.out.startswith("refused: stopped: clashes, as chosen")
     assert "Clashes: 1\n" in out.out
-    assert f"{BATCH}/a.jpg (taken by " in out.out
+    assert f"{CAMERA}/a.jpg (taken by " in out.out
 
 
 def test_an_archive_with_only_blocked_files_names_what_blocks(cli: Cli) -> None:
-    batch = cli.batch("PHOTOS/a.jpg")
+    camera = cli.folder("PHOTOS/a.jpg")
     archived = cli.roots.archive / ARCHIVED
     archived.mkdir(parents=True)
     (archived / "PHOTOS").write_bytes(b"a file")
-    out = cli("archive", ".", cwd=batch)
+    out = cli("archive", ".", cwd=camera)
     assert out.code == 3
     assert "Blocked: 1\n" in out.out
     assert "keeps 1 file(s) out" in out.out
@@ -766,11 +795,11 @@ def test_an_archive_with_only_blocked_files_names_what_blocks(cli: Cli) -> None:
 def test_a_run_refused_for_clashes_names_them(
     cli: Cli, command: str, files: tuple[str, ...], taken: str | None
 ) -> None:
-    batch = cli.batch(*files)
+    camera = cli.folder(*files)
     if taken:
         (cli.roots.showroom / taken).parent.mkdir(parents=True)
         (cli.roots.showroom / taken).write_bytes(b"old")
-    out = cli(command, ".", "--yes", cwd=batch)
+    out = cli(command, ".", "--yes", cwd=camera)
     assert out.code == 3
     assert "Clashes: 1\n" in out.out
     assert "a.jpg" in out.out

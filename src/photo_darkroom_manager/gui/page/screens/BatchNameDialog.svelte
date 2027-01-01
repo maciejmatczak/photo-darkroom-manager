@@ -92,7 +92,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <div role="group" aria-labelledby="name-device-label" onkeydown={onKeydown}>
       <span id="name-device-label" class="mb-1 block text-sm font-semibold">
-        Device
+        {devices ? "Device" : "Devices"}
       </span>
       {#if devices}
         {#if devices.length}
@@ -145,7 +145,7 @@
         {/if}
         {@render reason("device")}
       {:else}
-        <p class="wrap-anywhere">{model.fields.device}</p>
+        <p class="wrap-anywhere">{model.fields.device || "None yet"}</p>
       {/if}
     </div>
     <div>

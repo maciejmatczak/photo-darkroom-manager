@@ -8,18 +8,30 @@ import type { RenamePreviewReply } from "$server/types";
 import type { Answer, Fields, NameForm } from "./name-dialog.svelte";
 
 export const fieldsOf = (preview: RenamePreviewReply): Fields => ({
-  device: preview.device,
+  device: preview.devices.join(", "),
   date: preview.date,
   title: preview.title ?? "",
 });
 
-export function answerOf(preview: RenamePreviewReply, fields: Fields): Answer {
+/** What a rename leaves behind: it changes the darkroom only. */
+export function keepsTheOldName(elsewhere: string[]): string | null {
+  if (!elsewhere.length) return null;
+  const where = elsewhere.join(" and the ");
+  return `This batch is also in the ${where}, and keeps its old name there.`;
+}
+
+/** *elsewhere* is the areas that hold something of the batch. */
+export function answerOf(
+  preview: RenamePreviewReply,
+  fields: Fields,
+  elsewhere: string[] = [],
+): Answer {
   return {
     paths: [
       { label: "Now", path: preview.path },
       { label: "Becomes", path: preview.new_path },
     ],
-    note: null,
+    note: preview.unchanged ? null : keepsTheOldName(elsewhere),
     idle: preview.unchanged ? "This is the name the batch has." : null,
     async run() {
       const { path, new_path } = await server.runRename({
@@ -40,6 +52,7 @@ export function answerOf(preview: RenamePreviewReply, fields: Fields): Answer {
 /** Ask for the batch at *path* as it is, and make the dialog about it. */
 export async function loadRename(
   path: string,
+  elsewhere: string[] = [],
 ): Promise<{ form: NameForm; fields: Fields }> {
   const now = await server.previewRename({ path, date: null, title: null });
   const form: NameForm = {
@@ -55,7 +68,7 @@ export async function loadRename(
         date,
         title,
       });
-      return answerOf(preview, fields);
+      return answerOf(preview, fields, elsewhere);
     },
   };
   return { form, fields: fieldsOf(now) };

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Page, expect
 
-from .conftest import BATCH, NAME, Gate
+from .conftest import CAMERA, NAME, Gate
 
 MINE = "the edit in PUBLISH"
 THEIRS = "what the album holds"
@@ -24,16 +24,16 @@ def contents(root: Path) -> list[str]:
 
 
 def row_button(page: Page, action: str):
-    """An action's button on the batch's row."""
+    """An action's button on the row of the batch's only device."""
     return page.get_by_role("button", name=re.compile(f"^{action} {NAME}"))
 
 
 @pytest.fixture
-def clash(batch: Path, tmp_path: Path) -> Path:
+def clash(camera: Path, tmp_path: Path) -> Path:
     """One file waiting in PUBLISH whose name is taken in the album."""
-    (batch / "PUBLISH").mkdir()
-    (batch / "PUBLISH" / "edit.jpg").write_text(MINE)
-    (batch / "PUBLISH" / "other.jpg").write_text("a second edit")
+    (camera / "PUBLISH").mkdir()
+    (camera / "PUBLISH" / "edit.jpg").write_text(MINE)
+    (camera / "PUBLISH" / "other.jpg").write_text("a second edit")
     album = tmp_path / "showroom" / "2026" / NAME
     album.mkdir(parents=True)
     (album / "edit.jpg").write_text(THEIRS)
@@ -41,7 +41,7 @@ def clash(batch: Path, tmp_path: Path) -> Path:
 
 
 def test_a_publish_clash_is_left(
-    page: Page, tmp_path: Path, batch: Path, clash: Path
+    page: Page, tmp_path: Path, camera: Path, clash: Path
 ) -> None:
     before = contents(tmp_path)
     page.get_by_role("button", name="Refresh").click()
@@ -53,12 +53,12 @@ def test_a_publish_clash_is_left(
 
     expect(page.get_by_text("1 file left in PUBLISH")).to_be_visible()
     assert (clash / "edit.jpg").read_text() == THEIRS
-    assert (batch / "PUBLISH" / "edit.jpg").read_text() == MINE
+    assert (camera / "PUBLISH" / "edit.jpg").read_text() == MINE
     assert contents(tmp_path) == before
 
 
 def test_a_publish_clash_is_replaced(
-    page: Page, tmp_path: Path, batch: Path, clash: Path
+    page: Page, tmp_path: Path, camera: Path, clash: Path
 ) -> None:
     before = contents(tmp_path)
     page.get_by_role("button", name="Refresh").click()
@@ -70,13 +70,13 @@ def test_a_publish_clash_is_replaced(
     bar = page.get_by_role("region", name="Run")
     expect(bar).to_contain_text("1 file published, 1 replaced")
     assert (clash / "edit.jpg").read_text() == MINE
-    assert not list((batch / "PUBLISH").glob("*"))
+    assert not list((camera / "PUBLISH").glob("*"))
     before.remove(THEIRS)
     assert contents(tmp_path) == before
 
 
-def test_a_batch_is_archived_from_its_page(
-    page: Page, tmp_path: Path, darkroom: Path, batch: Path
+def test_a_device_is_archived_from_its_batchs_page(
+    page: Page, tmp_path: Path, darkroom: Path, camera: Path
 ) -> None:
     before = contents(tmp_path)
 
@@ -85,15 +85,14 @@ def test_a_batch_is_archived_from_its_page(
     page.get_by_role("button", name="Archive 5 files").click()
 
     expect(page.get_by_role("region", name="Run")).to_contain_text("5 files archived")
-    expect(page.get_by_role("button", name="Refresh")).to_be_visible()
-    expect(page.get_by_text("This batch is no longer there")).to_be_hidden()
-    expect(page.get_by_role("button", name=NAME, exact=True)).to_be_hidden()
-    assert not (darkroom / BATCH).exists()
+    expect(page.get_by_role("heading", name=NAME)).to_be_visible()
+    expect(page.get_by_text("No device has a folder here")).to_be_visible()
+    assert not (darkroom / CAMERA).exists()
     assert contents(tmp_path) == before
 
 
 def test_an_archive_is_stopped_and_finished_later(
-    page: Page, tmp_path: Path, darkroom: Path, batch: Path, gate: Gate
+    page: Page, tmp_path: Path, darkroom: Path, camera: Path, gate: Gate
 ) -> None:
     before = contents(tmp_path)
     gate.hold_after(2)
@@ -113,5 +112,5 @@ def test_an_archive_is_stopped_and_finished_later(
     row_button(page, "Archive").click()
     page.get_by_role("button", name="Archive 2 files").click()
     expect(page.get_by_role("region", name="Run")).to_contain_text("2 files archived")
-    assert not (darkroom / BATCH).exists()
+    assert not (darkroom / CAMERA).exists()
     assert contents(tmp_path) == before

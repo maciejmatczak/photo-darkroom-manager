@@ -27,7 +27,6 @@ from photo_darkroom_manager.cli._targets import (
     AmbiguousTargetError,
     OutsideDarkroomError,
     default_target,
-    device_name,
     resolve,
 )
 from photo_darkroom_manager.cli._watch import ConsoleWatch, stop_on_interrupt
@@ -251,8 +250,8 @@ def build_parser() -> argparse.ArgumentParser:
             "move misplaced photos and videos, with their sidecars, into "
             "PHOTOS/ and VIDEOS/",
         ),
-        ("publish", "move a batch's PUBLISH/ files to the showroom"),
-        ("archive", "move a batch or subfolder's files to the archive"),
+        ("publish", "move a device folder's PUBLISH/ files to the showroom"),
+        ("archive", "move a device folder's or subfolder's files to the archive"),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("target", help=_TARGET_HELP)
@@ -268,7 +267,8 @@ def build_parser() -> argparse.ArgumentParser:
         _add_run_options(command)
 
     rename = commands.add_parser(
-        "rename", help="rename a batch; an omitted date or title is kept"
+        "rename",
+        help="rename a batch, for all its devices; an omitted date or title is kept",
     )
     rename.add_argument("target", help=_TARGET_HELP)
     rename.add_argument("--date", metavar="YYYY-MM[-DD]", help="new date")
@@ -278,9 +278,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_run_options(rename)
 
     new_batch = commands.add_parser(
-        "new-batch", help="create a batch (and its device and year) for a device"
+        "new-batch", help="create a batch for devices, or add devices to one"
     )
-    new_batch.add_argument("target", help="the device: its name, or a path to it")
+    new_batch.add_argument("devices", nargs="+", metavar="DEVICE", help="its name")
     new_batch.add_argument(
         "--date", required=True, metavar="YYYY-MM[-DD]", help="batch date"
     )
@@ -486,7 +486,7 @@ class _Request:
 
     path: DarkroomPath = DARKROOM
     change: NameChange = NameChange()
-    device: str = ""
+    devices: tuple[str, ...] = ()
     date: BatchDate | None = None
     title: str | None = None
 
@@ -539,9 +539,9 @@ _PLANNED: dict[str, _Planned] = {
     ),
     "new-batch": _Planned(
         None,
-        lambda core, r: core.starting_batch.prepare(r.device, _date(r), r.title),
+        lambda core, r: core.starting_batch.prepare(r.devices, _date(r), r.title),
         lambda core, r, fp, choice, watch: core.starting_batch.run(
-            r.device, _date(r), r.title, fp
+            r.devices, _date(r), r.title, fp
         ),
     ),
 }
@@ -550,9 +550,8 @@ _PLANNED: dict[str, _Planned] = {
 def _request(ctx: _Context) -> _Request:
     args = ctx.args
     if args.command == "new-batch":
-        device = device_name(args.target, ctx.cwd, ctx.settings().darkroom)
         return _Request(
-            device=device,
+            devices=tuple(args.devices),
             date=BatchDate.parse(args.date),
             title=args.title,
         )
@@ -592,15 +591,15 @@ def _quote(arg: str) -> str:
 def _confirm_argv(args: argparse.Namespace, preview: Any) -> list[str]:
     """The command that runs *preview*, naming things as the core spells them."""
     if args.command == "new-batch":
-        target = preview.batch.device
+        named = preview.devices
     else:
-        target = ID_PREFIX + _render.ident(preview.path)
+        named = (ID_PREFIX + _render.ident(preview.path),)
     argv = [PROG]
     if args.json:
         argv.append("--json")
     if args.config:
         argv += ["--config", args.config]
-    argv += [args.command, target]
+    argv += [args.command, *named]
     if getattr(args, "date", None):
         argv += ["--date", args.date]
     if getattr(args, "title", None) is not None:

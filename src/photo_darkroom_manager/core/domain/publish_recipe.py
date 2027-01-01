@@ -1,7 +1,7 @@
-"""The publish recipe: which of a batch's files go to the showroom, and how.
+"""The publish recipe: which of a device's files go to the showroom, and how.
 
-The files directly in the batch's ``PUBLISH`` folder go to the batch's
-album in the showroom, which other devices' batches may share. Each is
+The files directly in the ``PUBLISH`` of a device folder go to its batch's
+album in the showroom, which the batch's other devices share. Each is
 compared with the showroom by the same-name rule: a free name is new; the
 same name with the same content is already there (an earlier run was
 interrupted after copying); the same name with other content is a clash,
@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from photo_darkroom_manager.core.domain.batch import Batch
+from photo_darkroom_manager.core.domain.batch import DeviceFolder
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.move import Move
@@ -43,7 +43,7 @@ class PublishClash:
 
     Args:
         file: Ours, in ``PUBLISH``.
-        name: Our file's name; with the batch it is how a client asks to
+        name: Our file's name; with the device folder it is how a client asks to
             open either side.
         taken_by: The file in the showroom, a full path.
         ours: Our file's size and date.
@@ -69,11 +69,11 @@ class PublishClash:
 
 @dataclass(frozen=True)
 class PublishPlan:
-    """The work of publishing a batch, file by file.
+    """The work of publishing a device folder, file by file.
 
     Args:
-        batch: The batch published.
-        showroom_path: Its album in the showroom, a full path.
+        device_folder: The device folder published.
+        showroom_path: Its batch's album in the showroom, a full path.
         new: Files whose name is free in the showroom.
         already_there: Files the showroom holds with the same content: an
             interrupted earlier run, finished by removing our copy.
@@ -81,7 +81,7 @@ class PublishPlan:
         left_alone: Subfolders of ``PUBLISH`` and same-name pairs in it.
     """
 
-    batch: Batch
+    device_folder: DeviceFolder
     showroom_path: Path
     new: tuple[Move, ...] = ()
     already_there: tuple[Move, ...] = ()
@@ -97,21 +97,21 @@ def _entries(folder: Path) -> list[Path]:
 
 
 class PublishRecipe:
-    """Plans publishing batches of *darkroom* to *showroom*."""
+    """Plans publishing device folders of *darkroom* to *showroom*."""
 
     def __init__(self, darkroom: Darkroom, showroom: Showroom) -> None:
         self.darkroom = darkroom
         self.showroom = showroom
 
-    def plan(self, batch: Batch) -> PublishPlan:
-        """The plan for publishing *batch*.
+    def plan(self, device_folder: DeviceFolder) -> PublishPlan:
+        """The plan for publishing *device_folder*.
 
         Raises:
             OSError: ``PUBLISH`` or the showroom folder exists but cannot
                 be read, or a file whose name matches cannot be read.
         """
-        showroom_path = self.showroom.path_for(batch)
-        entries = _entries(self.darkroom.publish_folder(batch))
+        showroom_path = self.showroom.path_for(device_folder.batch)
+        entries = _entries(self.darkroom.publish_folder(device_folder))
         in_showroom = {name_key(p.name): p for p in _entries(showroom_path)}
         names: dict[str, int] = {}
         for entry in entries:
@@ -145,7 +145,7 @@ class PublishRecipe:
                     )
                 )
         return PublishPlan(
-            batch,
+            device_folder,
             showroom_path,
             tuple(new),
             tuple(already_there),

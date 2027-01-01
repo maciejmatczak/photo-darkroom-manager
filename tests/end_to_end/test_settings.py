@@ -77,7 +77,7 @@ SET_UP = {
 
 
 def test_the_first_set_up_leads_to_the_tree(
-    page: Page, tmp_path: Path, darkroom: Path, batch: Path, config: Path
+    page: Page, tmp_path: Path, darkroom: Path, camera: Path, config: Path
 ) -> None:
     expect(page.get_by_role("heading", name="Set up Darkroom")).to_be_visible()
     expect(page.get_by_role("button", name="Back")).to_have_count(0)
@@ -120,7 +120,7 @@ def test_the_first_set_up_leads_to_the_tree(
     ],
 )
 def test_one_bad_value_among_good_ones(
-    page: Page, tmp_path: Path, darkroom: Path, batch: Path, config: Path
+    page: Page, tmp_path: Path, darkroom: Path, camera: Path, config: Path
 ) -> None:
     expect(page.get_by_role("heading", name="The settings need fixing")).to_be_visible()
     expect(field(page, "Darkroom")).to_have_value(str(darkroom))
@@ -143,12 +143,12 @@ def test_one_bad_value_among_good_ones(
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_another_darkroom_shows_its_own_tree(
-    page: Page, tmp_path: Path, batch: Path
+    page: Page, tmp_path: Path, camera: Path
 ) -> None:
     other = tmp_path / "other"
-    (other / "Phone" / "2027" / "2027-01 Snow").mkdir(parents=True)
+    (other / "2027" / "2027-01 Snow" / "Phone").mkdir(parents=True)
     page.get_by_role("button", name="Refresh").click()
-    page.get_by_label("Find a batch").fill("walk")
+    page.get_by_label("Find a batch or device").fill("walk")
     row(page).click()
     open_settings(page)
 
@@ -157,13 +157,13 @@ def test_another_darkroom_shows_its_own_tree(
 
     expect(page.get_by_role("button", name="2027-01 Snow", exact=True)).to_be_visible()
     expect(row(page)).to_have_count(0)
-    expect(page.get_by_label("Find a batch")).to_have_value("")
+    expect(page.get_by_label("Find a batch or device")).to_have_value("")
     expect(page.get_by_role("region", name="Run")).to_contain_text("Settings saved")
 
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_without_a_cull_command_there_is_no_cull_button(
-    page: Page, batch: Path, config: Path
+    page: Page, camera: Path, config: Path
 ) -> None:
     page.get_by_role("button", name="Refresh").click()
     cull = page.get_by_role("button", name=f"Cull {NAME}")
@@ -182,7 +182,7 @@ def test_without_a_cull_command_there_is_no_cull_button(
 
 
 @pytest.mark.parametrize("stored", [SET_UP])
-def test_leaving_with_typed_text_asks(page: Page, batch: Path, config: Path) -> None:
+def test_leaving_with_typed_text_asks(page: Page, camera: Path, config: Path) -> None:
     page.get_by_role("button", name="Refresh").click()
     before = config.read_bytes()
     open_settings(page)
@@ -222,7 +222,7 @@ def test_leaving_with_typed_text_asks(page: Page, batch: Path, config: Path) -> 
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_the_folder_dialog_fills_its_field(
-    page: Page, server: RunningServer, tmp_path: Path, batch: Path
+    page: Page, server: RunningServer, tmp_path: Path, camera: Path
 ) -> None:
     picked = tmp_path / "picked"
     server.folders.ask_with = lambda start: str(picked)
@@ -237,7 +237,7 @@ def test_the_folder_dialog_fills_its_field(
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_saving_returns_to_the_batch_and_cancel_leaves_nothing(
-    page: Page, batch: Path, config: Path
+    page: Page, camera: Path, config: Path
 ) -> None:
     page.get_by_role("button", name="Refresh").click()
     row(page).click()
@@ -273,7 +273,7 @@ HOLD_ANSWERS = """() => {
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_settings_asked_for_during_a_refresh_still_open(
-    page: Page, batch: Path
+    page: Page, camera: Path
 ) -> None:
     expect(row(page)).to_be_visible()
     page.evaluate(HOLD_ANSWERS)
