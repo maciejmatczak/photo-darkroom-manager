@@ -129,10 +129,6 @@ The batch's own page follows the filter too, and says which devices are hidden.
 The steps go one after another: they touch the same files. Before steps 4 and
 5, the dialog and the joined row are drawn as a mockup and agreed.
 
-Two branches under way touch the same code. Merge them before step 1, or expect
-conflicts: titles in any language (`domain/batch.py`), and the tests on Windows
-(`click_through/` moves to `tests/end_to_end/`).
-
 Each step leaves a working app, with its tests and documents up to date. All
 five are one release: the new layout without the filter is worse than today.
 
@@ -152,7 +148,7 @@ device on the page; the core already takes several.
   folder. `album_shared_with` goes: a batch now shows its own devices.
 - `cli/`, `server/`, then `npm run types`, and the page's tree, batch page and
   dialogs for the moved levels.
-- `tests/data/` and its script, then the tests and `click_through/`.
+- `tests/data/` and its script, then the tests, `tests/end_to_end/` too.
 - README, BIG_PICTURE, DEV, AGENTS, `docs/architecture.md` and
   `docs/gui/screens.md`. The README's note on moving older folders goes.
 
