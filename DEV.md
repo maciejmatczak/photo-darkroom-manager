@@ -358,6 +358,10 @@ page over the browser engine's debugging connection. Its tests,
 `tests/end_to_end/test_window.py`, open the window, leave a batch with the
 mouse's back button, close it, also during a run, and start it so that it fails.
 They are skipped off Windows; GitHub's end-to-end job runs them on its Windows.
+There the window is shown (`DARKROOM_SHOW_WINDOW=1`), where nobody is looking:
+GitHub runs everything as administrator, and then WebView2
+[does not work on a hidden desktop](https://github.com/MicrosoftEdge/WebView2Feedback/issues/2005).
+Never set that yourself, nor run these tests as administrator.
 
 To look at it by hand, give it a home folder of its own (`config/`, `logs/`
 and `data/`; see [above](#development-runs-are-isolated)) on throwaway

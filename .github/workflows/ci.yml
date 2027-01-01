@@ -110,7 +110,7 @@ jobs:
       - name: pytest
         run: uv run pytest -rs
 
-  # On Windows this includes the real window, on a desktop that is not shown.
+  # On Windows this includes the real window.
   end-to-end:
     name: End-to-end (${{ matrix.os }}, ${{ matrix.browser }})
     runs-on: ${{ matrix.os }}
@@ -157,6 +157,8 @@ jobs:
       - name: End-to-end tests in the runner's browser
         env:
           DARKROOM_BROWSER: ${{ matrix.browser }}
+          # Never set it on a computer in use: the window would take the focus.
+          DARKROOM_SHOW_WINDOW: "1"
         run: uv run pytest tests/end_to_end -rs
 
   package:

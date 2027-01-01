@@ -5,6 +5,11 @@ its own that is never switched to, the app started on it, its page reached over
 the browser engine's debugging connection, and a close message to the real
 window. Windows only.
 
+With ``DARKROOM_SHOW_WINDOW=1`` the app starts on the desktop in use instead,
+where everyone sees it. Only GitHub sets it: everything there runs as
+administrator, and then WebView2 works on no desktop but that one ("invalid
+window handle", MicrosoftEdge/WebView2Feedback issues 2005 and 960).
+
 It starts the app from this checkout, or any program given to it, such as an
 installed one.
 
@@ -45,6 +50,8 @@ from playwright.sync_api import Browser, Page, Playwright, sync_playwright
 from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 
 assert sys.platform == "win32", "the hidden window needs Windows desktops"
+
+SHOW_VARIABLE = "DARKROOM_SHOW_WINDOW"
 
 WINDOW_TITLE = "Darkroom"
 """What ``gui/window.py`` calls its window."""
@@ -190,6 +197,7 @@ def _checked[T](result: T) -> T:
 
 class HiddenWindow:
     """The app running on a desktop that is not shown; ``hidden_window`` makes it.
+    Without a desktop of its own it is on the one in use.
 
     Attributes:
         page: The page in the window, to drive like any Playwright page.
@@ -197,7 +205,7 @@ class HiddenWindow:
 
     page: Page
 
-    def __init__(self, desktop: int, process: int) -> None:
+    def __init__(self, desktop: int | None, process: int) -> None:
         self._desktop = desktop
         self._process = process
 
@@ -236,7 +244,8 @@ class HiddenWindow:
 
         def post() -> None:
             try:
-                _checked(_user32.SetThreadDesktop(self._desktop))
+                if self._desktop:
+                    _checked(_user32.SetThreadDesktop(self._desktop))
                 _checked(_user32.PostMessageW(window, _WM_CLOSE, 0, 0))
             except OSError as error:
                 failures.append(error)
@@ -257,7 +266,8 @@ class HiddenWindow:
                 found.append(handle)
             return True
 
-        # The desktop is the app's own, so no other window can be meant.
+        # The desktop is the app's own, so no other window can be meant. Without
+        # one, Windows looks at the desktop in use.
         _user32.EnumDesktopWindows(self._desktop, _EnumWindowsProc(look), 0)
         return found[0] if found else None
 
@@ -327,17 +337,27 @@ def hidden_program(
         command = [str(program), *(arguments or [])]
     else:
         command = [sys.executable, *(arguments or ["-m", _APP_MODULE])]
+    with _desktop() as (desktop, name), _job() as job:
+        process = _start(command, variables, name, job, folder or _REPOSITORY)
+        try:
+            yield HiddenWindow(desktop, process)
+        finally:
+            _kernel32.TerminateJobObject(job, 1)
+            _kernel32.WaitForSingleObject(process, 10_000)
+            _kernel32.CloseHandle(process)
+
+
+@contextmanager
+def _desktop() -> Iterator[tuple[int | None, str | None]]:
+    """A new desktop that is not shown, and its name; neither when the window is
+    to be shown."""
+    if os.environ.get(SHOW_VARIABLE) == "1":
+        yield None, None
+        return
     name = f"darkroom-hidden-{uuid.uuid4().hex}"
     desktop = _checked(_user32.CreateDesktopW(name, None, None, 0, _GENERIC_ALL, None))
     try:
-        with _job() as job:
-            process = _start(command, variables, name, job, folder or _REPOSITORY)
-            try:
-                yield HiddenWindow(desktop, process)
-            finally:
-                _kernel32.TerminateJobObject(job, 1)
-                _kernel32.WaitForSingleObject(process, 10_000)
-                _kernel32.CloseHandle(process)
+        yield desktop, name
     finally:
         _user32.CloseDesktop(desktop)
 
@@ -365,11 +385,12 @@ def _job() -> Iterator[int]:
 def _start(
     command: list[str],
     environment: dict[str, str],
-    desktop: str,
+    desktop: str | None,
     job: int,
     folder: Path,
 ) -> int:
-    """Start *command* on *desktop* inside *job*; returns the process handle."""
+    """Start *command* on *desktop*, or the one in use, inside *job*; returns the
+    process handle."""
     startup = _StartupInfo()
     startup.cb = ctypes.sizeof(startup)
     startup.lpDesktop = desktop
