@@ -36,7 +36,7 @@ the later ones repeat it. Part 1 may change the details.
       This is the action flow that the next steps reuse. First add to the
       core: asking whether a run is going on. Also the first click-through
       test in a real browser.
-- [ ] **B4. Publish and archive.** The same flow, plus "replace" for publish
+- [x] **B4. Publish and archive.** The same flow, plus "replace" for publish
       clashes and what blocks an archive. A publish clash can be an older
       export or another device's photo, so show both files side by side with
       date and size, let the user open them, and never preselect "replace".

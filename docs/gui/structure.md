@@ -79,8 +79,8 @@ program is changing files before anything is clicked. It does not know which
 program it is, and asking never gets a run refused.
 
 A changing action is made once: `page/actions/` gives each one its words and
-requests (`tidy.ts`), and the session, the screens and `CurrentRun` know none
-of them.
+requests (`tidy.ts`, `publish.ts`, `archive.ts`), and the session, the screens
+and `CurrentRun` know none of them.
 
 ## Why the server is a folder of its own
 
@@ -124,7 +124,7 @@ number but never cause a wrong move.
 | Server | Python tests, with the real core on temporary folders |
 | Page | A type check on every commit |
 | Page's logic | Few tests of behaviour (Vitest) for `page/tree/` and `page/actions/` |
-| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, a clash, stop, reload; publishing with B4 |
+| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload |
 | Look | The page of building blocks, checked by eye |
 | Window | By hand, from a short list: open, close, ask before closing |
 

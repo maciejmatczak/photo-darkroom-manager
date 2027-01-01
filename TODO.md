@@ -24,8 +24,15 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Small improvements
 
-- [ ] A run says which file it just moved, not the one it is moving: the core
-      reports progress only after a file. A large video looks stuck meanwhile.
+- [ ] A showroom or archive folder that is renamed away during a run is made
+      again at its old path, and the rest of the files go there: the transfer
+      creates whatever folders are missing. Nothing is lost, but it is not
+      where the user now looks.
+- [ ] When a file stands where a folder must be made during a run, the reason
+      given is the system's "cannot create a file that already exists".
+- [ ] A folder with only empty folders left in it cannot be archived away:
+      there is nothing to move, so nothing removes them. This can follow an
+      archive run that could not remove a folder.
 - [ ] Batch titles: allow letters such as `ą`, `é` and `ü`. Today only ASCII
       is accepted (`core/domain/batch.py`): a folder named like that is shown
       as a batch and can be tidied, but not published or archived.

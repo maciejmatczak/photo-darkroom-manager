@@ -88,9 +88,30 @@ Tidy, publish and archive share one flow:
 core's "stop". One choice covers all clashes of a run.
 
 - Publish also offers "replace", never preselected. Each clash shows both
-  files side by side with date and size, and opens either photo, because it
-  can be an older export or another device's photo.
-- Archive also lists what blocks it: a file where a folder must go.
+  files side by side with date and size, says which is newer and which is
+  bigger, and opens either one, because it can be an older export or another
+  device's photo. Choosing replace says that the showroom's files are gone for
+  good; the main button then names both numbers, like "Publish 8 files,
+  replace 2", and looks different. With only clashes there is no main button
+  until replace is chosen.
+- Archive also lists what blocks it: a file where a folder must go, with how
+  many files it holds back. It never offers to replace.
+
+**Opening a file of a clash** shows a photo or video in the system's viewer.
+Any other file is only shown in its folder, because opening it could run it.
+
+**What you agree to** includes the date and size of both files of a publish
+clash: if either changes, the run is refused with the new preview. A file
+rewritten with the same size and its old date put back is not noticed.
+
+**Publish's preview** names the album with its full path, the files already
+there, and the other devices that share the album. **Archive's preview** says
+above the main button when `PUBLISH` still holds files: they go to the
+archive, not to the showroom.
+
+**After archiving a whole batch** from its page, you are back in the tree, as
+you left it, with the line at the bottom. A result leads to the folders it
+touched: the batch's, and the album or the archive folder.
 
 **During a run** you can leave its screen. A bar at the bottom shows the
 progress on every other screen. Open, cull and edit still work; anything that
@@ -127,12 +148,7 @@ Darkroom, showroom and archive, then the cull and edit commands. A wrong value
 keeps its text and shows its reason; the other values stay. This is also the
 first screen when the app is not set up yet.
 
-## What the core must add
+## What waits to be published
 
-| Needed | Today | Step |
-| --- | --- | --- |
-| Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |
-| Date and size of both files in a clash | Only their paths | B4 |
-
-The files waiting to be published are all the files directly in the batch's
-`PUBLISH` folder, which the tree already has.
+All the files directly in the batch's `PUBLISH` folder, which the tree already
+has.
