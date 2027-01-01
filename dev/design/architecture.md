@@ -1,10 +1,7 @@
 # Architecture
 
-The package is a core that owns every darkroom rule, and frontends that sit
-on it. This page describes the code as it is; the reasons are in
-[design-analysis/](design-analysis/README.md), mostly
-[08-structure.md](design-analysis/08-structure.md) (read the corrections at
-its end too: they win over the earlier sketches).
+A core that owns every darkroom rule, and frontends that sit on it. Which
+module owns which rule is in [knowledge.md](knowledge.md).
 
 ## The tree
 
@@ -41,7 +38,7 @@ in core:  compose > application | adapters > ports > domain > filesystem
 | R5 | `application/` never imports `adapters/` |
 | R6 | `adapters/` never import `application/` or each other |
 | R7 | Only `compose` imports `adapters/`; only the front door `compose` |
-| R8 | Use cases never import each other: shared parts move down |
+| R8 | Use cases never import each other: what two share moves down |
 | R9 | `gui` imports `server`, never the other way round |
 | R10 | `cli` imports neither `gui` nor `server` |
 
@@ -51,12 +48,25 @@ A layer may skip the ones below it. Type-only imports count.
 uv run lint-imports
 ```
 
-This checks the contracts in `pyproject.toml`, also in pre-commit and CI. A
-broken contract is fixed by moving the code, not the contract. A new folder
+This checks the seven contracts in `pyproject.toml`, also in pre-commit and CI.
+A broken contract is fixed by moving the code, not the contract. A new folder
 in `core/` fails the check until it has a layer. Three things rest on review,
 not on the check: R2 forbids only `webview`, `fastapi`, `starlette` and
 `uvicorn` by name, R3 says nothing about outside libraries, and R4 would let
 `ports/` import `filesystem/`.
+
+### Why this shape
+
+- **Folders are roles, files are knowledge.** A role (`domain`, `ports`) says
+  what a file may import, so the rules fit in one line each. Grouping by feature
+  would need a shared folder that grows into a second domain.
+- **The front door** keeps frontends from reaching an adapter. Layers alone
+  allow every import downwards.
+- **`filesystem/` is below the domain**, as the darkroom is made of folders. It
+  holds facts about systems and nothing about photos.
+- **Use cases share nothing directly.** When two need the same rule, it moves
+  down; importing one from the other would tie their changes together.
+- **Type-only imports count**, because they tie modules together all the same.
 
 ## The front door
 
@@ -102,18 +112,8 @@ A client may type a folder in any letter case: each use case first spells the
 path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
 `core.opening`'s answers carry that spelling. Show those, not the typed one.
 
-`core.overview` reads the darkroom as a `FolderView` tree, and a report's
-`changed` names the folders to read again. `core.whereabouts` says which batches
-the showroom and archive hold; it is a question of its own, so a slow or missing
-drive never holds up the tree. `core.opening` opens a folder, an album, or the
-archive folder of a batch or a folder in it, in another program. None of these
-has a preview. `core.run_status` says whether a changing run is going on, in
-this process or another, and since when; asking changes nothing.
-
-`core.opening` also opens one side of a publish clash, named by the device's
-folder and the file's name, never by a full path. The system's "open" would run
-a program or a script, so only photos and videos are opened; any other file is
-shown in its folder. `open_setup()` works before there are settings.
+The services are listed in [the use cases](README.md#use-cases), and how
+`prepare` and `run` work is in [changing-files.md](changing-files.md).
 
 ## Composition root
 
@@ -129,72 +129,48 @@ else under `.dev/` in a source checkout, else the user's folders.
   problems (`NotReady`), then builds the domain services, then the adapters,
   then the application services, and returns them as `Core`.
 
-Each service gets only what it needs, never the whole `Settings`. The three
-file-moving use cases share one transfer and one run log; every changing use
-case shares one run lock. `Core` holds no state of its own: build a new one
-when the settings change.
+Each service gets only what it needs, never the whole `Settings`, so a test
+builds only that. The three file-moving use cases share one transfer and one
+run log; every changing use case shares one run lock. `Core` holds no state of
+its own: build a new one when the settings change.
 
-The transfer is `BuiltinTransfer`. An rclone transfer is planned (see
-[TODO.md](../TODO.md)); until then, `transfer: rclone` is a settings
-problem, and `SettingUp.store` refuses it (`SettingUnavailable`).
+## Ports and the filesystem
 
-## Settings
+A port is an interface for something outside that the core uses. It is a
+`typing.Protocol`, so an adapter does not inherit from it, and its errors are
+part of it: an adapter turns its own failures into the port's.
 
-`SettingUp` serves two kinds of client. One has whole settings (`current`,
-`store`); the other edits them as texts (`to_edit`, `check_texts`, `look`,
-`save_texts`), so one bad value never hides the others.
+| Port | Adapter | Why it is a port |
+| --- | --- | --- |
+| `file_transfer` | `BuiltinTransfer` | Crashes and taken files are easy to play with a fake; [rclone](change-scenarios.md#6-rclone) may come |
+| `external_apps` | `OsExternalApps` | Tests never start real programs; systems differ |
+| `settings_store` | `YamlSettingsStore` | Keeps the file's format out of the core |
+| `run_log` | `FileRunLog` | Keeps where and how logs are written out of the core |
 
-- **The devices decide what is worked on.** `Darkroom` is given their names, and
-  only it says whether a folder in a batch is a device's or a project folder
-  (`kind_of`); every use case asks it. So a list that cannot be read is a
-  problem that stops the core, not a warning.
-- **A new device from a new batch** joins the list. The use case only reports it
-  (`joins_settings`), as it knows no settings; the frontend then calls
-  `SettingUp.add_devices`, and the server renews its core.
-- **Saving takes the run lock**: it is refused during a run, and no run starts
-  during a save. This holds for `config set` too.
-- **Checking never touches the showroom or archive**: on Windows, one look at a
-  network folder that is off takes about 40 s. Loading does not either. A link
-  from an area into the darkroom is found by `look`, and again before publish
-  and archive. An area written as another name for the same drive, such as
-  `\\localhost\C$`, is not recognised.
-- **The file is replaced in one step**, so it is the old one or the new one. A
-  file that cannot be read is copied aside before it is replaced.
+The last two would do without a port. They have one so that use cases import no
+adapter.
 
-## How a changing use case works
+**The filesystem has no port.** Reading folders is what the domain is about,
+there is nothing to swap, and tests use real temporary folders. Each area has no
+port either, or a move between two areas would belong to neither.
 
-Tidying, publishing, archiving, renaming and starting a batch are two calls.
+## Names
 
-1. **`prepare`** takes the request, reads the disk, changes nothing, and
-   returns a preview with a `fingerprint` and `needs_confirmation`.
-2. The client asks the user if the preview says to.
-3. **`run`** takes the request again and the agreed fingerprint. It takes the
-   run lock, plans again under it, and does the work only if the plan still
-   has that fingerprint (`PlanChanged` if not).
+| In | A file is named after | Example |
+| --- | --- | --- |
+| `domain/` | The decision it owns | `tidy_recipe` |
+| `application/` | The activity, or for a query what it gives | `tidying`, `overview` |
+| `ports/` | The role | `file_transfer` |
+| `adapters/` | The technology, then the port | `builtin_transfer` |
+| `filesystem/` | The fact about the system | `names` |
 
-Nothing but the request and the fingerprint crosses from one call to the
-other, so they may happen in two processes (`--confirm`).
-
-- **The fingerprint** is a short digest of the plan
-  (`domain/fingerprint.py`). It is stored nowhere.
-- **The run lock** allows one changing run at a time, across processes. A
-  second one is refused with `RunInProgress`. Its holder also locks
-  `run.live`, which is what asking about a run looks at, so that asking never
-  takes the run lock itself (`core/filesystem/run_lock.py`).
-- **Clashes** are settled by the user's choice passed to `run`: stop or skip,
-  and for publishing also replace. Renaming and starting a batch have none.
-- **`Refusal`** is the base of every "no" the core says before changing
-  anything; its message says why. Catch it once to show any of them.
-  `InvalidName` also says which part of a batch's name is wrong (`part`).
-  `AppFailed` and `SettingsUnreadable` are failures, not refusals.
-- **Moving runs** (tidy, publish, archive) also take a `RunWatch` for
-  progress and stopping between files, and leave a run log, named by the
-  folder's darkroom path. The watch is told each file before it is moved, and
-  once more at the end.
-- **Replacing** is agreed to for one state of the showroom's file: its size
-  and date are part of the publish plan, and the transfer looks at them again
-  just before the swap. What is promised, and what is not, is written in
-  `core/ports/file_transfer.py`.
+- A file is named after its main class: `tidying.py` holds `Tidying`. A suffix
+  such as `Service` would tell nothing apart.
+- A type lives with whoever builds it: a use case's preview and report in its
+  module, a recipe's plan with the recipe.
+- `x_at(path)` recognises what is at a path; `path_for(x)` says where it goes.
+- A file that outgrows itself becomes a folder of the same name, whose
+  `__init__.py` is its interface.
 
 ## Where to add things
 
@@ -217,8 +193,9 @@ Paths are under `src/photo_darkroom_manager/`.
 
 Tests mirror the folders
 (`tests/core/domain/test_tidy_recipe.py`). Unit tests build a service
-directly with fakes; `compose` has no hooks for them. A new transfer joins
-`ADAPTERS` in `tests/core/ports/test_file_transfer.py`.
+directly with fakes, as `compose` has no hooks for them; a few tests run the
+real `build_core` on temporary folders. A new transfer joins `ADAPTERS`
+in `tests/core/ports/test_file_transfer.py`.
 
 Each folder's `__init__.py` says what it owns and may import; each module's
 docstring says what it knows and what it promises.

@@ -1,7 +1,7 @@
 """The transfer contract suite: the promises every FileTransfer adapter keeps.
 
 Each test runs against every adapter in ``ADAPTERS``; an adapter is done
-when it passes them all (9i). What only one adapter does (how it copies,
+when it passes them all. What only one adapter does (how it copies,
 its temporary files) is tested with that adapter, in ``tests/core/adapters``.
 """
 

@@ -108,7 +108,7 @@ def settings(tmp_path: Path, darkroom: Path) -> Settings:
 @pytest.fixture
 def server(tmp_path: Path, settings: Settings) -> Iterator[RunningServer]:
     built = (BUILT_PAGE / "index.html").is_file()
-    assert built, "build the page first: npm run build (see DEV.md)"
+    assert built, "build the page first: npm run build (see dev/README.md)"
     setup = open_setup(tmp_path / "config")
     setup.store(settings)
     running = start_server(setup)

@@ -143,6 +143,6 @@ def build_core(
 
 def _transfer_for(settings: Settings) -> BuiltinTransfer:
     if settings.transfer is TransferKind.RCLONE:
-        # The adapter is still to be written (TODO.md).
+        # The adapter is still to be written (dev/todo.md).
         raise NotImplementedError("the rclone transfer is not built yet")
     return BuiltinTransfer()

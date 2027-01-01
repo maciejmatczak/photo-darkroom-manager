@@ -1,7 +1,11 @@
-# Research: showroom organization and albums
+# Plan: showroom organization and albums
 
 Status: research, not a design. Nothing here is decided; the work is listed
-in [TODO.md](../../TODO.md).
+in [todo.md](../todo.md). Delete this file once it is built, and move what
+lasts to [design/](../design/README.md).
+
+Written when each device had a batch of its own. Now a batch is one event, with
+a folder for each device in it, so "batch" below often means a device's folder.
 
 ## Intent
 

@@ -4,7 +4,7 @@
   Any element gets it with data-tooltip="...". It shows when the pointer is
   over the element or the keyboard focuses it, and Escape hides it. One
   shared tooltip, because a tooltip component on every button of a big tree
-  is slow (docs/gui/stack.md). A faded button that must still be focusable
+  is slow (dev/design/gui/stack.md). A faded button that must still be focusable
   uses aria-disabled rather than disabled.
 -->
 <script lang="ts">

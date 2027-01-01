@@ -11,7 +11,7 @@ with texts being typed, ``look`` says whether one of the showroom and the
 archive is there, and ``save_texts`` stores them.
 
 Promises: ``check`` and ``check_texts`` change nothing and never touch the
-showroom or the archive: an unreachable one is not a problem here (9h),
+showroom or the archive: an unreachable one is not a problem here,
 because a NAS that is offline must not stop the user from configuring, and
 looking can take most of a minute. Only ``look`` touches them, so a client
 can ask it on the side. A bad value never hides the others.

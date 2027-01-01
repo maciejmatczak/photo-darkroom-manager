@@ -1,5 +1,5 @@
 # A pushed version tag becomes a GitHub release holding the built package.
-# How to make one: DEV.md, "Releases".
+# How to make one: dev/releases.md.
 name: Release
 
 on:
