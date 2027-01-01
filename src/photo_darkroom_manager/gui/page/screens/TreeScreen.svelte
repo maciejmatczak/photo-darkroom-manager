@@ -29,17 +29,25 @@
   import { darkroomTotals } from "$tree/folders";
   import { foldersWithContent } from "$tree/open-folders";
   import { isNarrowed, treeRows, type Filter, type Row } from "$tree/rows";
+  import type { Whereabouts } from "$tree/whereabouts";
+  import type { Acting } from "$actions/acting";
 
   let {
     darkroom,
     reading,
     problem,
+    whereabouts,
+    acting,
     onRefresh,
+    onOpenBatch,
   }: {
     darkroom: FolderWithActions;
     reading: boolean;
     problem: string;
+    whereabouts: Whereabouts;
+    acting: Acting;
     onRefresh: () => void;
+    onOpenBatch: (path: string, name: HTMLElement) => void;
   } = $props();
 
   let filter = $state<Filter | null>(null);
@@ -159,7 +167,14 @@
   {:else}
     <TreeHeading {reversed} onReverse={() => (reversed = !reversed)} />
     {#each rows as row (row.folder.path)}
-      <TreeRow {row} biggestBatch={totals.biggestBatch} onToggle={toggle} />
+      <TreeRow
+        {row}
+        biggestBatch={totals.biggestBatch}
+        {whereabouts}
+        {acting}
+        onToggle={toggle}
+        {onOpenBatch}
+      />
     {:else}
       <Notice title="No batch matches">
         <Button variant="outline" onclick={clearNarrowing}>

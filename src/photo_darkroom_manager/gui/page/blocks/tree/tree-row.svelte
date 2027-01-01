@@ -1,29 +1,42 @@
 <!--
   One folder of the tree: arrow, icon by kind, name, counts, and the buttons
   of the three areas. A folder that is not a batch says why instead of counts
-  and has only what the server allows on it.
+  and has only what the server allows on it. A batch's name opens that batch,
+  where the screen can show one.
 -->
 <script lang="ts">
+  import { FolderAction } from "$blocks/action";
   import { AREAS } from "$blocks/area/areas";
   import { Icon, type IconName } from "$blocks/icon";
   import { rowButtons, type Slot } from "$tree/buttons";
   import { whyNotABatch } from "$tree/folders";
   import type { FolderKind } from "$server/types";
   import type { Row } from "$tree/rows";
+  import type { Whereabouts } from "$tree/whereabouts";
+  import type { Acting } from "$actions/acting";
 
   import { AREA_CELL, TREE_GRID } from "./grid";
-  import TreeAction from "./tree-action.svelte";
   import TreeCounts from "./tree-counts.svelte";
 
   let {
     row,
     biggestBatch,
+    whereabouts,
+    acting,
     onToggle,
-  }: { row: Row; biggestBatch: number; onToggle: (row: Row) => void } =
-    $props();
+    onOpenBatch,
+  }: {
+    row: Row;
+    biggestBatch: number;
+    whereabouts: Whereabouts;
+    acting: Acting;
+    onToggle: (row: Row) => void;
+    /** *name* is what was clicked, to come back to. */
+    onOpenBatch?: (path: string, name: HTMLElement) => void;
+  } = $props();
 
   const folder = $derived(row.folder);
-  const buttons = $derived(rowButtons(folder));
+  const buttons = $derived(rowButtons(folder, whereabouts));
 
   const KIND_ICONS: Record<FolderKind, IconName> = {
     darkroom: "folder",
@@ -60,7 +73,7 @@
   >
     {#each slots as button, place (place)}
       {#if button}
-        <TreeAction {button} />
+        <FolderAction {button} path={folder.path} {acting} />
       {:else}
         <span class="w-8 flex-none"></span>
       {/if}
@@ -109,14 +122,20 @@
         folder.kind === "unrecognised" && "text-darkroom",
       ]}
     />
-    <span
-      class={[
-        "min-w-0 wrap-anywhere",
-        folder.kind === "batch" ? "text-foreground font-semibold" : "font-bold",
-      ]}
-    >
-      {folder.name}
-    </span>
+    {#if folder.kind === "batch" && onOpenBatch}
+      <button
+        type="button"
+        class="text-foreground focus-visible:outline-ring min-w-0 rounded-sm text-left
+          font-semibold wrap-anywhere underline-offset-3 outline-none
+          hover:underline focus-visible:outline-2"
+        data-tooltip="Open only this batch"
+        onclick={(event) => onOpenBatch(folder.path, event.currentTarget)}
+      >
+        {folder.name}
+      </button>
+    {:else}
+      <span class="min-w-0 font-bold wrap-anywhere">{folder.name}</span>
+    {/if}
   </div>
   <div
     class="text-foreground grid grid-cols-[1.2fr_1fr_1fr] content-center

@@ -10,10 +10,17 @@
     icon: Icon,
     value,
     label,
-  }: { icon: Component; value: number; label: string } = $props();
+    tooltip,
+  }: {
+    icon: Component;
+    value: number;
+    label: string;
+    /** More about the number, if there is more. */
+    tooltip?: string;
+  } = $props();
 </script>
 
-<div class="flex items-center gap-2.5">
+<div class="flex items-center gap-2.5" data-tooltip={tooltip}>
   <Icon class="text-muted-foreground size-6.5" aria-hidden="true" />
   <div>
     <b class="block text-[22px] leading-tight font-semibold tabular-nums">

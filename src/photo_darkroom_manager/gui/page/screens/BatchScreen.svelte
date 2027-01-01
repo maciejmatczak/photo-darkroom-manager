@@ -1,0 +1,193 @@
+<!--
+  One batch: the same counts and buttons as its row, larger, each area with a
+  line of text, and its folders as tree rows. Which of its folders are open is
+  kept here, apart from the tree's. Back, Escape and the mouse's back button
+  leave it.
+-->
+<script lang="ts">
+  import { ArrowLeft, File, Image, Video } from "@lucide/svelte";
+  import { SvelteMap } from "svelte/reactivity";
+
+  import { FolderAction } from "$blocks/action";
+  import { AppBar } from "$blocks/app-bar";
+  import { Button } from "$blocks/button";
+  import { Count } from "$blocks/count";
+  import { Notice } from "$blocks/notice";
+  import { Section } from "$blocks/section";
+  import { TreeRow } from "$blocks/tree";
+  import { refreshAction } from "$screens/refresh-action";
+  import type { FolderWithActions } from "$server/types";
+  import {
+    archiveLine,
+    darkroomLine,
+    foldersDownTo,
+    showroomLine,
+  } from "$tree/batch-page";
+  import { rowButtons, type RowButton } from "$tree/buttons";
+  import { countWords } from "$tree/folders";
+  import { treeRows, type Row } from "$tree/rows";
+  import type { Whereabouts } from "$tree/whereabouts";
+  import type { Acting } from "$actions/acting";
+
+  let {
+    darkroom,
+    path,
+    reading,
+    problem,
+    whereabouts,
+    acting,
+    onRefresh,
+    onBack,
+  }: {
+    darkroom: FolderWithActions;
+    path: string;
+    reading: boolean;
+    problem: string;
+    whereabouts: Whereabouts;
+    acting: Acting;
+    onRefresh: () => void;
+    onBack: () => void;
+  } = $props();
+
+  const trail = $derived(foldersDownTo(darkroom, path));
+  const batch = $derived(
+    trail.at(-1)?.kind === "batch" ? trail.at(-1) : undefined,
+  );
+  const buttons = $derived(batch && rowButtons(batch, whereabouts));
+
+  const choices = new SvelteMap<string, boolean>();
+  const rows = $derived(
+    batch
+      ? treeRows(batch, {
+          criteria: { filter: null, search: "" },
+          reversed: false,
+          choices,
+          closedWhileNarrowed: new Set(),
+        })
+      : [],
+  );
+  const toggle = ({ folder, open }: Row) => choices.set(folder.path, !open);
+
+  const words = $derived(batch?.total && countWords(batch.total));
+
+  const inColumn = (slots: (RowButton | null)[] = []) =>
+    slots.filter((button) => button !== null);
+  // Open comes last here, after what is done to the shoot.
+  const darkroomButtons = $derived(
+    ["tidy", "cull", "edit", "open"].flatMap((action) =>
+      inColumn(buttons?.darkroom).filter((b) => b.action === action),
+    ),
+  );
+  const rename = $derived(
+    inColumn(buttons?.darkroom).find((b) => b.action === "rename"),
+  );
+
+  function leaveOnEscape(event: KeyboardEvent) {
+    // A note that Escape dismissed has said so.
+    if (event.key === "Escape" && !event.defaultPrevented) onBack();
+  }
+
+  const MOUSE_BACK = 3;
+
+  function leaveOnMouseBack(event: MouseEvent) {
+    if (event.button !== MOUSE_BACK) return;
+    event.preventDefault();
+    if (event.type === "mouseup") onBack();
+  }
+
+  const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
+</script>
+
+<svelte:window
+  onkeydown={leaveOnEscape}
+  onmousedown={leaveOnMouseBack}
+  onmouseup={leaveOnMouseBack}
+/>
+
+<AppBar actions={[refreshAction(reading, onRefresh)]} />
+{#if problem}
+  <Notice title="Reading failed" problem>
+    <p>{problem}</p>
+    <p>What you see is what was read before.</p>
+  </Notice>
+{/if}
+<main class="mx-auto grid max-w-[1180px] gap-5 px-6 py-5 max-mid:px-3">
+  <div>
+    <Button
+      variant="ghost"
+      class="-ml-2.5"
+      data-tooltip="Back to the darkroom (Esc)"
+      onclick={onBack}
+      {@attach focus}
+    >
+      <ArrowLeft aria-hidden="true" />Darkroom
+    </Button>
+  </div>
+  {#if !batch}
+    <Notice title="This batch is no longer there">
+      <p>
+        <code class="wrap-anywhere">{path}</code> was renamed, moved or removed.
+      </p>
+      <Button variant="outline" onclick={onBack}>Back to the darkroom</Button>
+    </Notice>
+  {:else}
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-3xl leading-tight font-semibold wrap-anywhere">
+          {batch.name}
+        </h2>
+        <p class="text-muted-foreground">
+          {trail
+            .slice(0, -1)
+            .map((folder) => folder.name)
+            .join(" / ")}
+        </p>
+      </div>
+      {#if rename}
+        <div class="[--area:var(--darkroom)]">
+          <FolderAction button={rename} {path} {acting} size="large" />
+        </div>
+      {/if}
+    </div>
+    {#if batch.total && words}
+      <div class="flex flex-wrap gap-x-8.5 gap-y-3.5">
+        <Count
+          icon={Image}
+          value={batch.total.photos}
+          label="photos"
+          tooltip={words.photos}
+        />
+        <Count icon={Video} value={batch.total.videos} label="videos" />
+        <Count icon={File} value={batch.total.other} label="other files" />
+      </div>
+    {/if}
+    <div class="grid grid-cols-[2fr_1fr_1fr] gap-3 max-mid:grid-cols-1">
+      {#each [{ area: "darkroom", line: darkroomLine(batch), slots: darkroomButtons }, { area: "showroom", line: showroomLine(batch, whereabouts), slots: inColumn(buttons?.showroom) }, { area: "archive", line: archiveLine(batch, whereabouts), slots: inColumn(buttons?.archive) }] as const as { area, line, slots } (area)}
+        <Section {area}>
+          <p class="mb-3 text-[13px] wrap-anywhere">{line}</p>
+          <div class="flex flex-wrap gap-2">
+            {#each slots as button (button.action)}
+              <FolderAction {button} {path} {acting} size="large" />
+            {/each}
+          </div>
+        </Section>
+      {/each}
+    </div>
+    <div>
+      <h3 class="mb-2 text-lg font-semibold">Folders</h3>
+      {#each rows as row (row.folder.path)}
+        <TreeRow
+          {row}
+          biggestBatch={0}
+          {whereabouts}
+          {acting}
+          onToggle={toggle}
+        />
+      {:else}
+        <p class="text-muted-foreground">
+          No folders yet. Tidy makes PHOTOS and VIDEOS.
+        </p>
+      {/each}
+    </div>
+  {/if}
+</main>

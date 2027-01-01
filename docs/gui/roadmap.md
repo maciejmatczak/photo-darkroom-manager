@@ -27,7 +27,7 @@ the later ones repeat it. Part 1 may change the details.
       Extend the import contract that keeps UI libraries out of `core` to the
       chosen ones ([stack.md](stack.md)), and add one for
       `gui` > `server` > `core`.
-- [ ] **B2. Open, cull, edit.** The first actions, without a preview. Shows
+- [x] **B2. Open, cull, edit.** The first actions, without a preview. Shows
       how a refusal and a failed program look. First add to the core: whether
       a batch has a folder in the showroom and in the archive, and opening it.
       Also the page of one batch.

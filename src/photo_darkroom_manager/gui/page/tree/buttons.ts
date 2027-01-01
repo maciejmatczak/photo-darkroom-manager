@@ -1,9 +1,16 @@
 // The buttons of a folder's row: which the server allows, how each looks, and
 // what its tooltip says.
 
+import type { WorkingAction } from "$actions/acting";
 import type { Action, FolderWithActions } from "$server/types";
 
 import { filesToPublish } from "./folders";
+import {
+  areaButton,
+  LOOKING,
+  type OutsideArea,
+  type Whereabouts,
+} from "./whereabouts";
 
 // Remove with the step that builds the last of the actions (B2 to B6).
 const NOT_BUILT = " (not built yet)";
@@ -19,11 +26,26 @@ export interface Waiting {
   counted: string;
 }
 
+export type ButtonAction = Action | "open_album" | "open_archive";
+
+const WORKING: ReadonlySet<ButtonAction> = new Set<WorkingAction>([
+  "open",
+  "cull",
+  "edit",
+  "open_album",
+  "open_archive",
+]);
+
 export interface RowButton {
-  action: Action;
+  action: ButtonAction;
   label: string;
-  /** "outline" unless the button counts what waits. */
-  state: "outline" | "due" | "faded";
+  /**
+   * "outline" unless the button counts what waits; "looking" while the answer
+   * that decides it is not there yet.
+   */
+  state: "outline" | "due" | "faded" | "looking";
+  /** Whether a click does anything; the others come in later steps. */
+  works: boolean;
   count: number;
   iconOnly: boolean;
   tooltip: string;
@@ -44,7 +66,10 @@ const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 const photosAndVideos = (count: number) =>
   count === 1 ? "1 photo or video" : `${count} photos and videos`;
 
-export function rowButtons(folder: FolderWithActions): RowButtons {
+export function rowButtons(
+  folder: FolderWithActions,
+  whereabouts: Whereabouts = LOOKING,
+): RowButtons {
   const allowed = new Set(folder.actions);
 
   const button = (
@@ -53,13 +78,15 @@ export function rowButtons(folder: FolderWithActions): RowButtons {
     options: { tooltip?: string; iconOnly?: boolean; waiting?: Waiting } = {},
   ): RowButton => {
     const { tooltip = label, iconOnly = false, waiting } = options;
+    const works = WORKING.has(action);
     return {
       action,
       label,
       state: waiting?.state ?? "outline",
+      works,
       count: waiting?.count ?? 0,
       iconOnly,
-      tooltip: notBuilt(tooltip),
+      tooltip: works ? tooltip : notBuilt(tooltip),
       name: waiting?.count
         ? `${label} ${folder.name}, ${waiting.counted}`
         : `${label} ${folder.name}`,
@@ -81,6 +108,20 @@ export function rowButtons(folder: FolderWithActions): RowButtons {
         counted: words(count),
       },
     });
+
+  const opening = (
+    action: "open_album" | "open_archive",
+    area: OutsideArea,
+    what: string,
+  ): RowButton => ({
+    action,
+    label: "Open",
+    works: true,
+    count: 0,
+    iconOnly: true,
+    name: `Open ${what} of ${folder.name}`,
+    ...areaButton(whereabouts, folder.path, area),
+  });
 
   const darkroom: Slot[] = [];
   if (allowed.has("open")) {
@@ -110,19 +151,25 @@ export function rowButtons(folder: FolderWithActions): RowButtons {
     darkroom.push(button("new_batch", "New batch"));
   }
 
-  return {
-    darkroom,
-    showroom: allowed.has("publish")
-      ? [
-          counting(
-            "publish",
-            "Publish",
-            filesToPublish(folder),
-            files,
-            "Nothing in PUBLISH",
-          ),
-        ]
-      : [],
-    archive: allowed.has("archive") ? [button("archive", "Archive")] : [],
-  };
+  const showroom: Slot[] = [];
+  if (allowed.has("publish")) {
+    showroom.push(
+      counting(
+        "publish",
+        "Publish",
+        filesToPublish(folder),
+        files,
+        "Nothing in PUBLISH",
+      ),
+    );
+  }
+  const archive: Slot[] = [];
+  if (allowed.has("archive")) archive.push(button("archive", "Archive"));
+  // Only a batch has a place of its own in the other areas.
+  if (folder.kind === "batch" && allowed.has("open")) {
+    showroom.push(opening("open_album", "showroom", "album"));
+    archive.push(opening("open_archive", "archive", "archive folder"));
+  }
+
+  return { darkroom, showroom, archive };
 }

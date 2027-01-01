@@ -60,7 +60,14 @@ One row per folder: device, year, batch, and the folders in a batch.
 The same information and buttons as its row, larger: counts, the three
 sections with a line of text each, and its folders as tree rows. It adds the
 name of another device that shares the album. The archive section says so when
-`PUBLISH` still holds files.
+`PUBLISH` still holds files. Back (the button, Escape or the mouse's back
+button) returns to the tree as it was left.
+
+## Opening the album and the archive folder
+
+A batch has a button for each. It is faded, with the reason in its tooltip,
+when the folder is not there or its area cannot be reached. The app asks about
+this beside reading the darkroom, so a slow drive never holds up the tree.
 
 ## A changing action
 
@@ -96,7 +103,9 @@ window says "Stopping after this file…" until that file is done, then closes.
 If a file failed, it stays open and shows the result instead.
 
 **A "no" from the core** (`Refusal`) shows its message where you clicked, and
-changes nothing. `PlanChanged` shows the new preview.
+changes nothing. `PlanChanged` shows the new preview. A program that fails is
+told the same way, with the program named. The message floats at the button, so
+no row moves, and stays until dismissed or the next action on that folder.
 
 ## New batch and rename
 
@@ -115,7 +124,6 @@ first screen when the app is not set up yet.
 
 | Needed | Today | Step |
 | --- | --- | --- |
-| Whether a batch has an album and an archive folder, and opening them | No call | B2 |
 | Whether a run is going on, before starting one | Only a refusal | B3 |
 | Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |
 | Date and size of both files in a clash | Only their paths | B4 |

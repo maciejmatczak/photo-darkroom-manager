@@ -11,6 +11,7 @@
     "checkJs": true,
     "moduleDetection": "force",
     "paths": {
+      "$actions/*": ["./actions/*"],
       "$design/*": ["./design/*"],
       "$blocks": ["./blocks"],
       "$blocks/*": ["./blocks/*"],
@@ -22,6 +23,7 @@
   "include": [
     "*.ts",
     "*.svelte",
+    "actions/**/*.ts",
     "blocks/**/*.ts",
     "blocks/**/*.svelte",
     "screens/**/*.svelte",

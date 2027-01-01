@@ -12,6 +12,7 @@ export default defineConfig({
   // The same names as "paths" in tsconfig.json.
   resolve: {
     alias: {
+      $actions: folder("actions"),
       $design: folder("design"),
       $blocks: folder("blocks"),
       $screens: folder("screens"),

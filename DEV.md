@@ -316,7 +316,7 @@ Its source is `src/photo_darkroom_manager/gui/page`. Run these there:
 | `npm run build` | Build into `../built/`, which the server serves |
 | `npm run build -- --watch` | Build again on each change; then reload |
 | `npm run check` | Type check (`svelte-check`) |
-| `npm test` | Tests of the plain TypeScript in `tree/` (Vitest) |
+| `npm test` | Tests of the plain TypeScript (Vitest) |
 | `npm run types` | Write `server/types.ts` from the API's description |
 | `npm run types:check` | Fail when that file is out of date |
 
