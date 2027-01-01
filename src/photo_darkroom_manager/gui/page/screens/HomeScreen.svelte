@@ -14,12 +14,16 @@
 
   import { createActing, type Failed } from "$actions/acting";
   import { archive } from "$actions/archive";
+  import { NameDialog, type Done } from "$actions/name-dialog.svelte";
+  import { devicesOf, newBatchForm, startingFields } from "$actions/new-batch";
+  import { loadRename } from "$actions/rename";
   import { publishing } from "$actions/publish";
   import { Session } from "$actions/session.svelte";
   import { tidy } from "$actions/tidy";
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Notice } from "$blocks/notice";
+  import BatchNameDialog from "$screens/BatchNameDialog.svelte";
   import BatchScreen from "$screens/BatchScreen.svelte";
   import Runs from "$screens/Runs.svelte";
   import SettingsNotReady from "$screens/SettingsNotReady.svelte";
@@ -59,6 +63,8 @@
       tidy: (path) => session.openPreview(tidy, path, nameOf(path)),
       publish: (path) => session.openPreview(publish, path, nameOf(path)),
       archive: (path) => session.openPreview(archive, path, nameOf(path)),
+      rename: openRename,
+      new_batch: async (path) => openNewBatch(nameOf(path)),
       open: api.openFolder,
       cull: api.cullFolder,
       edit: api.editFolder,
@@ -68,6 +74,77 @@
     new SvelteMap<string, Failed>(),
     new SvelteSet<string>(),
   );
+
+  /** The dialog on show, if one is; the devices to choose, for a new batch. */
+  let naming = $state.raw<{ model: NameDialog; devices?: string[] }>();
+  let latestNaming = 0;
+  /** What was just made or renamed, for the line at the bottom. */
+  let made = $state("");
+  let tree = $state<TreeScreen>();
+
+  const namingEvents = {
+    done: (done: Done) => batchNamed(done),
+    // The tree is out of date, or another program is at work.
+    changedOutside: () => {
+      session.checkOtherRun();
+      readTree(api.readDarkroom);
+    },
+  };
+
+  function openNewBatch(device?: string) {
+    if (!darkroom) return;
+    latestNaming += 1;
+    made = "";
+    const devices = devicesOf(darkroom);
+    const fields = startingFields(devices, device);
+    naming = {
+      model: new NameDialog(newBatchForm, fields, namingEvents),
+      devices,
+    };
+  }
+
+  async function openRename(path: string) {
+    const asked = ++latestNaming;
+    const { form, fields } = await loadRename(path);
+    // Another dialog or another screen was opened meanwhile.
+    if (asked !== latestNaming || session.view !== "home") return;
+    made = "";
+    naming = { model: new NameDialog(form, fields, namingEvents) };
+  }
+
+  function closeNaming() {
+    naming?.model.close();
+    naming = undefined;
+  }
+
+  /** A batch was created or renamed: show it, and say so. */
+  async function batchNamed({ path, from, line }: Done) {
+    closeNaming();
+    // One bar: an ended run's makes way.
+    session.dismiss();
+    const onItsPage = from !== null && batchPath === from;
+    if (from) tree?.moved(from, path);
+    await readTree(api.readKeptDarkroom, () => {
+      if (onItsPage) batchPath = path;
+    });
+    if (onItsPage) batchPath = path;
+    lookOutside();
+    made = line(nameOf(path));
+    await tick();
+    if (onItsPage) {
+      if (left) left.path = path;
+    } else if (from === null) {
+      await openBatch(path);
+    } else {
+      await showInTree(path);
+    }
+  }
+
+  async function showInTree(path: string) {
+    if (await tree?.reveal(path)) {
+      made = `${made}. The filter was cleared to show it.`;
+    }
+  }
 
   const words = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
@@ -167,11 +244,18 @@
 
   let batchPath = $state<string | null>(null);
   // Where the tree was when a batch was opened: how far down, and where the
-  // clicked name stood.
-  let left: { scroll: number; name: HTMLElement; top: number } | undefined;
+  // clicked name stood; a batch opened without a click has no name to go to.
+  let left:
+    | { scroll: number; path: string; name?: HTMLElement; top: number }
+    | undefined;
 
-  async function openBatch(path: string, name: HTMLElement) {
-    left = { scroll: scrollY, name, top: name.getBoundingClientRect().top };
+  async function openBatch(path: string, name?: HTMLElement) {
+    left = {
+      scroll: scrollY,
+      path,
+      name,
+      top: name?.getBoundingClientRect().top ?? 0,
+    };
     batchPath = path;
     await tick();
     scrollTo(0, 0);
@@ -192,9 +276,14 @@
     batchPath = null;
     await tick();
     if (!left) return;
-    const { scroll, name, top } = left;
+    const { scroll, path, name, top } = left;
     scrollTo(0, scroll);
-    if (!name.isConnected) {
+    if (!name?.isConnected) {
+      // New or renamed since: its row is found by its path.
+      if (darkroom && foldersDownTo(darkroom, path).length) {
+        await showInTree(path);
+        return;
+      }
       // The batch is gone: the keyboard goes on from the line that says so.
       document
         .querySelector<HTMLElement>('section[aria-label="Run"] button')
@@ -215,6 +304,7 @@
   <div hidden={session.view !== "home"}>
     <div hidden={batchPath !== null}>
       <TreeScreen
+        bind:this={tree}
         {darkroom}
         {reading}
         {problem}
@@ -223,6 +313,7 @@
         {lock}
         onRefresh={read}
         onOpenBatch={openBatch}
+        onNewBatch={() => openNewBatch()}
       />
     </div>
     {#if batchPath !== null}
@@ -234,7 +325,7 @@
         {whereabouts}
         {acting}
         {lock}
-        active={session.view === "home"}
+        active={session.view === "home" && !naming}
         onRefresh={read}
         onBack={backToTree}
       />
@@ -253,9 +344,20 @@
     </Notice>
   {/if}
 {/if}
+<!-- As a list, so that a dialog going away never reads the one after it. -->
+{#each naming ? [naming] : [] as shown (shown)}
+  <BatchNameDialog
+    model={shown.model}
+    devices={shown.devices}
+    {lock}
+    onClose={closeNaming}
+  />
+{/each}
 <Runs
   {session}
   {acting}
+  {made}
+  onCloseMade={() => (made = "")}
   onCheckAgain={read}
   backLabel={batchPath === null ? "Back to the darkroom" : "Back to the batch"}
 />

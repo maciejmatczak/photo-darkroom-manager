@@ -13,6 +13,11 @@ Each changing action has a request to preview it and one to start it, and its
 own shape of followed run, so that the page's types tell the reports apart by
 ``action``.
 
+Starting and renaming a batch are one step each: their requests answer when it
+is done and the changed folders have been read again. They take a date and a
+title as typed, and the core says which is wrong; a blank title removes the
+title of a batch that is renamed.
+
 A run is started by a request that answers once the core has accepted it;
 from then on ``/api/run`` says how it is, and ``/api/run/events`` sends the
 same as server-sent events: the present state first, then each change, at
@@ -22,7 +27,9 @@ Promises: nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, and an
 ``AppFailed`` (the core tried, and a program did not work) a 502 with what
 failed, each in one place. A path that is not a darkroom path is a 422,
-before the core is asked. Every request under ``/api`` goes through
+before the core is asked. A folder that the system would not create or rename
+is a 409 of the kind ``FolderNotChanged``. Every request under ``/api`` goes
+through
 ``Access``.
 
 May import: ``photo_darkroom_manager.core`` (the front door only), FastAPI,
@@ -48,13 +55,19 @@ from photo_darkroom_manager.core import (
     AppFailed,
     ArchivePreview,
     ArchiveReport,
+    BatchDate,
     BatchWhereabouts,
     DarkroomPath,
     Fingerprint,
     FolderView,
+    InvalidName,
+    NameChange,
+    NamePart,
+    NewBatchReport,
     PublishPreview,
     PublishReport,
     Refusal,
+    RenameReport,
     RunWatch,
     SetupState,
     StopOrSkip,
@@ -89,10 +102,14 @@ class FolderWithActions(FolderView):
 
 @dataclass(frozen=True)
 class RefusalReply:
-    """The core said no: which refusal, and why."""
+    """The core said no: which refusal, and why.
+
+    ``part`` says which part of a batch's name is wrong, for ``InvalidName``.
+    """
 
     kind: str
     message: str
+    part: NamePart | None = None
 
 
 @dataclass(frozen=True)
@@ -163,6 +180,76 @@ class ClashFileRequest:
 
     path: str
     name: str
+
+
+@dataclass(frozen=True)
+class NewBatchRequest:
+    """A batch to start: what was typed."""
+
+    device: str
+    date: str
+    title: str
+
+
+@dataclass(frozen=True)
+class NewBatchCreateRequest(NewBatchRequest):
+    """Start the batch that was previewed, and agreed to."""
+
+    fingerprint: str
+
+
+@dataclass(frozen=True)
+class NewBatchPreviewReply:
+    """Where the batch would be, and whether that makes a new device."""
+
+    path: DarkroomPath
+    device: str
+    new_device: bool
+    fingerprint: Fingerprint
+
+
+@dataclass(frozen=True)
+class NewBatchReply:
+    """The batch that was created."""
+
+    path: DarkroomPath
+
+
+@dataclass(frozen=True)
+class RenameRequest:
+    """A batch and the date and title typed for it; ``None`` keeps them."""
+
+    path: str
+    date: str | None = None
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class RenameRunRequest(RenameRequest):
+    """Do the rename that was previewed, and agreed to."""
+
+    fingerprint: str = ""
+
+
+@dataclass(frozen=True)
+class RenamePreviewReply:
+    """The rename asked for, and the batch's name as it reads now."""
+
+    path: DarkroomPath
+    new_path: DarkroomPath
+    device: str
+    date: str
+    title: str | None
+    unchanged: bool
+    fingerprint: Fingerprint
+
+
+@dataclass(frozen=True)
+class RenameReply:
+    """The batch before and after."""
+
+    path: DarkroomPath
+    new_path: DarkroomPath
 
 
 @dataclass(frozen=True)
@@ -260,7 +347,15 @@ def create_api(
 
     @api.exception_handler(Refusal)
     def reply_refusal(request: Request, refusal: Refusal) -> JSONResponse:
-        reply = RefusalReply(type(refusal).__name__, str(refusal))
+        part = refusal.part if isinstance(refusal, InvalidName) else None
+        reply = RefusalReply(type(refusal).__name__, str(refusal), part)
+        return JSONResponse(asdict(reply), status_code=409)
+
+    @api.exception_handler(_FolderNotChanged)
+    def reply_folder_not_changed(
+        request: Request, failure: _FolderNotChanged
+    ) -> JSONResponse:
+        reply = RefusalReply("FolderNotChanged", str(failure))
         return JSONResponse(asdict(reply), status_code=409)
 
     @api.exception_handler(AppFailed)
@@ -342,6 +437,54 @@ def create_api(
             path,
             lambda watch: archiving.run(path, agreed, request.choice, watch),
         )
+
+    @api.post("/api/new-batch/preview", responses={409: {"model": RefusalReply}})
+    def preview_new_batch(request: NewBatchRequest) -> NewBatchPreviewReply:
+        date = BatchDate.parse(request.date)
+        starting = current_core.core().starting_batch
+        preview = starting.prepare(request.device, date, request.title)
+        return NewBatchPreviewReply(
+            preview.path,
+            preview.batch.device,
+            preview.new_device,
+            preview.fingerprint,
+        )
+
+    @api.post("/api/new-batch/create", responses={409: {"model": RefusalReply}})
+    def create_batch(request: NewBatchCreateRequest) -> NewBatchReply:
+        date = BatchDate.parse(request.date)
+        starting = current_core.core().starting_batch
+        agreed = Fingerprint(request.fingerprint)
+        report = _changing_a_folder(
+            tree,
+            lambda: starting.run(request.device, date, request.title, agreed),
+        )
+        return NewBatchReply(report.path)
+
+    @api.post("/api/rename/preview", responses={409: {"model": RefusalReply}})
+    def preview_rename(request: RenameRequest) -> RenamePreviewReply:
+        path = _folder_id(request.path)
+        change = _name_change(request)
+        preview = current_core.core().renaming.prepare(path, change)
+        batch = preview.batch
+        return RenamePreviewReply(
+            preview.path,
+            preview.new_path,
+            batch.device,
+            str(batch.date),
+            batch.title,
+            preview.unchanged,
+            preview.fingerprint,
+        )
+
+    @api.post("/api/rename/run", responses={409: {"model": RefusalReply}})
+    def rename_batch(request: RenameRunRequest) -> RenameReply:
+        path = _folder_id(request.path)
+        change = _name_change(request)
+        renaming = current_core.core().renaming
+        agreed = Fingerprint(request.fingerprint)
+        report = _changing_a_folder(tree, lambda: renaming.run(path, change, agreed))
+        return RenameReply(report.path, report.new_path)
 
     def start(
         action: str, path: DarkroomPath, run: Callable[[RunWatch], _Report]
@@ -445,6 +588,31 @@ def create_api(
 
     _serve_page(api, page)
     return api
+
+
+class _FolderNotChanged(Exception):
+    """The system would not create or rename a folder; the message is its."""
+
+
+def _changing_a_folder[Report: (NewBatchReport, RenameReport)](
+    tree: CurrentTree, change: Callable[[], Report]
+) -> Report:
+    """Create or rename, then read what changed, before saying it was done."""
+    try:
+        report = change()
+    except OSError as error:
+        tree.forget()  # a new batch may be half made
+        raise _FolderNotChanged(error.strerror or str(error)) from error
+    tree.update(report.changed)
+    return report
+
+
+def _name_change(request: RenameRequest) -> NameChange:
+    """What was typed, as the core asks for it: a blank title removes it."""
+    date = None if request.date is None else BatchDate.parse(request.date)
+    if request.title is not None and not request.title.strip():
+        return NameChange(date, drop_title=True)
+    return NameChange(date, request.title)
 
 
 def _folder_id(text: str) -> DarkroomPath:

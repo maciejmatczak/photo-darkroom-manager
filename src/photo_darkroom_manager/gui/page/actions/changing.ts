@@ -158,7 +158,6 @@ export function openButton({ action, label }: Open, name: string): RowButton {
     action,
     label,
     state: "outline",
-    works: true,
     count: 0,
     iconOnly: false,
     tooltip: label,

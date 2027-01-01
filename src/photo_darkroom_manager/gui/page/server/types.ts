@@ -134,6 +134,26 @@ export interface LeftAlone {
   file: string;
   reason: string;
 }
+export interface NewBatchCreateRequest {
+  device: string;
+  date: string;
+  title: string;
+  fingerprint: string;
+}
+export interface NewBatchPreviewReply {
+  path: string;
+  device: string;
+  new_device: boolean;
+  fingerprint: string;
+}
+export interface NewBatchReply {
+  path: string;
+}
+export interface NewBatchRequest {
+  device: string;
+  date: string;
+  title: string;
+}
 export interface PublishClash {
   file: string;
   name: string;
@@ -189,6 +209,31 @@ export interface PublishStartRequest {
 export interface RefusalReply {
   kind: string;
   message: string;
+  part: "device" | "date" | "title" | null;
+}
+export interface RenamePreviewReply {
+  path: string;
+  new_path: string;
+  device: string;
+  date: string;
+  title: string | null;
+  unchanged: boolean;
+  fingerprint: string;
+}
+export interface RenameReply {
+  path: string;
+  new_path: string;
+}
+export interface RenameRequest {
+  path: string;
+  date: string | null;
+  title: string | null;
+}
+export interface RenameRunRequest {
+  path: string;
+  date: string | null;
+  title: string | null;
+  fingerprint: string;
 }
 export interface RunGoingOnReply {
   action: string;

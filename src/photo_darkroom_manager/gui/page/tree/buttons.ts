@@ -1,7 +1,6 @@
 // The buttons of a folder's row: which the server allows, how each looks, and
 // what its tooltip says.
 
-import type { WorkingAction } from "$actions/acting";
 import type { Action, FolderWithActions } from "$server/types";
 
 import { filesToPublish } from "./folders";
@@ -12,7 +11,7 @@ import {
   type Whereabouts,
 } from "./whereabouts";
 
-// Remove with the step that builds the last of the actions (B5 and B6).
+// Remove with the step that builds the settings screen (B6).
 const NOT_BUILT = " (not built yet)";
 
 export const notBuilt = (tooltip: string): string => tooltip + NOT_BUILT;
@@ -37,17 +36,6 @@ const CHANGING: ReadonlySet<ButtonAction> = new Set<ButtonAction>([
   "archive",
 ]);
 
-const WORKING: ReadonlySet<ButtonAction> = new Set<WorkingAction>([
-  "tidy",
-  "publish",
-  "archive",
-  "open",
-  "cull",
-  "edit",
-  "open_album",
-  "open_archive",
-]);
-
 export interface RowButton {
   action: ButtonAction;
   label: string;
@@ -56,8 +44,6 @@ export interface RowButton {
    * that decides it is not there yet.
    */
   state: "outline" | "due" | "faded" | "looking";
-  /** Whether a click does anything; the others come in later steps. */
-  works: boolean;
   count: number;
   iconOnly: boolean;
   tooltip: string;
@@ -94,16 +80,14 @@ export function rowButtons(
     options: { tooltip?: string; iconOnly?: boolean; waiting?: Waiting } = {},
   ): RowButton => {
     const { tooltip = label, iconOnly = false, waiting } = options;
-    const works = WORKING.has(action);
-    const locked = !!lock && works && CHANGING.has(action);
+    const locked = !!lock && CHANGING.has(action);
     return {
       action,
       label,
       state: locked ? "faded" : (waiting?.state ?? "outline"),
-      works,
       count: waiting?.count ?? 0,
       iconOnly,
-      tooltip: locked ? lock : works ? tooltip : notBuilt(tooltip),
+      tooltip: locked ? lock : tooltip,
       name: waiting?.count
         ? `${label} ${folder.name}, ${waiting.counted}`
         : `${label} ${folder.name}`,
@@ -133,7 +117,6 @@ export function rowButtons(
   ): RowButton => ({
     action,
     label: "Open",
-    works: true,
     count: 0,
     iconOnly: true,
     name: `Open ${what} of ${folder.name}`,

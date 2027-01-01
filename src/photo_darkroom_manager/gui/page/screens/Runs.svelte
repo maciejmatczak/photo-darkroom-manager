@@ -27,6 +27,8 @@
     acting,
     backLabel,
     onCheckAgain,
+    made = "",
+    onCloseMade,
   }: {
     session: Session;
     acting: Acting;
@@ -34,6 +36,9 @@
     backLabel: string;
     /** Read everything again, and ask whether the other run is over. */
     onCheckAgain: () => void;
+    /** The line about a batch that was just created or renamed. */
+    made?: string;
+    onCloseMade: () => void;
   } = $props();
 
   /** Shown for the instant before the run's first state arrives. */
@@ -58,7 +63,7 @@
   };
   const said = $derived(
     !run || !action
-      ? ""
+      ? made
       : session.running
         ? announcement(action.name, run)
         : (result?.line ?? ""),
@@ -155,6 +160,12 @@
       {/snippet}
     </RunBar>
   {/if}
+{:else if made && session.view === "home"}
+  <RunBar kind="done" title={made}>
+    {#snippet buttons()}
+      <Button variant="ghost" onclick={onCloseMade}>Close</Button>
+    {/snippet}
+  </RunBar>
 {/if}
 
 {#if session.closing === "asking" && run && action}

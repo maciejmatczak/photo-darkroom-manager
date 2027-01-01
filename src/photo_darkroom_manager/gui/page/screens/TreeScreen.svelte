@@ -14,6 +14,7 @@
     Upload,
     Video,
   } from "@lucide/svelte";
+  import { tick } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { AppBar, type BarAction } from "$blocks/app-bar";
@@ -31,6 +32,8 @@
   import { isNarrowed, treeRows, type Filter, type Row } from "$tree/rows";
   import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
+  import { foldersDownTo } from "$tree/batch-page";
+  import { movedChoices } from "$tree/open-folders";
 
   let {
     darkroom,
@@ -41,6 +44,7 @@
     lock,
     onRefresh,
     onOpenBatch,
+    onNewBatch,
   }: {
     darkroom: FolderWithActions;
     reading: boolean;
@@ -50,7 +54,53 @@
     lock: string;
     onRefresh: () => void;
     onOpenBatch: (path: string, name: HTMLElement) => void;
+    onNewBatch: () => void;
   } = $props();
+
+  let main: HTMLElement;
+
+  /** A folder was renamed: it stays as open or closed as it was. */
+  export function moved(from: string, to: string) {
+    movedChoices(choices, from, to);
+  }
+
+  /**
+   * Show the row of the folder at *path*: open the folders above it, and clear
+   * the filter and the search if they hide it. Returns whether they were
+   * cleared. The rest stays as it was.
+   */
+  export async function reveal(path: string): Promise<boolean> {
+    const above = foldersDownTo(darkroom, path).slice(0, -1);
+    for (const folder of above) {
+      choices.set(folder.path, true);
+      closedWhileNarrowed.delete(folder.path);
+    }
+    await tick();
+    let cleared = false;
+    if (!rows.some((row) => row.folder.path === path) && narrowed) {
+      clearNarrowing();
+      cleared = true;
+      await tick();
+    }
+    showRow(path);
+    return cleared;
+  }
+
+  function showRow(path: string) {
+    const row = main.querySelector(`[data-folder="${CSS.escape(path)}"]`);
+    const name = row?.querySelector<HTMLElement>("[data-name]");
+    if (!row || !name) return;
+    name.focus({ preventScroll: true });
+    // Rows that were not laid out may have had their height guessed.
+    const inView = () => {
+      const { top, bottom } = row.getBoundingClientRect();
+      if (top < 60 || bottom > innerHeight - 90) {
+        row.scrollIntoView({ block: "center" });
+      }
+    };
+    inView();
+    requestAnimationFrame(inView);
+  }
 
   let filter = $state<Filter | null>(null);
   let search = $state("");
@@ -107,7 +157,9 @@
     {
       label: "New batch",
       icon: Plus,
-      tooltip: notBuilt("New batch"),
+      tooltip: lock || "Create a batch",
+      locked: !!lock,
+      onclick: onNewBatch,
       primary: true,
     },
   ]);
@@ -157,13 +209,12 @@
     <p>What you see is what was read before.</p>
   </Notice>
 {/if}
-<main>
+<main bind:this={main}>
   {#if !darkroom.children.length}
     <Notice title="The darkroom is empty">
       <p>
-        Begin with a batch: run
-        <code>darkroom new-batch Camera --date 2026-12</code> in a terminal, copy
-        your photos into it, then press Refresh.
+        Begin with a batch: press New batch, copy your photos into it, then press
+        Refresh.
       </p>
     </Notice>
   {:else}

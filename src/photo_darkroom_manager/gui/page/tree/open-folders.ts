@@ -23,3 +23,18 @@ export function foldersWithContent(
     folder.children.length ? [folder, ...foldersWithContent(folder)] : [],
   );
 }
+
+/** Keep what was chosen about a folder and those in it when it is renamed. */
+export function movedChoices(
+  choices: Map<string, boolean>,
+  from: string,
+  to: string,
+) {
+  const moved = [...choices].filter(
+    ([path]) => path === from || path.startsWith(`${from}/`),
+  );
+  for (const [path] of moved) choices.delete(path);
+  for (const [path, open] of moved) {
+    choices.set(to + path.slice(from.length), open);
+  }
+}

@@ -20,7 +20,7 @@
     size?: "row" | "large";
   } = $props();
 
-  // Only a button that works is ever asked about.
+  // Every button of a folder is an action of *acting*.
   const action = $derived(button.action as WorkingAction);
 </script>
 

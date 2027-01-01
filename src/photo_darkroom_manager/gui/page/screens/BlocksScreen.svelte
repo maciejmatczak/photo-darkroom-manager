@@ -71,13 +71,14 @@
     edit: fail,
     open_album: fail,
     open_archive: fail,
+    rename: fail,
+    new_batch: fail,
   });
 
   const sample: RowButton = {
     action: "cull",
     label: "Cull",
     state: "outline",
-    works: true,
     count: 0,
     iconOnly: false,
     tooltip: "Cull",

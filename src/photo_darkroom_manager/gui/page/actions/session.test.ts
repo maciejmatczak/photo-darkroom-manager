@@ -138,7 +138,7 @@ test("a running run is never dismissed by leaving its screen", async () => {
 
 test("changed files show the new preview and say why", async () => {
   const made = make(async () => {
-    throw new Refused({ kind: "PlanChanged", message: "changed" });
+    throw new Refused({ kind: "PlanChanged", message: "changed", part: null });
   });
 
   await started(made);
@@ -152,7 +152,11 @@ test("changed files show the new preview and say why", async () => {
 
 test("any other no is said at the button, and nothing moves on", async () => {
   const made = make(async () => {
-    throw new Refused({ kind: "RunInProgress", message: "archive is running" });
+    throw new Refused({
+      kind: "RunInProgress",
+      message: "archive is running",
+      part: null,
+    });
   });
 
   await started(made);

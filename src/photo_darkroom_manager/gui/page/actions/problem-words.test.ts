@@ -16,7 +16,7 @@ const failed = (reply: Partial<ConstructorParameters<typeof ProgramFailed>[0]>) 
   );
 
 test("a no says that nothing was done, and why", () => {
-  const refused = new Refused({ kind: "NoSuchFolder", message: "no such folder: A" });
+  const refused = new Refused({ kind: "NoSuchFolder", message: "no such folder: A", part: null });
 
   expect(problemOf(refused)).toEqual({
     title: "Nothing was done",

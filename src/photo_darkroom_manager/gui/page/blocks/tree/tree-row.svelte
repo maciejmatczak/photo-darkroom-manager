@@ -91,6 +91,7 @@
 
 <!-- Rows out of sight are not laid out: a big tree stays quick. -->
 <div
+  data-folder={folder.path}
   class={[
     TREE_GRID,
     LOOKS[folder.kind],
@@ -132,6 +133,7 @@
           font-semibold wrap-anywhere underline-offset-3 outline-none
           hover:underline focus-visible:outline-2"
         data-tooltip="Open only this batch"
+        data-name
         onclick={(event) => onOpenBatch(folder.path, event.currentTarget)}
       >
         {folder.name}

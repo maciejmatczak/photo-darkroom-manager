@@ -10,9 +10,17 @@ import type {
   FolderReply,
   FolderRequest,
   FolderWithActions,
+  NewBatchCreateRequest,
+  NewBatchPreviewReply,
+  NewBatchReply,
+  NewBatchRequest,
   PublishPreview,
   PublishStartRequest,
   RefusalReply,
+  RenamePreviewReply,
+  RenameReply,
+  RenameRequest,
+  RenameRunRequest,
   RunGoingOnReply,
   RunRequest,
   RunState,
@@ -24,10 +32,13 @@ import type {
 /** The core said no, and changed nothing; the message says why. */
 export class Refused extends Error {
   readonly kind: string;
+  /** Which part of a batch's name is wrong, when that is why. */
+  readonly part: RefusalReply["part"];
 
   constructor(reply: RefusalReply) {
     super(reply.message);
     this.kind = reply.kind;
+    this.part = reply.part;
   }
 }
 
@@ -105,6 +116,16 @@ export const previewArchive = (path: string) =>
   send<ArchivePreview>("/api/archive/preview", { path } satisfies FolderRequest);
 export const startArchive = (request: ArchiveStartRequest) =>
   send<RunState>("/api/archive/start", request);
+
+export const previewNewBatch = (request: NewBatchRequest) =>
+  send<NewBatchPreviewReply>("/api/new-batch/preview", request);
+export const createBatch = (request: NewBatchCreateRequest) =>
+  send<NewBatchReply>("/api/new-batch/create", request);
+
+export const previewRename = (request: RenameRequest) =>
+  send<RenamePreviewReply>("/api/rename/preview", request);
+export const runRename = (request: RenameRunRequest) =>
+  send<RenameReply>("/api/rename/run", request);
 
 /** Opens one side of a publish clash: the file *name* of the batch at *path*. */
 const onClashFile = (address: string) => (path: string, name: string) =>

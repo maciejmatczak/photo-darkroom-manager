@@ -57,7 +57,7 @@
   let element = $state<HTMLButtonElement>();
 
   function click() {
-    if (button.works && !unable && !busy) onRun?.();
+    if (!unable && !busy) onRun?.();
   }
 </script>
 

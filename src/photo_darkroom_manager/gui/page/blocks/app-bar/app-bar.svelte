@@ -15,6 +15,8 @@
     primary?: boolean;
     /** At work: the icon turns. */
     busy?: boolean;
+    /** Faded and doing nothing; the tooltip says why. */
+    locked?: boolean;
   }
 </script>
 
@@ -39,12 +41,15 @@
         "focus-visible:outline-bar-ink whitespace-nowrap outline-none focus-visible:outline-2",
         "focus-visible:outline-offset-2 max-mid:px-2.5",
         action.primary
-          ? "bg-bar-foreground text-bar border-transparent font-semibold hover:opacity-90"
-          : "border-bar-border hover:bg-bar-hover",
+          ? "bg-bar-foreground text-bar border-transparent font-semibold"
+          : "border-bar-border",
+        !action.locked && (action.primary ? "hover:opacity-90" : "hover:bg-bar-hover"),
+        action.locked && "cursor-default opacity-40",
       ]}
+      aria-disabled={action.locked || undefined}
       aria-label={action.label}
       data-tooltip={action.tooltip}
-      onclick={action.onclick}
+      onclick={() => !action.locked && action.onclick?.()}
     >
       <action.icon
         class={["size-4.5", !!action.busy && "motion-safe:animate-spin"]}

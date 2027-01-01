@@ -88,6 +88,7 @@ def test_a_refusal_has_its_kind_and_message(client):
     assert answer.json() == {
         "kind": "NotReady",
         "message": "settings: not set up yet",
+        "part": None,
     }
 
 
