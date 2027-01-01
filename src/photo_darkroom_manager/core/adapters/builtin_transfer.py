@@ -319,4 +319,12 @@ def _rmdir(folder: Path) -> None:
 def _reason(error: BaseException) -> str:
     if isinstance(error, _TargetTaken):
         return "target already exists"
-    return str(error) or type(error).__name__
+    if getattr(error, "winerror", None) in _OPEN_ELSEWHERE:
+        return "another program is using the file"
+    # Only the system's words: the paths, which str() adds, are known already.
+    words = error.strerror if isinstance(error, OSError) else None
+    return words or str(error) or type(error).__name__
+
+
+_OPEN_ELSEWHERE = (32, 33)
+"""Windows: the file, or a part of it, is locked by another program."""

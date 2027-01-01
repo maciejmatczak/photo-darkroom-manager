@@ -24,8 +24,6 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Small improvements
 
-- [ ] A file that could not be moved is explained by the system's raw error,
-      with both full paths (`builtin_transfer._reason`). Say it in words.
 - [ ] A run says which file it just moved, not the one it is moving: the core
       reports progress only after a file. A large video looks stuck meanwhile.
 - [ ] Batch titles: allow letters such as `ą`, `é` and `ü`. Today only ASCII

@@ -10,6 +10,7 @@ from __future__ import annotations
 import errno
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -291,3 +292,28 @@ def test_an_empty_folder_held_open_is_kept_and_returned(
     assert kept == [held]
     assert held.is_dir()
     assert lines.events("folder_kept")[0]["folder"] == str(held)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows locks open files")
+def test_a_file_open_elsewhere_is_explained_in_words(
+    tmp_path: Path, watch, run_log: RunLogger
+) -> None:
+    source = _file(tmp_path / "a.jpg", "photo")
+
+    with source.open(encoding="utf-8"):
+        result = _run([Move(source, tmp_path / "out" / "a.jpg")], watch, run_log)
+
+    (failure,) = result.failed
+    assert failure.reason == "another program is using the file"
+
+
+def test_a_system_error_is_given_without_the_paths(
+    tmp_path: Path, watch, run_log: RunLogger
+) -> None:
+    missing = tmp_path / "gone.jpg"
+
+    result = _run([Move(missing, tmp_path / "out" / "gone.jpg")], watch, run_log)
+
+    (failure,) = result.failed
+    assert failure.reason
+    assert str(tmp_path) not in failure.reason
