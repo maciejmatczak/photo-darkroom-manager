@@ -9,6 +9,7 @@
   import { Button } from "$blocks/button";
   import { Dialog } from "$blocks/dialog";
   import { Input } from "$blocks/input";
+  import { NEUTRAL_FOCUS } from "$blocks/input/neutral-focus";
   import type { Field, NameDialog } from "$actions/name-dialog.svelte";
 
   let {
@@ -39,12 +40,6 @@
   });
   let another = $state(start.typed);
   const first = start.focus;
-
-  // The app's focus colour is the one of errors; a field in order must not
-  // look like a wrong one.
-  const NEUTRAL_FOCUS =
-    "focus-visible:not-aria-invalid:border-foreground " +
-    "focus-visible:not-aria-invalid:ring-foreground/25";
 
   let form: HTMLFormElement;
 

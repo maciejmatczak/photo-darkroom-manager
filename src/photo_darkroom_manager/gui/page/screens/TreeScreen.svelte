@@ -9,7 +9,6 @@
     ChevronsUpDown,
     Image,
     Plus,
-    Settings,
     TriangleAlert,
     Upload,
     Video,
@@ -25,8 +24,8 @@
   import { Notice } from "$blocks/notice";
   import { TreeHeading, TreeRow } from "$blocks/tree";
   import { refreshAction } from "$screens/refresh-action";
+  import { settingsAction } from "$screens/settings-action";
   import type { FolderWithActions } from "$server/types";
-  import { notBuilt } from "$tree/buttons";
   import { darkroomTotals } from "$tree/folders";
   import { foldersWithContent } from "$tree/open-folders";
   import { isNarrowed, treeRows, type Filter, type Row } from "$tree/rows";
@@ -45,6 +44,7 @@
     onRefresh,
     onOpenBatch,
     onNewBatch,
+    onSettings,
   }: {
     darkroom: FolderWithActions;
     reading: boolean;
@@ -55,6 +55,7 @@
     onRefresh: () => void;
     onOpenBatch: (path: string, name: HTMLElement) => void;
     onNewBatch: () => void;
+    onSettings: () => void;
   } = $props();
 
   let main: HTMLElement;
@@ -153,7 +154,7 @@
       onclick: () => setAll(false),
     },
     refreshAction(reading, onRefresh),
-    { label: "Settings", icon: Settings, tooltip: notBuilt("Settings") },
+    settingsAction(onSettings),
     {
       label: "New batch",
       icon: Plus,

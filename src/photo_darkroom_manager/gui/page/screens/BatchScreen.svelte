@@ -16,6 +16,7 @@
   import { Section } from "$blocks/section";
   import { TreeRow } from "$blocks/tree";
   import { refreshAction } from "$screens/refresh-action";
+  import { settingsAction } from "$screens/settings-action";
   import type { FolderWithActions } from "$server/types";
   import {
     archiveLine,
@@ -40,6 +41,7 @@
     active,
     onRefresh,
     onBack,
+    onSettings,
   }: {
     darkroom: FolderWithActions;
     path: string;
@@ -52,6 +54,7 @@
     active: boolean;
     onRefresh: () => void;
     onBack: () => void;
+    onSettings: () => void;
   } = $props();
 
   const trail = $derived(foldersDownTo(darkroom, path));
@@ -109,7 +112,9 @@
   onmouseup={leaveOnMouseBack}
 />
 
-<AppBar actions={[refreshAction(reading, onRefresh)]} />
+<AppBar
+  actions={[refreshAction(reading, onRefresh), settingsAction(onSettings)]}
+/>
 {#if problem}
   <Notice title="Reading failed" problem>
     <p>{problem}</p>

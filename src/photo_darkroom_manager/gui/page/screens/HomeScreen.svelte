@@ -1,11 +1,12 @@
 <!--
   Home: reads the settings' state and the darkroom, and shows the tree or one
-  batch, or what stands in their way. A refresh keeps the old tree until the
+  batch, or the settings: asked for, or first when they are not ready. A refresh keeps the old tree until the
   new one is there, and when reading fails. What the showroom and archive hold
   is asked beside it, so the darkroom never waits for them. The tree and the
   batch stay as they are, hidden, while another screen is shown. Whether
   another program is changing files is asked at reading and when the window
-  gets the focus, never in a loop.
+  gets the focus, never in a loop. After settings are saved everything is read
+  again, and with another darkroom nothing of the old one is kept.
 -->
 <script lang="ts">
   import { RotateCw } from "@lucide/svelte";
@@ -18,6 +19,8 @@
   import { devicesOf, newBatchForm, startingFields } from "$actions/new-batch";
   import { loadRename } from "$actions/rename";
   import { publishing } from "$actions/publish";
+  import { SettingsForm } from "$actions/settings-form.svelte";
+  import { savedLine } from "$actions/settings-words";
   import { Session } from "$actions/session.svelte";
   import { tidy } from "$actions/tidy";
   import { AppBar } from "$blocks/app-bar";
@@ -26,10 +29,14 @@
   import BatchNameDialog from "$screens/BatchNameDialog.svelte";
   import BatchScreen from "$screens/BatchScreen.svelte";
   import Runs from "$screens/Runs.svelte";
-  import SettingsNotReady from "$screens/SettingsNotReady.svelte";
+  import SettingsScreen from "$screens/SettingsScreen.svelte";
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
-  import type { FolderWithActions, SetupState } from "$server/types";
+  import type {
+    FolderWithActions,
+    SaveSettingsReply,
+    SetupState,
+  } from "$server/types";
   import { foldersDownTo } from "$tree/batch-page";
   import {
     albumSharedWith,
@@ -58,6 +65,9 @@
   const nameOf = (path: string) =>
     (darkroom && foldersDownTo(darkroom, path).at(-1)?.name) || path;
 
+  const failures = new SvelteMap<string, Failed>();
+  const started = new SvelteSet<string>();
+
   const acting = createActing(
     {
       tidy: (path) => session.openPreview(tidy, path, nameOf(path)),
@@ -71,8 +81,8 @@
       open_album: api.openAlbum,
       open_archive: api.openArchiveFolder,
     },
-    new SvelteMap<string, Failed>(),
-    new SvelteSet<string>(),
+    failures,
+    started,
   );
 
   /** The dialog on show, if one is; the devices to choose, for a new batch. */
@@ -149,13 +159,96 @@
   const words = (error: unknown) =>
     error instanceof Error ? error.message : String(error);
 
+  /** The settings screen's form, while it shows. */
+  let settings = $state.raw<SettingsForm>();
+  let latestSettings = 0;
+
+  /** Read the stored settings into a new form; show it if still wanted. */
+  async function loadSettings() {
+    const asked = ++latestSettings;
+    const reply = await api.readSettings();
+    if (asked !== latestSettings) return;
+    settings?.close();
+    settings = new SettingsForm(
+      reply,
+      {
+        check: api.checkSettings,
+        look: api.lookAtArea,
+        save: api.saveSettings,
+        chooseFolder: api.chooseFolder,
+      },
+      {
+        saved: settingsSaved,
+        runFound: () => session.checkOtherRun(),
+      },
+    );
+  }
+
+  async function openSettings() {
+    closeNaming();
+    made = "";
+    try {
+      await loadSettings();
+    } catch (error) {
+      problem = words(error);
+      return;
+    }
+    session.openSettings();
+    session.checkOtherRun();
+  }
+
+  function closeSettings() {
+    latestSettings += 1;
+    settings?.close();
+    settings = undefined;
+    if (session.view === "settings") session.leave();
+  }
+
+  /** Nothing of the old darkroom stays: not a folder open, not a result. */
+  function forgetDarkroom() {
+    latestTree += 1;
+    latestLook += 1;
+    latestNaming += 1;
+    closeNaming();
+    session.forget();
+    failures.clear();
+    started.clear();
+    darkroom = undefined;
+    whereabouts = LOOKING;
+    batchPath = null;
+    left = undefined;
+    away = undefined;
+    problem = "";
+  }
+
+  async function settingsSaved(
+    reply: SaveSettingsReply,
+    warnings: Record<string, string>,
+  ) {
+    closeSettings();
+    // One bar: an ended run's makes way.
+    session.dismiss();
+    if (reply.darkroom_changed) {
+      forgetDarkroom();
+      setup = undefined;
+    }
+    made = savedLine(warnings, reply.kept_copy);
+    // The buttons and the other areas may have changed with the same darkroom.
+    whereabouts = LOOKING;
+    await read(true);
+  }
+
   let latestLook = 0;
+  let looking: AbortController | undefined;
 
   async function lookOutside() {
     const look = ++latestLook;
+    // Waiting for an answer nobody wants would hold up the next requests.
+    looking?.abort();
+    looking = new AbortController();
     let found: Whereabouts;
     try {
-      found = knownWhereabouts(await api.readWhereabouts());
+      found = knownWhereabouts(await api.readWhereabouts(looking.signal));
     } catch (error) {
       found = { state: "failed", reason: words(error) };
     }
@@ -186,11 +279,16 @@
     }
   }
 
-  async function read() {
-    if (reading) return;
+  let latestRead = 0;
+
+  /** *anew*: after a save, even while an older reading goes on. */
+  async function read(anew = false) {
+    if (reading && !anew) return;
+    const mine = ++latestRead;
     reading = true;
     try {
       const state = await api.readSetup();
+      if (mine !== latestRead) return;
       if (state.ready) {
         lookOutside();
         session.checkOtherRun();
@@ -201,12 +299,17 @@
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
         throw new Error(reasons.join("; ") || "The app is not set up.");
       }
+      if (mine !== latestRead) return;
       setup = state;
       problem = "";
+      // Set up elsewhere meanwhile: the first screen has done its part.
+      if (state.ready && session.view === "home") closeSettings();
+      // The first screen: there is nothing to show before it is filled in.
+      if (!state.ready && !darkroom && !settings) await loadSettings();
     } catch (error) {
-      problem = words(error);
+      if (mine === latestRead) problem = words(error);
     } finally {
-      reading = false;
+      if (mine === latestRead) reading = false;
     }
   }
   read();
@@ -315,9 +418,10 @@
         {whereabouts}
         {acting}
         {lock}
-        onRefresh={read}
+        onRefresh={() => read()}
         onOpenBatch={openBatch}
         onNewBatch={() => openNewBatch()}
+        onSettings={openSettings}
       />
     </div>
     {#if batchPath !== null}
@@ -330,13 +434,15 @@
         {acting}
         {lock}
         active={session.view === "home" && !naming}
-        onRefresh={read}
+        onRefresh={() => read()}
         onBack={backToTree}
+        onSettings={openSettings}
       />
     {/if}
   </div>
-{:else if setup && !setup.ready}
-  <SettingsNotReady {setup} {reading} {problem} onRefresh={read} />
+{:else if setup && !setup.ready && settings && session.view === "home"}
+  <AppBar actions={[]} />
+  <SettingsScreen form={settings} {lock} />
 {:else if session.view === "home"}
   <AppBar actions={[]} />
   {#if reading}
@@ -344,9 +450,14 @@
   {:else}
     <Notice title="The darkroom could not be read" problem>
       <p>{problem}</p>
-      <Button variant="outline" onclick={read}><RotateCw />Try again</Button>
+      <Button variant="outline" onclick={() => read()}>
+        <RotateCw />Try again
+      </Button>
     </Notice>
   {/if}
+{/if}
+{#if settings && session.view === "settings"}
+  <SettingsScreen form={settings} {lock} onBack={closeSettings} />
 {/if}
 <!-- As a list, so that a dialog going away never reads the one after it. -->
 {#each naming ? [naming] : [] as shown (shown)}
@@ -362,6 +473,6 @@
   {acting}
   {made}
   onCloseMade={() => (made = "")}
-  onCheckAgain={read}
+  onCheckAgain={() => read()}
   backLabel={batchPath === null ? "Back to the darkroom" : "Back to the batch"}
 />

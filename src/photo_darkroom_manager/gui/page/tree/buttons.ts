@@ -11,11 +11,6 @@ import {
   type Whereabouts,
 } from "./whereabouts";
 
-// Remove with the step that builds the settings screen (B6).
-const NOT_BUILT = " (not built yet)";
-
-export const notBuilt = (tooltip: string): string => tooltip + NOT_BUILT;
-
 /** What an action that counts shows about what waits for it. */
 export interface Waiting {
   /** Filled: something waits. Faded: nothing to do. */

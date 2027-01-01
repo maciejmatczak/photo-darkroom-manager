@@ -46,6 +46,7 @@ const DOING: Record<string, string> = {
   archive: "archiving",
   rename: "renaming",
   new_batch: "creating a batch",
+  "settings change": "saving the settings",
 };
 
 /** "14:02", with the date when it was not today. */

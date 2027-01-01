@@ -105,3 +105,26 @@ def test_closing_during_a_run_asks_and_then_stops_between_files(
     assert len(list((batch / "PHOTOS").iterdir())) == 3
     assert len(list(batch.glob("*.jpg"))) == 2
     assert contents(tmp_path) == before
+
+
+def test_a_first_start_shows_the_settings_and_then_the_tree(
+    playwright: Playwright, tmp_path: Path, darkroom: Path, batch: Path
+) -> None:
+    with hidden_window(playwright, tmp_path / "new-home") as app:
+        page = app.page
+        expect(page.get_by_role("heading", name="Set up Darkroom")).to_be_visible()
+        # The window can show the folder dialog, so the button is there.
+        expect(page.get_by_role("button", name="Choose the")).to_have_count(3)
+
+        for name, folder in (
+            ("Darkroom", darkroom),
+            ("Showroom", tmp_path / "showroom"),
+            ("Archive", tmp_path / "archive"),
+        ):
+            page.get_by_role("textbox", name=name, exact=True).fill(str(folder))
+        page.get_by_role("button", name="Save", exact=True).click()
+
+        expect(page.get_by_role("button", name=NAME, exact=True)).to_be_visible()
+        app.close_window()
+        assert app.exit_code(within_s=ENDS_WITHIN_S) == 0
+    assert (tmp_path / "new-home" / "config" / "config.yaml").is_file()

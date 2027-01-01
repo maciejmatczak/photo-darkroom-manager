@@ -15,7 +15,7 @@ import { problemOf, type Problem } from "./problem-words";
 import { otherRunWords } from "./run-words";
 
 /** "home" is where the user was: the tree or one batch. */
-export type View = "home" | "preview" | "run" | "result";
+export type View = "home" | "settings" | "preview" | "run" | "result";
 
 /** What the session asks the server for. */
 export interface SessionRequests {
@@ -54,6 +54,8 @@ export class Session {
   /** A run of another program, as last asked. */
   other = $state.raw<RunGoingOnReply | null>(null);
 
+  /** Where leaving a run or a result goes: the settings keep what is typed. */
+  #back: "home" | "settings" = "home";
   /** Runs replaced or dismissed: a late event must not bring one back. */
   #past = new Set<string>();
   #ended = new Set<string>();
@@ -82,7 +84,7 @@ export class Session {
 
   /** Whether the bar at the bottom shows: on every screen but the run's. */
   get bar(): boolean {
-    return !!this.run && (this.view === "home" || this.view === "preview");
+    return !!this.run && this.view !== "run" && this.view !== "result";
   }
 
   /** The last preview asked for wins. A refusal reaches the caller. */
@@ -94,6 +96,22 @@ export class Session {
     this.previewNote = "";
     this.startProblem = undefined;
     this.view = "preview";
+  }
+
+  /** Show the settings; a preview still on its way is not shown any more. */
+  openSettings() {
+    this.#latestPreview += 1;
+    this.view = "settings";
+  }
+
+  /** The settings are of another darkroom: nothing of the old one stays. */
+  forget() {
+    this.#latestPreview += 1;
+    this.dismiss();
+    this.previewed = undefined;
+    this.startProblem = undefined;
+    this.other = null;
+    this.#back = "home";
   }
 
   async start(choice: string) {
@@ -148,9 +166,9 @@ export class Session {
     }
     if (this.view === "run") {
       this.view = this.actions[run.action].result(run).clean
-        ? "home"
+        ? this.#back
         : "result";
-    } else if (stopped) {
+    } else if (stopped && this.view !== "settings") {
       // The window stayed open because something could not be done.
       this.view = "result";
     }
@@ -159,13 +177,16 @@ export class Session {
   /** Leave the preview, run or result for where the user was. */
   leave() {
     if (this.view === "result") this.dismiss();
-    this.view = "home";
+    this.view = this.view === "settings" ? "home" : this.#back;
+    this.#back = "home";
     this.#latestPreview += 1;
   }
 
   /** The bar's "Show": the run while it goes on, then its result. */
   show() {
-    if (this.run) this.view = this.running ? "run" : "result";
+    if (!this.run) return;
+    if (this.view === "settings") this.#back = "settings";
+    this.view = this.running ? "run" : "result";
   }
 
   dismiss() {

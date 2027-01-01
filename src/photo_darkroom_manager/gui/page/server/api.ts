@@ -2,14 +2,18 @@
 
 import type {
   AppFailedReply,
+  AreaLook,
   ArchivePreview,
   ArchiveStartRequest,
   BatchWhereabouts,
+  ChooseFolderRequest,
+  ChosenFolderReply,
   ClashFileRequest,
   CloseRequest,
   FolderReply,
   FolderRequest,
   FolderWithActions,
+  LookRequest,
   NewBatchCreateRequest,
   NewBatchPreviewReply,
   NewBatchReply,
@@ -24,7 +28,11 @@ import type {
   RunGoingOnReply,
   RunRequest,
   RunState,
+  SaveSettingsReply,
+  SettingsFormReply,
+  SettingTexts,
   SetupState,
+  TextsChecked,
   TidyPreview,
   TidyStartRequest,
 } from "./types";
@@ -71,11 +79,12 @@ async function ask<Reply>(address: string, init?: RequestInit): Promise<Reply> {
   return (await response.json()) as Reply;
 }
 
-const send = <Reply>(address: string, body: object) =>
+const send = <Reply>(address: string, body: object, signal?: AbortSignal) =>
   ask<Reply>(address, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal,
   });
 
 /** Asks for something to be done with the folder whose id is *path*. */
@@ -90,8 +99,29 @@ export const readDarkroom = () => ask<FolderWithActions>("/api/darkroom");
 export const readKeptDarkroom = () =>
   ask<FolderWithActions>("/api/darkroom/kept");
 
-export const readWhereabouts = () =>
-  ask<BatchWhereabouts[]>("/api/whereabouts");
+/** Looking can take long; *signal* gives up waiting for it. */
+export const readWhereabouts = (signal?: AbortSignal) =>
+  ask<BatchWhereabouts[]>("/api/whereabouts", { signal });
+
+export const readSettings = () => ask<SettingsFormReply>("/api/settings");
+export const checkSettings = (texts: SettingTexts, signal: AbortSignal) =>
+  send<TextsChecked>("/api/settings/check", texts, signal);
+export const lookAtArea = (
+  area: LookRequest["area"],
+  texts: SettingTexts,
+  signal: AbortSignal,
+) =>
+  send<AreaLook>(
+    "/api/settings/look",
+    { area, texts } satisfies LookRequest,
+    signal,
+  );
+export const saveSettings = (texts: SettingTexts) =>
+  send<SaveSettingsReply>("/api/settings/save", texts);
+export const chooseFolder = (text: string) =>
+  send<ChosenFolderReply>("/api/settings/choose-folder", {
+    text,
+  } satisfies ChooseFolderRequest);
 
 export const openFolder = onFolder("/api/open");
 export const cullFolder = onFolder("/api/cull");
