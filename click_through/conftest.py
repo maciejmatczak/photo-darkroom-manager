@@ -15,7 +15,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, Page, expect, sync_playwright
+from playwright.sync_api import (
+    Browser,
+    Page,
+    Playwright,
+    expect,
+    sync_playwright,
+)
 
 from photo_darkroom_manager.core import Settings, open_setup
 from photo_darkroom_manager.core.adapters import builtin_transfer
@@ -101,22 +107,28 @@ def server(tmp_path: Path, darkroom: Path) -> Iterator[RunningServer]:
 
 
 @pytest.fixture(scope="session")
-def browser() -> Iterator[Browser]:
+def playwright() -> Iterator[Playwright]:
+    """One for the whole session: a process can run only one."""
+    with sync_playwright() as playwright:
+        yield playwright
+
+
+@pytest.fixture(scope="session")
+def browser(playwright: Playwright) -> Iterator[Browser]:
     asked = os.environ.get("DARKROOM_BROWSER")
     channels = [asked] if asked else ["msedge", "chrome"]
-    with sync_playwright() as playwright:
-        failures = []
-        for channel in channels:
-            try:
-                browser = playwright.chromium.launch(channel=channel)
-            except Exception as error:
-                failures.append(f"{channel}: {error}")
-            else:
-                break
+    failures = []
+    for channel in channels:
+        try:
+            browser = playwright.chromium.launch(channel=channel)
+        except Exception as error:
+            failures.append(f"{channel}: {error}")
         else:
-            pytest.fail("no installed browser: " + "; ".join(failures))
-        yield browser
-        browser.close()
+            break
+    else:
+        pytest.fail("no installed browser: " + "; ".join(failures))
+    yield browser
+    browser.close()
 
 
 @pytest.fixture

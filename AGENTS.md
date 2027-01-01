@@ -42,6 +42,9 @@ tests in `click_through/` (they need the built page and Edge or Chrome):
 uv run pytest click_through
 ```
 
+Check the real window only hidden, never visibly: it takes the user's focus
+([DEV.md](DEV.md#the-real-window-unseen)).
+
 The app never uses the real user folders during development: runs from the
 repo use `.dev/` ([DEV.md](DEV.md)).
 

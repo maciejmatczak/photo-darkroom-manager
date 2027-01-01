@@ -126,7 +126,7 @@ number but never cause a wrong move.
 | Page's logic | Few tests of behaviour (Vitest) for `page/tree/` and `page/actions/` |
 | Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload |
 | Look | The page of building blocks, checked by eye |
-| Window | By hand, from a short list: open, close, ask before closing |
+| Window | On Windows, on a desktop that is never shown: open, back, close, ask before closing |
 
 Page components have no tests of their own: the page draws and asks, and
 decides nothing. Logic that appears there moves to the server or gets a test;

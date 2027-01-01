@@ -344,6 +344,45 @@ They use an installed Edge or Chrome, so nothing is downloaded; set
 `DARKROOM_BROWSER` to another Playwright channel. Plain `uv run pytest` leaves
 them out and needs no browser.
 
+#### The real window, unseen
+
+Never open the app's window to check it: it would take the focus of whoever is
+working on the computer. `click_through/hidden_window.py` starts it on a
+Windows desktop that is never shown, where it renders as usual, and drives its
+page over the browser engine's debugging connection. Its tests,
+`click_through/test_window.py`, open the window, leave a batch with the mouse's
+back button and close it, also during a run. They are skipped off Windows, so
+GitHub's click-through job, which runs on Ubuntu, does not run them.
+
+To look at it by hand, give it a home folder of its own (`config/`, `logs/`
+and `data/`; see [above](#development-runs-are-isolated)) on throwaway
+folders. It writes a light and a dark screenshot and closes the window:
+
+```bash
+uv run python -m click_through.hidden_window --home DIR --shots SHOTS
+```
+
+Set that home up with `PHOTO_DARKROOM_MANAGER_HOME=DIR uv run darkroom config
+set …`; `--width 640` takes the narrow window. To click around, write a few
+lines of Python that use `hidden_window`, whose `page` is a Playwright page:
+
+```python
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from click_through.hidden_window import hidden_window
+
+with sync_playwright() as playwright:
+    with hidden_window(playwright, Path("DIR")) as app:
+        app.page.get_by_role("button", name="Refresh").click()
+        app.page.screenshot(path="tree.png")
+        app.close_window()  # as the window's close button would
+```
+
+Run it from the repository root, with `python -m` or with the root on
+`PYTHONPATH`.
+
 ### The package
 
 `uv build` needs the built page and fails without it; an installed wheel
