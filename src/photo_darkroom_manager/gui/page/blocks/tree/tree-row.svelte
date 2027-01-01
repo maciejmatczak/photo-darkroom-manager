@@ -2,7 +2,7 @@
   One folder of the tree: arrow, icon by kind, name, counts, and the buttons
   of the three areas. A folder that is not a batch says why instead of counts
   and has only what the server allows on it. A batch's name opens that batch,
-  where the screen can show one.
+  where the screen can show one; so does that of a batch and a device in one.
 -->
 <script lang="ts">
   import { FolderAction } from "$blocks/action";
@@ -39,6 +39,9 @@
   } = $props();
 
   const folder = $derived(row.folder);
+  const batch = $derived(
+    folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined),
+  );
   const buttons = $derived(rowButtons(folder, whereabouts, lock));
 
   const KIND_ICONS: Record<FolderKind, IconName> = {
@@ -78,7 +81,7 @@
   >
     {#each slots as button, place (place)}
       {#if button}
-        <FolderAction {button} path={folder.path} {acting} />
+        <FolderAction {button} {acting} />
       {:else}
         <span class="w-8 flex-none"></span>
       {/if}
@@ -133,7 +136,7 @@
         folder.kind === "unrecognised" && "text-darkroom",
       ]}
     />
-    {#if folder.kind === "batch" && onOpenBatch}
+    {#if batch && onOpenBatch}
       <button
         type="button"
         class="text-foreground focus-visible:outline-ring min-w-0 rounded-sm text-left
@@ -141,7 +144,7 @@
           hover:underline focus-visible:outline-2"
         data-tooltip="Open only this batch"
         data-name
-        onclick={(event) => onOpenBatch(folder.path, event.currentTarget)}
+        onclick={(event) => onOpenBatch(batch.path, event.currentTarget)}
       >
         {folder.name}
       </button>
@@ -156,7 +159,7 @@
     {#if folder.total}
       <TreeCounts
         total={folder.total}
-        biggest={folder.kind === "batch" ? biggestBatch : undefined}
+        biggest={batch ? biggestBatch : undefined}
       />
     {/if}
   </div>

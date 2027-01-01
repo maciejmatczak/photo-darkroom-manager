@@ -101,11 +101,16 @@ def camera(darkroom: Path) -> Path:
 
 
 @pytest.fixture
-def server(tmp_path: Path, darkroom: Path) -> Iterator[RunningServer]:
+def settings(tmp_path: Path, darkroom: Path) -> Settings:
+    return Settings(darkroom, tmp_path / "showroom", tmp_path / "archive")
+
+
+@pytest.fixture
+def server(tmp_path: Path, settings: Settings) -> Iterator[RunningServer]:
     built = (BUILT_PAGE / "index.html").is_file()
     assert built, "build the page first: npm run build (see DEV.md)"
     setup = open_setup(tmp_path / "config")
-    setup.store(Settings(darkroom, tmp_path / "showroom", tmp_path / "archive"))
+    setup.store(settings)
     running = start_server(setup)
     yield running
     running.stop()

@@ -3,12 +3,14 @@ import { expect, test, vi } from "vitest";
 import { Refused } from "$server/api";
 import type { RunGoingOnReply, RunState, TidyRunReply } from "$server/types";
 
-import { archive } from "./archive";
+import { archiving } from "./archive";
 import type { ChangingAction, Previewed, RunReply } from "./changing";
 import { publishing } from "./publish";
 import { sampleReport, samplePreview, sampleRun, WALK } from "./sample-run";
 import { Session } from "./session.svelte";
 import { previewWords, tidy } from "./tidy";
+
+const archive = archiving(() => []);
 
 const state = (
   run: RunReply | null,

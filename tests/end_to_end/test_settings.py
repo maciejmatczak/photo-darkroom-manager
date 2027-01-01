@@ -332,6 +332,10 @@ def test_naming_the_devices_makes_any_other_folder_a_project_folder(
     field(page, "Your devices").fill("Camera")
     save(page)
 
+    # The main device is shown alone now.
+    camera_alone = page.get_by_role("button", name="Camera", exact=True)
+    expect(camera_alone).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="All devices").click()
     expect(button("Tidy", "Resolve")).to_have_count(0)
     expect(button("Archive", "Resolve")).to_be_visible()
     expect(button("Tidy", "Camera")).to_be_visible()

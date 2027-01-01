@@ -14,7 +14,7 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { createActing, type Failed } from "$actions/acting";
-  import { archive } from "$actions/archive";
+  import { archiving } from "$actions/archive";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
   import {
     newBatchForm,
@@ -39,10 +39,12 @@
   import * as api from "$server/api";
   import type {
     FolderWithActions,
+    KnownDevices,
     SaveSettingsReply,
     SetupState,
   } from "$server/types";
-  import { foldersDownTo, otherDevices } from "$tree/batch-page";
+  import { besides, foldersDownTo } from "$tree/batch-page";
+  import { devicesToView, joinedWith } from "$tree/device-view";
   import { batchesOf } from "$tree/folders";
   import {
     isIn,
@@ -57,9 +59,32 @@
   let reading = $state(false);
   let problem = $state("");
 
-  const publish = publishing((path) =>
-    darkroom ? otherDevices(darkroom, path) : [],
+  let known = $state.raw<KnownDevices>({ names: [], main: null });
+  /** The device chosen above the tree; `undefined`: none was, yet. */
+  let chosenDevice = $state<string | null>();
+  const devices = $derived(
+    darkroom ? devicesToView(darkroom, known.names) : [],
   );
+  /** The one to show; `null`: all. One that is no longer there is not kept. */
+  const device = $derived.by(() => {
+    const wanted = chosenDevice === undefined ? known.main : chosenDevice;
+    return wanted !== null && devices.includes(wanted) ? wanted : null;
+  });
+
+  /** Whether the tree shows the batch at *path*, filters and search aside. */
+  function isInView(path: string): boolean {
+    const batch = darkroom && foldersDownTo(darkroom, path).at(-1);
+    return !!batch && (device === null || !!joinedWith(batch, device));
+  }
+
+  const publish = publishing((path) =>
+    darkroom ? besides(darkroom, path).devices : [],
+  );
+  const archive = archiving((path) => {
+    if (!darkroom) return [];
+    const { devices, projects } = besides(darkroom, path);
+    return [...devices, ...projects];
+  });
 
   const session = new Session({ tidy, publish, archive }, api, {
     runEnded: (run) => {
@@ -116,15 +141,19 @@
   /** *batch*: the one to add devices to; none: a new batch. */
   async function openNewBatch(batch?: string) {
     const asked = ++latestNaming;
-    const known = await api.readKnownDevices();
+    const { names, main } = await api.readKnownDevices();
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
-    const fields = startingFields(known, batch);
+    const fields = startingFields(
+      // The device being looked at is the one most likely wanted.
+      { names, main: device && names.includes(device) ? device : main },
+      batch,
+    );
     naming = {
       of: "new batch",
       model: new NameDialog(newBatchForm, fields, namingEvents),
-      devices: known.names,
+      devices: names,
     };
   }
 
@@ -174,6 +203,10 @@
     if (onItsPage) {
       if (left) left.path = path;
     } else if (from === null) {
+      if (!isInView(path)) {
+        chosenDevice = null;
+        made = `${made}. All devices are shown now.`;
+      }
       await openBatch(path);
     } else {
       await showInTree(path);
@@ -247,6 +280,7 @@
     darkroom = undefined;
     whereabouts = LOOKING;
     batchPath = null;
+    chosenDevice = undefined;
     left = undefined;
     away = undefined;
     problem = "";
@@ -324,7 +358,11 @@
         lookOutside();
         session.checkOtherRun();
         const asked = ++latestTree;
-        const found = await api.readDarkroom();
+        const [found, named] = await Promise.all([
+          api.readDarkroom(),
+          api.readKnownDevices(),
+        ]);
+        if (mine === latestRead) known = named;
         if (asked === latestTree) darkroom = found;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
@@ -383,6 +421,8 @@
   });
 
   let batchPath = $state<string | null>(null);
+  /** The batch's page shows all devices, though the tree shows one. */
+  let wholeBatch = $state(false);
   // Where the tree was when a batch was opened: how far down, and where the
   // clicked name stood; a batch opened without a click has no name to go to.
   let left:
@@ -396,19 +436,24 @@
       name,
       top: name?.getBoundingClientRect().top ?? 0,
     };
+    wholeBatch = false;
     batchPath = path;
     await tick();
     scrollTo(0, 0);
   }
 
   /**
-   * A run of this window took the batch on show out of the darkroom: back to
-   * the tree, as it was left.
+   * A run of this window took what the batch's page shows out of the darkroom,
+   * the batch or its one device on show: back to the tree, as it was left. The
+   * page must not turn into the other devices' under the user's hand.
    */
   function leaveIfGone(path: string) {
     if (batchPath === null || !darkroom) return;
     const ofThisBatch = path === batchPath || path.startsWith(`${batchPath}/`);
-    if (ofThisBatch && !foldersDownTo(darkroom, batchPath).length) {
+    const isThere = wholeBatch
+      ? foldersDownTo(darkroom, batchPath).length > 0
+      : isInView(batchPath);
+    if (ofThisBatch && !isThere) {
       backToTree();
     }
   }
@@ -422,11 +467,11 @@
     scrollTo(0, scroll);
     if (!name?.isConnected) {
       // New or renamed since: its row is found by its path.
-      if (darkroom && foldersDownTo(darkroom, path).length) {
+      if (isInView(path)) {
         await showInTree(path);
         return;
       }
-      // The batch is gone: the keyboard goes on from the line that says so.
+      // The batch is gone, or hidden now: the keyboard goes on from the line that says so.
       document
         .querySelector<HTMLElement>('section[aria-label="Run"] button')
         ?.focus({ preventScroll: true });
@@ -448,6 +493,9 @@
       <TreeScreen
         bind:this={tree}
         {darkroom}
+        {devices}
+        {device}
+        onDevice={(next) => (chosenDevice = next)}
         {reading}
         {problem}
         {whereabouts}
@@ -463,6 +511,8 @@
       <BatchScreen
         {darkroom}
         path={batchPath}
+        {device}
+        bind:whole={wholeBatch}
         {reading}
         {problem}
         {whereabouts}

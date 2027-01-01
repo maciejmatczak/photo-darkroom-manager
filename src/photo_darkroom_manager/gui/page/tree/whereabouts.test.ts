@@ -4,12 +4,13 @@ import type { AreaFolder } from "$server/types";
 
 import {
   archiveLine,
+  besides,
   darkroomLine,
   foldersDownTo,
-  otherDevices,
   showroomLine,
 } from "./batch-page";
 import { rowButtons } from "./buttons";
+import { joinedWith } from "./device-view";
 import { sampleDarkroom } from "./sample-darkroom";
 import { areaButton, knownWhereabouts, LOOKING } from "./whereabouts";
 
@@ -90,9 +91,29 @@ test("the batch page's lines say what waits, and what has no device", () => {
   );
 });
 
-test("an album is shared with the batch's other devices", () => {
-  expect(otherDevices(sampleDarkroom, `${WALK}/Camera`)).toEqual(["Phone"]);
-  expect(otherDevices(sampleDarkroom, WALK)).toEqual([]);
+test("what else is in a device's batch, also once the device is gone", () => {
+  const phone = { devices: ["Phone"], projects: [] };
+  const nothing = { devices: [], projects: [] };
+
+  expect(besides(sampleDarkroom, `${WALK}/Camera`)).toEqual(phone);
+  expect(besides(sampleDarkroom, `${WALK}/Drone`).devices).toEqual([
+    "Camera",
+    "Phone",
+  ]);
+  expect(besides(sampleDarkroom, WALK)).toEqual(nothing);
+  expect(besides(sampleDarkroom, `${WALK}/Camera/PHOTOS`)).toEqual(nothing);
+});
+
+test("with one device shown, the archive line says what stays", () => {
+  const walk = foldersDownTo(sampleDarkroom, WALK).at(-1)!;
+
+  expect(archiveLine(joinedWith(walk, "Phone")!, LOOKING)).toBe(
+    "Moves Phone only. Camera stays",
+  );
+  expect(archiveLine(joinedWith(walk, "Camera")!, where(no, no))).toBe(
+    "Moves Camera only. Phone stays. " +
+      "PUBLISH still holds 9 files, not published yet",
+  );
 });
 
 test("the folders leading to a batch", () => {

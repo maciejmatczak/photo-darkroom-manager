@@ -51,6 +51,9 @@ A batch holds the name; the work is done in its devices' folders.
 - **Order:** by name, A to Z. Clicking the heading reverses it.
 - **Top:** totals for the darkroom, then open all, close all, refresh,
   settings and new batch.
+- **One device alone:** a button for each device and one for all, above the
+  tree. It starts at the main device, or at all when none is named. See
+  [below](#one-device-alone).
 - **Filters:** untidy, to publish, not recognised. Each has the number of
   device folders, or of folders not recognised, that it finds. A search by name
   finds batches and the folders in them. A filter hides rows; it never moves
@@ -66,6 +69,25 @@ A batch holds the name; the work is done in its devices' folders.
   core does not look inside it.
 - **Photos and videos directly in a batch** are in no device's folder. The
   batch's row says how many; nothing moves them but the user.
+
+### One device alone
+
+With a device chosen, nothing of another device is in the tree, so that no click
+can reach it.
+
+- **A batch and the device's folder are one row**, with the batch's name and the
+  device's icon. Its counts and its open, tidy, cull, edit, publish and archive
+  are the device's. Rename, add device and opening the album are the batch's;
+  the rename dialog names every device it covers.
+- Batches without the device are hidden, and a line under the tree says how
+  many. So are project folders, and the note about photos directly in a batch.
+- A folder that is not recognised still shows: it may be anyone's, and has to
+  be put right.
+- The totals, the other filters and the search count only what is shown.
+- **A batch's page** does the same. It names what is hidden, and "Show all
+  devices" shows it on this page until you leave it.
+- **Archive** says in its preview, and in the line at the end, which folders of
+  the batch stay in the darkroom.
 
 ## One batch
 
@@ -130,8 +152,10 @@ whatever is in the batch but in no folder that it archives.
 
 **After archiving a device** from its batch's page, you are on that page again,
 with the line at the bottom. When nothing at all is left in the batch it is
-removed, and then the year; you are in the tree instead. A result leads to the folders it touched: the device's, and the album or the
-archive folder.
+removed, and then the year; you are in the tree instead. So you are when the
+page showed that device alone: it must not turn into the other devices' page
+under your hand. A result leads to the folders it touched: the device's, and the
+album or the archive folder.
 
 **During a run** you can leave its screen. A bar at the bottom shows the
 progress on every other screen. Open, cull and edit still work; anything that
@@ -167,7 +191,8 @@ and its button is the confirmation.
   to find one.
 - **Devices** are boxes to tick, any number: the user's devices, or those found
   in the darkroom when none are named, and "Another" with a text field. For a
-  new batch the main device starts ticked, or the only one there is. What the
+  new batch the device that the tree shows starts ticked, else the main one, or
+  the only one there is. What the
   batch has already is ticked and stays so. Under the fields is each folder that
   will be made, and a note when it makes a new device, so that a typing mistake
   is seen. When the settings name the devices, the new one is added to them, and
@@ -192,7 +217,8 @@ and its button is the confirmation.
 - **Afterwards**, a new batch's page opens; going back finds its row. A rename
   or an added device from the tree shows the batch's row, its folders open; from
   the batch's page you stay on it. The line at the bottom says what was done. A
-  filter or search that hides the row is cleared, and the line says so.
+  filter, search or chosen device that hides the batch is cleared, and the line
+  says so.
 - Escape, Cancel and the mouse's back button close the dialog, not the screen
   under it.
 

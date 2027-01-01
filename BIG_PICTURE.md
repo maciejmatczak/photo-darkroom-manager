@@ -81,6 +81,13 @@ Folders hold the event, because that is what gets named and renamed. Anything
 else to see things by, such as the device, is a view in the app. If a view is
 missing, add it to the app; don't move the folders.
 
+A photo has an event and a device, and folders can put only one first. With
+devices on top, one event is a batch to create and to rename for each device.
+With the event on top, other devices are in the way of the main camera's work;
+the app's device filter solves that, and in a file manager it is accepted.
+Reconsider this only when a real import breaks the rule and nothing in the app
+can fix it.
+
 - input
 	- moved files from Drop off into their `DEVICE`'s folder in the event's
 	  `BATCH`

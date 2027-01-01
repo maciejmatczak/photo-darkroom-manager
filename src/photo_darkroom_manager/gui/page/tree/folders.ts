@@ -2,6 +2,8 @@
 
 import type { Counts, FolderWithActions } from "$server/types";
 
+import type { ShownFolder } from "./device-view";
+
 /**
  * The files waiting to be published: those directly in a device's PUBLISH, and
  * for a batch those of all its devices.
@@ -54,6 +56,12 @@ export function batchesOf(darkroom: FolderWithActions): BatchToChoose[] {
     .sort((a, b) => (a.name < b.name ? 1 : -1));
 }
 
+/** Names in a sentence: "Phone, Drone and Resolve". */
+export const listed = (names: string[]): string =>
+  names.length > 1
+    ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+    : names.join("");
+
 /** What a batch says about photos and videos that lie in no device's folder. */
 export function looseWords(folder: FolderWithActions): string {
   if (folder.kind !== "batch" || !folder.here) return "";
@@ -78,15 +86,15 @@ export function whyNotRecognised(parent: FolderWithActions): string {
 }
 
 /** The totals above the tree. */
-export function darkroomTotals(darkroom: FolderWithActions) {
+export function darkroomTotals(darkroom: ShownFolder) {
   let toPublish = 0;
   let biggestBatch = 0;
   const devices = { untidy: 0, publish: 0 };
   let notRecognised = 0;
 
-  const visit = (folder: FolderWithActions) => {
+  const visit = (folder: ShownFolder) => {
     if (folder.kind === "unrecognised") notRecognised += 1;
-    if (folder.kind === "batch") {
+    if (folder.kind === "batch" || folder.joined) {
       biggestBatch = Math.max(biggestBatch, photosAndVideos(folder));
     }
     if (folder.kind === "device") {

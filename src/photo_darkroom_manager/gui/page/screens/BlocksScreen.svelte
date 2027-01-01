@@ -83,6 +83,7 @@
 
   const sample: RowButton = {
     action: "cull",
+    path: "2026/2026-10 Walk/Camera",
     label: "Cull",
     state: "outline",
     count: 0,

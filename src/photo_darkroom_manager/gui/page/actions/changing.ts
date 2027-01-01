@@ -153,9 +153,10 @@ export function chosenWords(words: PreviewWords, picked: string | undefined) {
 }
 
 /** The button that opens a folder of a result, of the folder *name*. */
-export function openButton({ action, label }: Open, name: string): RowButton {
+export function openButton({ action, path, label }: Open, name: string): RowButton {
   return {
     action,
+    path,
     label,
     state: "outline",
     count: 0,

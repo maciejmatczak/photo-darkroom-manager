@@ -2,8 +2,9 @@
 // they are ordered, and what is open. Rows are hidden, never moved. Work waits
 // in a device's folder, so that is what a filter for it finds.
 
-import type { FolderKind, FolderWithActions } from "$server/types";
+import type { FolderKind } from "$server/types";
 
+import type { ShownFolder } from "./device-view";
 import { filesToPublish } from "./folders";
 import { isOpen } from "./open-folders";
 
@@ -15,8 +16,8 @@ export interface Criteria {
 }
 
 export interface Row {
-  folder: FolderWithActions;
-  parent: FolderWithActions;
+  folder: ShownFolder;
+  parent: ShownFolder;
   /** 0 for a year. */
   depth: number;
   open: boolean;
@@ -24,7 +25,7 @@ export interface Row {
   aboveMatch: boolean;
 }
 
-const MATCHES: Record<Filter, (folder: FolderWithActions) => boolean> = {
+const MATCHES: Record<Filter, (folder: ShownFolder) => boolean> = {
   untidy: (folder) => folder.kind === "device" && folder.untidy_total > 0,
   publish: (folder) => folder.kind === "device" && filesToPublish(folder) > 0,
   odd: (folder) => folder.kind === "unrecognised",
@@ -54,25 +55,25 @@ export interface View {
   closedWhileNarrowed: ReadonlySet<string>;
 }
 
-export function treeRows(darkroom: FolderWithActions, view: View): Row[] {
+export function treeRows(darkroom: ShownFolder, view: View): Row[] {
   const { criteria, reversed, choices, closedWhileNarrowed } = view;
   const narrowed = isNarrowed(criteria);
   const needle = criteria.search.trim().toLowerCase();
 
-  const named = (folder: FolderWithActions) =>
+  const named = (folder: ShownFolder) =>
     folder.name.toLowerCase().includes(needle);
   // A search finds batches and all that is in one. A device is
   // also found by its batch's name, as a filter may keep only some of them.
-  const matches = (folder: FolderWithActions, inNamedBatch: boolean) =>
+  const matches = (folder: ShownFolder, inNamedBatch: boolean) =>
     (criteria.filter === null
       ? FOUND_BY_SEARCH.has(folder.kind)
       : MATCHES[criteria.filter](folder)) &&
     (inNamedBatch || named(folder));
 
   // The matches, and the folders above one; what is in a match comes with it.
-  const matched = new Set<FolderWithActions>();
-  const aboveAMatch = new Set<FolderWithActions>();
-  const lookIn = (folder: FolderWithActions, inNamedBatch: boolean): boolean => {
+  const matched = new Set<ShownFolder>();
+  const aboveAMatch = new Set<ShownFolder>();
+  const lookIn = (folder: ShownFolder, inNamedBatch: boolean): boolean => {
     let found = false;
     for (const child of folder.children) {
       if (matches(child, inNamedBatch)) {
@@ -90,7 +91,7 @@ export function treeRows(darkroom: FolderWithActions, view: View): Row[] {
 
   const rows: Row[] = [];
   const addChildren = (
-    parent: FolderWithActions,
+    parent: ShownFolder,
     depth: number,
     inAMatch: boolean,
   ) => {

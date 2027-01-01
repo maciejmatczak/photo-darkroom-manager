@@ -59,6 +59,10 @@ a batch, like `Resolve` for a video project, is then a **project folder**: the
 app shows and archives it, and never tidies or publishes what is in it. Until
 you name your devices, every folder in a batch is taken for a device's.
 
+The app starts with your main device alone, the first you named: each batch is
+one row, and every button works on that device only. The buttons above the list
+show another device, or all.
+
 The actions are:
 
 | Action | What it does |

@@ -1,8 +1,9 @@
 // The buttons of a folder's row: which the server allows, how each looks, and
 // what its tooltip says.
 
-import type { Action, FolderWithActions } from "$server/types";
+import type { Action } from "$server/types";
 
+import type { ShownFolder } from "./device-view";
 import { filesToPublish } from "./folders";
 import {
   areaButton,
@@ -34,6 +35,8 @@ const CHANGING: ReadonlySet<ButtonAction> = new Set<ButtonAction>([
 
 export interface RowButton {
   action: ButtonAction;
+  /** The folder it works on. */
+  path: string;
   label: string;
   /**
    * "outline" unless the button counts what waits; "looking" while the answer
@@ -61,32 +64,44 @@ const photosAndVideos = (count: number) =>
   count === 1 ? "1 photo or video" : `${count} photos and videos`;
 
 /**
+ * The buttons of *folder*. Where that is a batch and a device's folder in one,
+ * they work on the device's, except those that only a batch has.
+ *
  * *lock* is why nothing that changes files may start now; empty when it may.
  */
 export function rowButtons(
-  folder: FolderWithActions,
+  folder: ShownFolder,
   whereabouts: Whereabouts = LOOKING,
   lock = "",
 ): RowButtons {
+  const batch =
+    folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined);
   const allowed = new Set(folder.actions);
+  const batchAllows = new Set(batch?.actions);
 
   const button = (
     action: Action,
     label: string,
-    options: { tooltip?: string; iconOnly?: boolean; waiting?: Waiting } = {},
+    options: {
+      tooltip?: string;
+      iconOnly?: boolean;
+      waiting?: Waiting;
+      on?: ShownFolder;
+    } = {},
   ): RowButton => {
-    const { tooltip = label, iconOnly = false, waiting } = options;
+    const { tooltip = label, iconOnly = false, waiting, on = folder } = options;
     const locked = !!lock && CHANGING.has(action);
     return {
       action,
+      path: on.path,
       label,
       state: locked ? "faded" : (waiting?.state ?? "outline"),
       count: waiting?.count ?? 0,
       iconOnly,
       tooltip: locked ? lock : tooltip,
       name: waiting?.count
-        ? `${label} ${folder.title}, ${waiting.counted}`
-        : `${label} ${folder.title}`,
+        ? `${label} ${on.title}, ${waiting.counted}`
+        : `${label} ${on.title}`,
     };
   };
 
@@ -110,13 +125,15 @@ export function rowButtons(
     action: "open_album" | "open_archive",
     area: OutsideArea,
     what: string,
+    on = folder,
   ): RowButton => ({
     action,
+    path: on.path,
     label: "Open",
     count: 0,
     iconOnly: true,
-    name: `Open ${what} of ${folder.title}`,
-    ...areaButton(whereabouts, folder.path, area),
+    name: `Open ${what} of ${on.title}`,
+    ...areaButton(whereabouts, on.path, area),
   });
 
   const darkroom: Slot[] = [];
@@ -125,13 +142,15 @@ export function rowButtons(
       button("open", "Open", { tooltip: "Open folder", iconOnly: true }),
     );
   }
-  if (allowed.has("rename")) {
-    darkroom.push(button("rename", "Rename", { iconOnly: true }));
+  if (batchAllows.has("rename")) {
+    darkroom.push(button("rename", "Rename", { iconOnly: true, on: batch }));
   } else if (allowed.has("tidy")) {
     darkroom.push(null);
   }
-  if (allowed.has("add_device")) {
-    darkroom.push(button("add_device", "Add device", { iconOnly: true }));
+  if (batchAllows.has("add_device")) {
+    darkroom.push(
+      button("add_device", "Add device", { iconOnly: true, on: batch }),
+    );
   } else if (allowed.has("tidy")) {
     darkroom.push(null);
   }
@@ -164,8 +183,8 @@ export function rowButtons(
   const archive: Slot[] = [];
   if (allowed.has("archive")) archive.push(button("archive", "Archive"));
   // A batch's devices share its album, and each has a folder in the archive.
-  if (folder.kind === "batch" && allowed.has("open")) {
-    showroom.push(opening("open_album", "showroom", "album"));
+  if (batch && allowed.has("open")) {
+    showroom.push(opening("open_album", "showroom", "album", batch));
   }
   const isArchived = folder.kind === "batch" || folder.kind === "device";
   if (isArchived && allowed.has("open")) {

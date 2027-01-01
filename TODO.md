@@ -5,9 +5,6 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Next
 
-- [ ] **The event on top**: the darkroom is `YEAR/BATCH/DEVICE` now. Left:
-      a device filter, step 5 of [event-first.md](docs/event-first.md). All
-      are one release.
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development
       computer cannot. It runs all tests on both, with the real window on
@@ -29,8 +26,8 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       [showroom-albums.md](docs/research/showroom-albums.md).
 - [ ] **Archived events in New batch**: when photos arrive after their event
       was archived, offer its name instead of having it typed from memory.
-      Comes after the event on top. The archive can be slow or away, so this
-      is a good first use for a cache or small database of known batches,
+      Typing it again works until then. The archive can be slow or away, so
+      this is a good first use for a cache or small database of known batches,
       filled by scanning the areas. To decide then: whether it is worth having,
       and when it is scanned again. It must be safe to delete and rebuild: the
       folders stay the truth.

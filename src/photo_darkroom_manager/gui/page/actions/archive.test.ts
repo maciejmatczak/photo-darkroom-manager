@@ -40,6 +40,16 @@ test("with everything held back nothing can be started", () => {
   expect(shown.nothing).toMatch(/^Nothing can be archived/);
 });
 
+test("what stays of the batch is said before and after", () => {
+  const before = previewWords(sampleArchivePreview(), "2026-10 Walk / Camera", ["Phone"]);
+  expect(before.notes).toContain("Phone stays in the darkroom.");
+
+  const after = resultWords(sampleArchiveRun(), ["Phone", "Drone", "Resolve"]);
+  expect(after.line).toBe(
+    "150 files archived. Phone, Drone and Resolve stayed in the darkroom",
+  );
+});
+
 test("a clean run leads to the archive alone", () => {
   const shown = resultWords(sampleArchiveRun());
 

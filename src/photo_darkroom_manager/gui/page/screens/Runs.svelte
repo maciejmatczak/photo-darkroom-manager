@@ -109,7 +109,6 @@
       <div style:--area={AREAS[open.action]}>
         <FolderAction
           button={openButton(open, run.name)}
-          path={open.path}
           {acting}
           size="large"
         />
