@@ -38,6 +38,7 @@
     problem,
     whereabouts,
     acting,
+    lock,
     onRefresh,
     onOpenBatch,
   }: {
@@ -46,6 +47,7 @@
     problem: string;
     whereabouts: Whereabouts;
     acting: Acting;
+    lock: string;
     onRefresh: () => void;
     onOpenBatch: (path: string, name: HTMLElement) => void;
   } = $props();
@@ -172,6 +174,7 @@
         biggestBatch={totals.biggestBatch}
         {whereabouts}
         {acting}
+        {lock}
         onToggle={toggle}
         {onOpenBatch}
       />

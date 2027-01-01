@@ -28,7 +28,17 @@ export interface Waiting {
 
 export type ButtonAction = Action | "open_album" | "open_archive";
 
+/** The actions that change files; one run at a time may. */
+const CHANGING: ReadonlySet<ButtonAction> = new Set<ButtonAction>([
+  "rename",
+  "new_batch",
+  "tidy",
+  "publish",
+  "archive",
+]);
+
 const WORKING: ReadonlySet<ButtonAction> = new Set<WorkingAction>([
+  "tidy",
   "open",
   "cull",
   "edit",
@@ -66,9 +76,13 @@ const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 const photosAndVideos = (count: number) =>
   count === 1 ? "1 photo or video" : `${count} photos and videos`;
 
+/**
+ * *lock* is why nothing that changes files may start now; empty when it may.
+ */
 export function rowButtons(
   folder: FolderWithActions,
   whereabouts: Whereabouts = LOOKING,
+  lock = "",
 ): RowButtons {
   const allowed = new Set(folder.actions);
 
@@ -79,14 +93,15 @@ export function rowButtons(
   ): RowButton => {
     const { tooltip = label, iconOnly = false, waiting } = options;
     const works = WORKING.has(action);
+    const locked = !!lock && works && CHANGING.has(action);
     return {
       action,
       label,
-      state: waiting?.state ?? "outline",
+      state: locked ? "faded" : (waiting?.state ?? "outline"),
       works,
       count: waiting?.count ?? 0,
       iconOnly,
-      tooltip: works ? tooltip : notBuilt(tooltip),
+      tooltip: locked ? lock : works ? tooltip : notBuilt(tooltip),
       name: waiting?.count
         ? `${label} ${folder.name}, ${waiting.counted}`
         : `${label} ${folder.name}`,

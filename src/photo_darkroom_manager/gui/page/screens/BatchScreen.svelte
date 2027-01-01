@@ -36,6 +36,8 @@
     problem,
     whereabouts,
     acting,
+    lock,
+    active,
     onRefresh,
     onBack,
   }: {
@@ -45,6 +47,9 @@
     problem: string;
     whereabouts: Whereabouts;
     acting: Acting;
+    lock: string;
+    /** False while another screen shows over this one. */
+    active: boolean;
     onRefresh: () => void;
     onBack: () => void;
   } = $props();
@@ -53,7 +58,7 @@
   const batch = $derived(
     trail.at(-1)?.kind === "batch" ? trail.at(-1) : undefined,
   );
-  const buttons = $derived(batch && rowButtons(batch, whereabouts));
+  const buttons = $derived(batch && rowButtons(batch, whereabouts, lock));
 
   const choices = new SvelteMap<string, boolean>();
   const rows = $derived(
@@ -84,13 +89,13 @@
 
   function leaveOnEscape(event: KeyboardEvent) {
     // A note that Escape dismissed has said so.
-    if (event.key === "Escape" && !event.defaultPrevented) onBack();
+    if (active && event.key === "Escape" && !event.defaultPrevented) onBack();
   }
 
   const MOUSE_BACK = 3;
 
   function leaveOnMouseBack(event: MouseEvent) {
-    if (event.button !== MOUSE_BACK) return;
+    if (!active || event.button !== MOUSE_BACK) return;
     event.preventDefault();
     if (event.type === "mouseup") onBack();
   }
@@ -181,6 +186,7 @@
           biggestBatch={0}
           {whereabouts}
           {acting}
+          {lock}
           onToggle={toggle}
         />
       {:else}

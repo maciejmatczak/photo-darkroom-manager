@@ -23,6 +23,7 @@
     biggestBatch,
     whereabouts,
     acting,
+    lock = "",
     onToggle,
     onOpenBatch,
   }: {
@@ -30,13 +31,15 @@
     biggestBatch: number;
     whereabouts: Whereabouts;
     acting: Acting;
+    /** Why nothing that changes files may start now. */
+    lock?: string;
     onToggle: (row: Row) => void;
     /** *name* is what was clicked, to come back to. */
     onOpenBatch?: (path: string, name: HTMLElement) => void;
   } = $props();
 
   const folder = $derived(row.folder);
-  const buttons = $derived(rowButtons(folder, whereabouts));
+  const buttons = $derived(rowButtons(folder, whereabouts, lock));
 
   const KIND_ICONS: Record<FolderKind, IconName> = {
     darkroom: "folder",

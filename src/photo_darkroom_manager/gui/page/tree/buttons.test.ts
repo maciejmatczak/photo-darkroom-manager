@@ -88,3 +88,16 @@ test("the totals add up the tree and the folders each filter keeps", () => {
     matching: { untidy: 1, publish: 2, odd: 1 },
   });
 });
+
+test("a run elsewhere turns off what changes files, and says why", () => {
+  const walk = find("Camera/2026/2026-10-12 Walk")!;
+  const why = "Tidy is running";
+  const buttons = rowButtons(walk, undefined, why).darkroom;
+
+  const tidy = buttons.find((b) => b?.action === "tidy");
+  expect(tidy).toMatchObject({ state: "faded", tooltip: why, count: 12 });
+  const open = buttons.find((b) => b?.action === "open");
+  expect(open?.state).toBe("outline");
+  const cull = buttons.find((b) => b?.action === "cull");
+  expect(cull?.state).toBe("outline");
+});

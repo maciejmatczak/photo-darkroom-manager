@@ -5,6 +5,7 @@ import { createActing, type Requests } from "./acting";
 function requests(cull: (path: string) => Promise<unknown>): Requests {
   const nothing = async () => {};
   return {
+    tidy: nothing,
     open: nothing,
     cull,
     edit: nothing,

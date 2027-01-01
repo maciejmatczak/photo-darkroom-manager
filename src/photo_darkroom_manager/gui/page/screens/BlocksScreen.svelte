@@ -10,9 +10,14 @@
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Count } from "$blocks/count";
+  import { Dialog } from "$blocks/dialog";
+  import { Ends } from "$blocks/ends";
   import { FilterChip } from "$blocks/filter-chip";
   import { Input } from "$blocks/input";
+  import { ListedItems } from "$blocks/listed";
   import { Notice } from "$blocks/notice";
+  import { Progress } from "$blocks/progress";
+  import { RunBar } from "$blocks/run-bar";
   import { Section } from "$blocks/section";
   import { TreeHeading, TreeRow } from "$blocks/tree";
   import { darkroomTotals } from "$tree/folders";
@@ -57,6 +62,7 @@
     throw new Error("This page only shows how it looks.");
   };
   const acting = createActing({
+    tidy: fail,
     open: fail,
     cull: fail,
     edit: fail,
@@ -75,6 +81,7 @@
     name: "Cull",
   };
   let noted = $state(true);
+  let asking = $state(false);
 </script>
 
 <main class="mx-auto grid max-w-3xl gap-6 p-6">
@@ -179,6 +186,71 @@
         Point at me, or reach me with Tab
       </button>
     </p>
+  </div>
+
+  <div class="grid gap-2">
+    <h2 class="font-semibold">From where to where</h2>
+    <Ends
+      ends={{
+        from: { title: "Loose photos and videos", detail: "Camera/2026/2026-10 Walk" },
+        to: { title: "PHOTOS and VIDEOS", detail: "next to where they are" },
+      }}
+      count="157 of 600 files"
+    />
+  </div>
+
+  <div class="grid gap-3">
+    <h2 class="font-semibold">Progress: tiles, then a bar for many files</h2>
+    <Progress done={0} total={12} label="Not started" />
+    <Progress done={5} total={12} label="Running" />
+    <Progress done={12} total={12} label="Ended" running={false} />
+    <Progress done={157} total={600} label="Many files" />
+    <Progress done={0} total={0} label="Not counted yet" />
+  </div>
+
+  <div class="grid gap-2">
+    <h2 class="font-semibold">Listed: clashes, failed, left alone</h2>
+    <ListedItems
+      title="1 photo or video has a name that is taken"
+      items={[{ names: ["IMG_1.xmp", "IMG_1.jpg"], why: ["PHOTOS/IMG_1.jpg is already there"] }]}
+      warning
+    />
+    <ListedItems title="Plain" items={[{ names: ["a.jpg"], why: ["why"] }]} />
+  </div>
+
+  <div class="grid gap-2">
+    <h2 class="font-semibold">Run bar: running, done, trouble</h2>
+    {#each [{ kind: "running", title: "Tidying 2026-10 Walk", detail: "157 of 600 files" }, { kind: "done", title: "12 photos tidied", detail: "" }, { kind: "trouble", title: "Tidy of 2026-10 Walk: 2 files could not be moved", detail: "" }] as const as { kind, title, detail } (kind)}
+      <!-- The bar holds to the window's edge: this keeps it in its place. -->
+      <div class="relative transform-gpu">
+        <RunBar {kind} {title} {detail}>
+          {#if kind === "running"}
+            <Progress done={157} total={600} label={title} bar />
+          {/if}
+          {#snippet buttons()}
+            <Button variant="outline">Show</Button>
+          {/snippet}
+        </RunBar>
+      </div>
+    {/each}
+  </div>
+
+  <div class="grid justify-items-start gap-2">
+    <h2 class="font-semibold">Dialog</h2>
+    <Button variant="outline" onclick={() => (asking = true)}>Ask</Button>
+    {#if asking}
+      <Dialog
+        title="Tidy is at 157 of 600. Stop after this file and close?"
+        onEscape={() => (asking = false)}
+      >
+        <div class="flex justify-end gap-2">
+          <Button variant="outline" onclick={() => (asking = false)}>
+            Keep running
+          </Button>
+          <Button onclick={() => (asking = false)}>Stop and close</Button>
+        </div>
+      </Dialog>
+    {/if}
   </div>
 
   <div class="grid gap-2">

@@ -2,23 +2,29 @@
   Home: reads the settings' state and the darkroom, and shows the tree or one
   batch, or what stands in their way. A refresh keeps the old tree until the
   new one is there, and when reading fails. What the showroom and archive hold
-  is asked beside it, so the darkroom never waits for them. The tree stays as
-  it is, hidden, while a batch is shown.
+  is asked beside it, so the darkroom never waits for them. The tree and the
+  batch stay as they are, hidden, while another screen is shown. Whether
+  another program is changing files is asked at reading and when the window
+  gets the focus, never in a loop.
 -->
 <script lang="ts">
   import { RotateCw } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { createActing, type Failed } from "$actions/acting";
+  import { Session } from "$actions/session.svelte";
+  import { tidy } from "$actions/tidy";
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Notice } from "$blocks/notice";
   import BatchScreen from "$screens/BatchScreen.svelte";
+  import Runs from "$screens/Runs.svelte";
   import SettingsNotReady from "$screens/SettingsNotReady.svelte";
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
   import type { FolderWithActions, SetupState } from "$server/types";
+  import { foldersDownTo } from "$tree/batch-page";
   import {
     knownWhereabouts,
     LOOKING,
@@ -31,8 +37,21 @@
   let reading = $state(false);
   let problem = $state("");
 
+  const session = new Session({ tidy }, api, {
+    runEnded: () => {
+      readTree(api.readKeptDarkroom);
+      lookOutside();
+      session.checkOtherRun();
+    },
+    otherRunEnded: () => read(),
+  });
+
+  const nameOf = (path: string) =>
+    (darkroom && foldersDownTo(darkroom, path).at(-1)?.name) || path;
+
   const acting = createActing(
     {
+      tidy: (path) => session.openPreview(tidy, path, nameOf(path)),
       open: api.openFolder,
       cull: api.cullFolder,
       edit: api.editFolder,
@@ -60,6 +79,20 @@
     if (look === latestLook) whereabouts = found;
   }
 
+  let latestTree = 0;
+
+  /** Takes in a tree; a slow answer must not replace a newer one. */
+  async function readTree(request: () => Promise<FolderWithActions>) {
+    const asked = ++latestTree;
+    try {
+      const found = await request();
+      if (asked === latestTree) darkroom = found;
+      problem = "";
+    } catch (error) {
+      problem = words(error);
+    }
+  }
+
   async function read() {
     if (reading) return;
     reading = true;
@@ -67,7 +100,10 @@
       const state = await api.readSetup();
       if (state.ready) {
         lookOutside();
-        darkroom = await api.readDarkroom();
+        session.checkOtherRun();
+        const asked = ++latestTree;
+        const found = await api.readDarkroom();
+        if (asked === latestTree) darkroom = found;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
         throw new Error(reasons.join("; ") || "The app is not set up.");
@@ -81,6 +117,37 @@
     }
   }
   read();
+
+  $effect(() => api.followRun((state) => session.receive(state)));
+
+  const lock = $derived(session.lockReason());
+
+  // Another screen hides the tree or the batch; coming back finds them as
+  // they were left: as far down, and on the button that was used.
+  let away: { scroll: number; focused: Element | null } | undefined;
+
+  $effect.pre(() => {
+    const view = session.view;
+    untrack(() => {
+      if (view !== "home") away ??= { scroll: scrollY, focused: document.activeElement };
+    });
+  });
+
+  $effect(() => {
+    const view = session.view;
+    untrack(() => {
+      if (view !== "home") {
+        scrollTo(0, 0);
+      } else if (away) {
+        const { scroll, focused } = away;
+        away = undefined;
+        scrollTo(0, scroll);
+        if (focused instanceof HTMLElement && focused.isConnected) {
+          focused.focus({ preventScroll: true });
+        }
+      }
+    });
+  });
 
   let batchPath = $state<string | null>(null);
   // Where the tree was when a batch was opened: how far down, and where the
@@ -110,33 +177,40 @@
   }
 </script>
 
+<svelte:window onfocus={() => setup?.ready && session.checkOtherRun()} />
+
 {#if darkroom}
-  <div hidden={batchPath !== null}>
-    <TreeScreen
-      {darkroom}
-      {reading}
-      {problem}
-      {whereabouts}
-      {acting}
-      onRefresh={read}
-      onOpenBatch={openBatch}
-    />
+  <div hidden={session.view !== "home"}>
+    <div hidden={batchPath !== null}>
+      <TreeScreen
+        {darkroom}
+        {reading}
+        {problem}
+        {whereabouts}
+        {acting}
+        {lock}
+        onRefresh={read}
+        onOpenBatch={openBatch}
+      />
+    </div>
+    {#if batchPath !== null}
+      <BatchScreen
+        {darkroom}
+        path={batchPath}
+        {reading}
+        {problem}
+        {whereabouts}
+        {acting}
+        {lock}
+        active={session.view === "home"}
+        onRefresh={read}
+        onBack={backToTree}
+      />
+    {/if}
   </div>
-  {#if batchPath !== null}
-    <BatchScreen
-      {darkroom}
-      path={batchPath}
-      {reading}
-      {problem}
-      {whereabouts}
-      {acting}
-      onRefresh={read}
-      onBack={backToTree}
-    />
-  {/if}
 {:else if setup && !setup.ready}
   <SettingsNotReady {setup} {reading} {problem} onRefresh={read} />
-{:else}
+{:else if session.view === "home"}
   <AppBar actions={[]} />
   {#if reading}
     <Notice>Reading the darkroom…</Notice>
@@ -147,3 +221,9 @@
     </Notice>
   {/if}
 {/if}
+<Runs
+  {session}
+  {acting}
+  onCheckAgain={read}
+  backLabel={batchPath === null ? "Back to the darkroom" : "Back to the batch"}
+/>
