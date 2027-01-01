@@ -190,6 +190,7 @@ def test_config_list_and_get(cli: Cli) -> None:
         "darkroom",
         "showroom",
         "archive",
+        "devices",
         "cull_command",
         "edit_command",
         "transfer",
@@ -199,6 +200,18 @@ def test_config_list_and_get(cli: Cli) -> None:
     unknown = cli("config", "get", "colour")
     assert unknown.code == 3
     assert "colour" in unknown.err
+
+
+def test_set_the_devices(cli: Cli) -> None:
+    assert cli("config", "get", "devices").out.strip() == ""
+    out = cli("config", "set", "devices", " Camera, Phone ")
+    assert (out.code, out.out.strip()) == (0, "devices: Camera, Phone")
+    wrong = cli("--json", "config", "set", "devices", "Camera, a:b")
+    assert wrong.code == 3
+    assert wrong.json()["error"]["kind"] == "invalid_value"
+    assert cli("config", "get", "devices").out.strip() == "Camera, Phone"
+    assert cli("config", "set", "devices", "").code == 0
+    assert _ok(cli("--json", "config", "get", "devices"))["result"]["value"] is None
 
 
 def test_the_log_level_is_a_flag_not_a_setting(cli: Cli) -> None:

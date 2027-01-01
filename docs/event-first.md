@@ -80,6 +80,10 @@ devices: Camera, Phone, Drone
   becomes a value object around text, which the settings file's store already
   supports. A name in the list cannot hold a comma; the other rules for a
   device's name are today's.
+- A name that is wrong, or there twice, blocks saving and is quoted at the
+  field. One written into the file by hand only warns: the app runs without the
+  list. A YAML list there, instead of one line, has to be fixed first, like any
+  setting that is not text.
 - The setting is optional. New batch offers the list, then any other device
   found in the darkroom. A device typed in New batch is not added to the
   settings.
@@ -147,7 +151,7 @@ several `PUBLISH` folders, and archiving removes an emptied batch and year.
 devices' `PUBLISH` stays in both; archiving one device never touches another's
 folder, even an empty one; a stopped run continues from either level.
 
-### 3. Devices in the settings
+### 3. Devices in the settings (done)
 
 The setting, its field on the settings screen and its key in `config set`.
 

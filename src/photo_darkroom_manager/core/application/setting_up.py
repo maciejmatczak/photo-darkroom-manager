@@ -34,10 +34,12 @@ from pathlib import Path
 
 import structlog
 
+from photo_darkroom_manager.core.domain.batch import InvalidName
 from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
     TemplateBroken,
 )
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.domain.runs import (
     RunGoingOn,
@@ -85,11 +87,17 @@ SAVING = "settings change"
 
 _COMMANDS = ("cull_command", "edit_command")
 
+_DEVICES = "devices"
+
 _NOT_THERE_NOW = (
     "This folder is not there now. Is the drive connected, or is the name misspelled?"
 )
 _NOT_TEXT = (
     "The settings file does not hold this as text. Saving writes what the field shows."
+)
+_DEVICES_NOT_TEXT = (
+    "The settings file does not hold this as text. Write the names with commas "
+    "between them, like Camera, Phone."
 )
 
 
@@ -213,6 +221,8 @@ class SettingUp:
             template: CommandTemplate | None = getattr(settings, name)
             if template is not None and (broken := _why_broken(template)):
                 warnings[name] = broken
+        if settings.devices and (wrong := _why_wrong_devices(settings.devices)):
+            warnings[_DEVICES] = wrong
         return SetupState(ready=not problems, problems=problems, warnings=warnings)
 
     def store(self, settings: Settings) -> SetupState:
@@ -276,8 +286,10 @@ class SettingUp:
                 warnings[name] = broken
         if why := _why_no_transfer(texts.transfer):
             problems["transfer"] = why
-        self._add_what_the_file_holds_wrong(texts, warnings)
-        order = (*AREAS, *_COMMANDS, "transfer")
+        if wrong := _why_wrong_devices(DeviceNames(texts.devices)):
+            problems[_DEVICES] = wrong
+        self._add_what_the_file_holds_wrong(texts, problems, warnings)
+        order = (*AREAS, _DEVICES, *_COMMANDS, "transfer")
         return TextsChecked(
             {name: problems[name] for name in order if name in problems},
             {name: warnings[name] for name in order if name in warnings},
@@ -344,17 +356,25 @@ class SettingUp:
         return run_going_on(self.run_lock)
 
     def _add_what_the_file_holds_wrong(
-        self, texts: SettingTexts, warnings: dict[Setting, str]
+        self,
+        texts: SettingTexts,
+        problems: dict[Setting, str],
+        warnings: dict[Setting, str],
     ) -> None:
-        """A command written as something else than text reads as text in a
-        form; say so while the field still shows it."""
+        """A command or the devices written as something else than text read as
+        text in a form; say so while the field still shows it."""
         stored = self.settings_store.read_texts()
         if stored is None:
             return
-        for name in _COMMANDS:
-            if name in stored.problems and getattr(texts, name) == getattr(
-                stored.texts, name
-            ):
+        for name in (*_COMMANDS, _DEVICES):
+            shown = getattr(texts, name)
+            if name not in stored.problems or shown != getattr(stored.texts, name):
+                continue
+            if name == _DEVICES and shown.startswith(("[", "{")):
+                # A list is an easy thing to write there, and its brackets
+                # would be saved as part of the names.
+                problems[name] = _DEVICES_NOT_TEXT
+            else:
                 warnings[name] = _NOT_TEXT
 
 
@@ -363,6 +383,14 @@ def _why_broken(template: CommandTemplate) -> str | None:
         _ = template.tokens  # raises when the template is broken
     except TemplateBroken as broken:
         return str(broken)
+    return None
+
+
+def _why_wrong_devices(devices: DeviceNames) -> str | None:
+    try:
+        _ = devices.names  # raises when one cannot be a device's
+    except InvalidName as wrong:
+        return str(wrong)
     return None
 
 
@@ -390,6 +418,7 @@ def _settings_from(texts: SettingTexts) -> Settings:
     """Texts without problems as settings."""
     cull = text_without_spaces(texts.cull_command)
     edit = text_without_spaces(texts.edit_command)
+    devices = text_without_spaces(texts.devices)
     return Settings(
         folder_from_text(texts.darkroom),
         folder_from_text(texts.showroom),
@@ -397,6 +426,7 @@ def _settings_from(texts: SettingTexts) -> Settings:
         CommandTemplate(cull) if cull else None,
         CommandTemplate(edit) if edit else None,
         TransferKind(texts.transfer),
+        DeviceNames(devices) if devices else None,
     )
 
 
@@ -407,4 +437,5 @@ def _as_written(settings: Settings) -> tuple[object, ...]:
         settings.cull_command,
         settings.edit_command,
         settings.transfer,
+        settings.devices,
     )

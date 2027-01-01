@@ -91,7 +91,9 @@ The three folders must exist. Use throwaway ones: see below.
 The first `config set` must give all three areas together; later ones can
 change any setting alone. `config list` shows every setting and
 `config get KEY` one value. The settings are `darkroom`, `showroom`,
-`archive`, `cull_command`, `edit_command` and `transfer`. Only `builtin`
+`archive`, `devices`, `cull_command`, `edit_command` and `transfer`. `devices`
+is one line of names, like `"Camera, Phone"`, the main one first; an empty
+value, as for a command, removes the setting. For `transfer`, only `builtin`
 works until the rclone adapter exists: `config set` refuses `rclone`, and
 `status` reports a settings file that already has it. `config set` is refused
 while a run goes on. It replaces the file in one step, and keeps a copy of a

@@ -93,6 +93,7 @@ not found, run `uv tool update-shell` and open a new terminal.
 
 ```powershell
 darkroom config set darkroom D:/Photos/darkroom showroom D:/Photos/showroom archive D:/Photos/archive
+darkroom config set devices "Camera, Phone"
 ```
 
 Then, for each event (add `/Camera` to an id to work on that device alone):

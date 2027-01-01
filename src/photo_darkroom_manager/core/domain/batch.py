@@ -32,6 +32,7 @@ __all__ = [
     "InvalidName",
     "NameChange",
     "NamePart",
+    "require_device_name",
 ]
 
 NamePart = Literal["device", "date", "title"]
@@ -226,6 +227,20 @@ class Batch:
         return Batch(change.date or self.date, title)
 
 
+def require_device_name(name: str) -> None:
+    """Refuse a *name* that is not one safe folder name without outer spaces.
+
+    Names the darkroom keeps for its own folders are ``darkroom``'s to refuse.
+
+    Raises:
+        InvalidName: It is not one.
+    """
+    if not name.strip():
+        raise InvalidName("device", "give the device a name")
+    if not is_safe_name(name) or name != name.strip():
+        raise InvalidName("device", DEVICE_NAME_RULE)
+
+
 @dataclass(frozen=True)
 class DeviceFolder:
     """One device's part of a batch: where its photos and videos are worked on.
@@ -243,7 +258,4 @@ class DeviceFolder:
     device: str
 
     def __post_init__(self) -> None:
-        if not self.device.strip():
-            raise InvalidName("device", "give the device a name")
-        if not is_safe_name(self.device) or self.device != self.device.strip():
-            raise InvalidName("device", DEVICE_NAME_RULE)
+        require_device_name(self.device)

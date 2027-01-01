@@ -1,6 +1,6 @@
 <!--
-  Settings: the three folders and the two programs, each with its reason right
-  under it. It draws what the form holds and knows no rule about settings.
+  Settings: the three folders, the devices and the two programs, each with its
+  reason right under it. It draws what the form holds and knows no rule about settings.
   Leaving with something typed asks first. With no *onBack* it is the first
   screen: there is nowhere to go back to.
 -->
@@ -21,6 +21,7 @@
   } from "$actions/settings-form.svelte";
   import {
     COMMAND_HINT,
+    DEVICES_HINT,
     FOLDER_HINTS,
     heading,
     LABELS,
@@ -106,6 +107,36 @@
   {/if}
 {/snippet}
 
+{#snippet textField(field: Field, hint: string, more = "")}
+  <div>
+    <label for="setting-{field}" class="mb-1 block text-sm font-semibold">
+      {LABELS[field]}
+    </label>
+    <Input
+      id="setting-{field}"
+      class={NEUTRAL_FOCUS}
+      autocomplete="off"
+      spellcheck="false"
+      readonly={form.saving}
+      onkeydown={onKeydown}
+      aria-invalid={!!form.problemOf(field) || undefined}
+      aria-describedby={notes(
+        field,
+        `setting-${field}-hint ${more}`.trim(),
+      )}
+      bind:value={() => form.texts[field],
+      (value) => form.type(field, value)}
+    />
+    {@render note(field)}
+    <p
+      id="setting-{field}-hint"
+      class="text-muted-foreground mt-1 text-[13px]"
+    >
+      {hint}
+    </p>
+  </div>
+{/snippet}
+
 <Page
   title={heading(!onBack, form.stored)}
   onBack={onBack ? leave : undefined}
@@ -172,6 +203,9 @@
       </div>
     {/each}
 
+    <h3 class="text-lg font-semibold">Devices</h3>
+    {@render textField("devices", DEVICES_HINT)}
+
     <h3 class="text-lg font-semibold">Programs</h3>
     <div id="setting-placeholders" class="text-muted-foreground text-[13px]">
       <p>The command that opens a folder. In it you can use:</p>
@@ -182,32 +216,7 @@
       </ul>
     </div>
     {#each COMMANDS as field (field)}
-      <div>
-        <label for="setting-{field}" class="mb-1 block text-sm font-semibold">
-          {LABELS[field]}
-        </label>
-        <Input
-          id="setting-{field}"
-          class={NEUTRAL_FOCUS}
-          autocomplete="off"
-          spellcheck="false"
-          readonly={form.saving}
-          onkeydown={onKeydown}
-          aria-describedby={notes(
-            field,
-            `setting-${field}-hint setting-placeholders`,
-          )}
-          bind:value={() => form.texts[field],
-          (value) => form.type(field, value)}
-        />
-        {@render note(field)}
-        <p
-          id="setting-{field}-hint"
-          class="text-muted-foreground mt-1 text-[13px]"
-        >
-          {COMMAND_HINT}
-        </p>
-      </div>
+      {@render textField(field, COMMAND_HINT, "setting-placeholders")}
     {/each}
 
     {#if form.problemOf("transfer")}

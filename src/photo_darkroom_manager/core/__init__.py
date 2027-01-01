@@ -101,6 +101,7 @@ from photo_darkroom_manager.core.domain.darkroom_path import (
     DarkroomPath,
     darkroom_path,
 )
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.fingerprint import (
     Fingerprint,
 )
@@ -170,6 +171,7 @@ __all__ = [
     "BatchDate",
     "BatchWhereabouts",
     "CommandTemplate",
+    "DeviceNames",
     "Core",
     "Counts",
     "DARKROOM",

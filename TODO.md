@@ -6,8 +6,7 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 ## Next
 
 - [ ] **The event on top**: the darkroom is `YEAR/BATCH/DEVICE` now. Left:
-      devices in the settings, new batch for several devices, and a device
-      filter: steps 3 to 5 of
+      new batch for several devices, and a device filter: steps 4 and 5 of
       [event-first.md](docs/event-first.md). All are one release.
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development

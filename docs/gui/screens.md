@@ -185,11 +185,11 @@ and its button is the confirmation.
 
 ## Settings
 
-Darkroom, showroom and archive under "Folders", then "Cull with" and "Edit
-with" under "Programs". Each field has a hint, and its reason right under it. A
-wrong value keeps its text; the other values stay. It opens from the bar's
-Settings, and is the first screen when the app is not set up or a required
-setting has a problem: then there is no Back.
+Darkroom, showroom and archive under "Folders", "Your devices" under "Devices",
+then "Cull with" and "Edit with" under "Programs". Each field has a hint, and
+its reason right under it. A wrong value keeps its text; the other values stay.
+It opens from the bar's Settings, and is the first screen when the app is not
+set up or a required setting has a problem: then there is no Back.
 
 - **As you type**, after a short pause, the core is asked what is wrong. At the
   first setup, a field not yet touched and still empty shows nothing until Save
@@ -197,6 +197,8 @@ setting has a problem: then there is no Back.
 - **Problems block Save** (missing, overlapping, the darkroom is not a folder):
   pressing it shows them all and focuses the first. **Warnings do not**: a
   showroom or archive that is not there now, or a broken command.
+- **Your devices** is one line of names with commas between them, the main
+  device first. It may be empty. A wrong name, or one there twice, is a problem.
 - **Folders are full paths** (`~` allowed). Quotes around a pasted path and
   outer spaces are dropped.
 - **Looking for the showroom and archive** can take long on a network, so it is

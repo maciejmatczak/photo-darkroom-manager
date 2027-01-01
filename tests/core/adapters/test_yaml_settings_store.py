@@ -14,6 +14,7 @@ from photo_darkroom_manager.core.adapters.yaml_settings_store import (
     YamlSettingsStore,
 )
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.settings import Settings, TransferKind
 from photo_darkroom_manager.core.ports.settings_store import FILE, SettingsUnreadable
 
@@ -54,6 +55,7 @@ def test_a_round_trip_gives_back_every_setting(tmp_path: Path, roots: Roots) -> 
         cull_command=CommandTemplate("cull {folder}"),
         edit_command=CommandTemplate("edit {first_image_in_folder}"),
         transfer=TransferKind.RCLONE,
+        devices=DeviceNames("Camera, Phone"),
     )
     store.save(settings)
     assert store.load() == settings

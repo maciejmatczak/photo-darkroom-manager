@@ -25,6 +25,7 @@ def texts(roots):
         "cull_command": 'cull "{folder}"',
         "edit_command": "",
         "transfer": "builtin",
+        "devices": "Camera, Phone",
     }
 
 

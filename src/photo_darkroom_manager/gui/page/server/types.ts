@@ -163,6 +163,7 @@ export interface SettingTexts {
   cull_command: string;
   edit_command: string;
   transfer: string;
+  devices: string;
 }
 export interface NewBatchCreateRequest {
   devices: string[];

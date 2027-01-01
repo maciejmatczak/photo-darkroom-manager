@@ -182,6 +182,28 @@ def test_without_a_cull_command_there_is_no_cull_button(
 
 
 @pytest.mark.parametrize("stored", [SET_UP])
+def test_a_wrong_device_is_explained_at_its_field(
+    page: Page, camera: Path, config: Path
+) -> None:
+    open_settings(page)
+    devices = field(page, "Your devices")
+    expect(devices).to_have_value("")
+
+    devices.fill("Camera, a:b")
+    expect(page.get_by_role("alert")).to_contain_text('"a:b" cannot be used')
+    save(page)
+    expect(devices).to_be_focused()
+    expect(devices).to_have_attribute("aria-invalid", "true")
+    assert "devices" not in settings_in(config)
+
+    devices.fill("Camera, Phone")
+    expect(page.get_by_role("alert")).to_have_count(0)
+    save(page)
+    expect(page.get_by_role("region", name="Run")).to_contain_text("Settings saved")
+    assert settings_in(config)["devices"] == "Camera, Phone"
+
+
+@pytest.mark.parametrize("stored", [SET_UP])
 def test_leaving_with_typed_text_asks(page: Page, camera: Path, config: Path) -> None:
     page.get_by_role("button", name="Refresh").click()
     before = config.read_bytes()

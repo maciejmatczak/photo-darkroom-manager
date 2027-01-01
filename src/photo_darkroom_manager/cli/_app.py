@@ -37,7 +37,9 @@ from photo_darkroom_manager.core import (
     CommandTemplate,
     Core,
     DarkroomPath,
+    DeviceNames,
     Fingerprint,
+    InvalidName,
     NameChange,
     NoSuchFolder,
     NotReady,
@@ -69,7 +71,7 @@ EXIT_NOT_FOUND = 5
 EXIT_CANCELLED = 130
 
 ROOT_KEYS = ("darkroom", "showroom", "archive")
-CONFIG_KEYS = (*ROOT_KEYS, "cull_command", "edit_command", "transfer")
+CONFIG_KEYS = (*ROOT_KEYS, "devices", "cull_command", "edit_command", "transfer")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 
@@ -310,7 +312,7 @@ def _setting(settings: Settings | None, key: str) -> object:
     if settings is None:
         return "builtin" if key == "transfer" else None
     value = getattr(settings, key)
-    if isinstance(value, CommandTemplate):
+    if isinstance(value, CommandTemplate | DeviceNames):
         return value.text
     if isinstance(value, TransferKind):
         return value.value
@@ -386,7 +388,16 @@ def _parsed(key: str, text: str, cwd: Path) -> object:
             raise CliError(
                 EXIT_REFUSED, "invalid_value", f"{key}: must be one of: {choices}"
             ) from None
-    return CommandTemplate(text) if text.strip() else None
+    if not text.strip():
+        return None
+    if key == "devices":
+        devices = DeviceNames(text.strip())
+        try:
+            _ = devices.names
+        except InvalidName as wrong:
+            raise CliError(EXIT_REFUSED, "invalid_value", f"{key}: {wrong}") from None
+        return devices
+    return CommandTemplate(text)
 
 
 def _config_set(ctx: _Context) -> Reply:
@@ -422,6 +433,7 @@ def _config_set(ctx: _Context) -> Reply:
         cull_command=pick("cull_command"),
         edit_command=pick("edit_command"),
         transfer=pick("transfer") or TransferKind.BUILTIN,
+        devices=pick("devices"),
     )
     state = ctx.setup.store(settings)
     values = {k: _render.value_data(_setting(settings, k)) for k in changes}

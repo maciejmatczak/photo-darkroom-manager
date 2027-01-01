@@ -1,5 +1,5 @@
-"""The settings: the three areas, the two commands and the transfer, and
-when they are good enough to run.
+"""The settings: the three areas, the two commands, the transfer and the
+user's devices, and when they are good enough to run.
 
 Also what a typed setting means (``SettingTexts``): outer spaces are
 dropped, a folder also loses the quotes around a pasted path, and a folder
@@ -29,6 +29,7 @@ from enum import Enum
 from pathlib import Path
 
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.refusal import Refusal
 
 __all__ = [
@@ -195,6 +196,7 @@ class SettingTexts:
     cull_command: str = ""
     edit_command: str = ""
     transfer: str = "builtin"
+    devices: str = ""
 
 
 class NotReady(Refusal):
@@ -216,6 +218,8 @@ class Settings:
         cull_command: How to open a folder for culling; ``None``: disabled.
         edit_command: How to open a folder for editing; ``None``: disabled.
         transfer: How files are carried into the showroom and archive.
+        devices: The devices the user has, the main one first; ``None``: not
+            said.
     """
 
     darkroom: Path
@@ -224,6 +228,7 @@ class Settings:
     cull_command: CommandTemplate | None = None
     edit_command: CommandTemplate | None = None
     transfer: TransferKind = TransferKind.BUILTIN
+    devices: DeviceNames | None = None
 
     def overlaps(self) -> dict[str, str]:
         """The areas that are the same folder as, or inside, an earlier one;
