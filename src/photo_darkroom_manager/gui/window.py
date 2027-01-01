@@ -4,9 +4,10 @@ Promises: the server lives exactly as long as the window. Closing it during a
 run asks first, through the server (``RunningServer.closing``): the page shows
 the question, and closing a second time means yes, so a page that does not
 answer cannot keep the window. The program ends when the window has closed,
-after the file a run is on. The browser engine runs in private mode, so it
-keeps no profile: pywebview gives it a temporary folder and deletes it when
-the window closes.
+after the file a run is on. The server asks the window for a folder
+(``RunningServer.folders``) and gets the system's folder dialog. The browser
+engine runs in private mode, so it keeps no profile: pywebview gives it a
+temporary folder and deletes it when the window closes.
 """
 
 from __future__ import annotations
@@ -14,12 +15,14 @@ from __future__ import annotations
 import os
 import sys
 import threading
+from pathlib import Path
 
 import structlog
 import webview
 
 from photo_darkroom_manager.core import configure_logging
 from photo_darkroom_manager.server import RunningServer, start_server
+from photo_darkroom_manager.server.folder_chooser import AskForFolder
 
 __all__ = ["main"]
 
@@ -50,6 +53,7 @@ def _show_window() -> None:
         )
         assert window is not None  # None only once the loop has started
         _ask_before_closing(window, server)
+        server.folders.ask_with = _folder_dialog(window)
         webview.start(private_mode=True)
     finally:
         server.stop()
@@ -70,6 +74,18 @@ def _ask_before_closing(window: webview.Window, server: RunningServer) -> None:
 
     window.events.closing += closing
     server.closing.close_window = window.destroy
+
+
+def _folder_dialog(window: webview.Window) -> AskForFolder:
+    """The system's folder dialog, owned by *window*."""
+
+    def ask(start: Path | None) -> str | None:
+        chosen = window.create_file_dialog(
+            webview.FileDialog.FOLDER, directory=str(start) if start else ""
+        )
+        return str(chosen[0]) if chosen else None
+
+    return ask
 
 
 def _give_output_somewhere_to_go() -> None:

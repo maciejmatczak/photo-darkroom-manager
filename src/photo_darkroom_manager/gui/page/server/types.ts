@@ -81,11 +81,21 @@ export interface AreaFolder {
   there: boolean | null;
   problem: string | null;
 }
+export interface AreaLook {
+  problem: string | null;
+  warning: string | null;
+}
 export interface BatchWhereabouts {
   path: string;
   album: AreaFolder;
   archive_folder: AreaFolder;
   album_shared_with: string[];
+}
+export interface ChooseFolderRequest {
+  text: string;
+}
+export interface ChosenFolderReply {
+  path: string | null;
 }
 export interface ClashFileRequest {
   path: string;
@@ -133,6 +143,18 @@ export interface ValidationError {
 export interface LeftAlone {
   file: string;
   reason: string;
+}
+export interface LookRequest {
+  area: "showroom" | "archive";
+  texts: SettingTexts;
+}
+export interface SettingTexts {
+  darkroom: string;
+  showroom: string;
+  archive: string;
+  cull_command: string;
+  edit_command: string;
+  transfer: string;
 }
 export interface NewBatchCreateRequest {
   device: string;
@@ -271,6 +293,33 @@ export interface TidyReport {
   left_alone: LeftAlone[];
   log: string | null;
   changed: string[];
+}
+export interface SaveSettingsReply {
+  saved: boolean;
+  problems: {
+    [k: string]: string;
+  };
+  warnings: {
+    [k: string]: string;
+  };
+  darkroom_changed: boolean;
+  kept_copy: string | null;
+}
+export interface SettingsFormReply {
+  texts: SettingTexts;
+  checked: TextsChecked;
+  stored: boolean;
+  file: string;
+  unreadable: string | null;
+  can_choose_folder: boolean;
+}
+export interface TextsChecked {
+  problems: {
+    [k: string]: string;
+  };
+  warnings: {
+    [k: string]: string;
+  };
 }
 export interface SetupState {
   ready: boolean;

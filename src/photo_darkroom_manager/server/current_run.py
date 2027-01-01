@@ -207,6 +207,12 @@ class CurrentRun:
             if run and run.id == run_id and run.phase != "running":
                 self._followed = None
 
+    def forget_ended(self) -> None:
+        """Forget the followed run if it has ended."""
+        with self._lock:
+            if self._followed and self._followed.phase != "running":
+                self._followed = None
+
     def wait_until_ended(self) -> None:
         """Block until no run is under way."""
         with self._lock:

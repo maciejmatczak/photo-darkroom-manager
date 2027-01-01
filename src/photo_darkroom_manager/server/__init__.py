@@ -27,6 +27,7 @@ from photo_darkroom_manager.server.api import create_api, describe_api
 from photo_darkroom_manager.server.closing import Closing
 from photo_darkroom_manager.server.current_core import CurrentCore
 from photo_darkroom_manager.server.current_run import CurrentRun
+from photo_darkroom_manager.server.folder_chooser import FolderChooser
 
 __all__ = ["BUILT_PAGE", "RunningServer", "describe_api", "start_server"]
 
@@ -47,6 +48,7 @@ class RunningServer:
         access: Access,
         runs: CurrentRun,
         closing: Closing,
+        folders: FolderChooser,
     ) -> None:
         host, port = listening.getsockname()
         self.address = f"http://{host}:{port}"
@@ -56,6 +58,8 @@ class RunningServer:
         """The run followed for the page."""
         self.closing = closing
         """Whether the window may close; the window asks it."""
+        self.folders = folders
+        """The folder dialog; the window says how to show it."""
         self._thread = threading.Thread(
             target=server.run,
             kwargs={"sockets": [listening]},
@@ -98,7 +102,8 @@ def start_server(
     access = Access()
     runs = CurrentRun()
     closing = Closing(runs)
-    api = create_api(CurrentCore(setup), runs, closing, access, page)
+    folders = FolderChooser()
+    api = create_api(CurrentCore(setup), runs, closing, access, page, folders)
     # Bound here, so the port is known and nothing can take it in between.
     listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listening.bind((HOST, 0))
@@ -113,6 +118,6 @@ def start_server(
             timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
         )
     )
-    running = RunningServer(server, listening, access, runs, closing)
+    running = RunningServer(server, listening, access, runs, closing, folders)
     running._start_and_wait_until_answering()
     return running
