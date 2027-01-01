@@ -1,0 +1,101 @@
+/*
+ * Design values: colours, type and corners, for light and dark, taken from
+ * docs/gui/mockup.html. Dark follows Windows, through light-dark().
+ * Only this file names a colour; blocks and screens use these names.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn-svelte/tailwind.css";
+
+/* The blocks are not under this file, so Tailwind is told where to look. */
+@source "../blocks";
+@source "../screens";
+@source "../App.svelte";
+
+:root {
+  color-scheme: light dark;
+
+  --background: light-dark(#fff, #1b1819);
+  --foreground: light-dark(#1d1a1b, #f1ecea);
+  --muted-foreground: light-dark(#6a6263, #aea4a3);
+  --border: light-dark(#e3dedc, #383233);
+  --muted: light-dark(#f5f2f0, #262122);
+  --accent: light-dark(#ebe6e3, #312b2c);
+  --primary: light-dark(#1d1a1b, #f1ecea);
+  --primary-foreground: light-dark(#fff, #1b1819);
+
+  --darkroom: light-dark(#b8321a, #ff8a6b);
+  --showroom: light-dark(#8a5a00, #e9bd5b);
+  --archive: light-dark(#2f6172, #8cc0d2);
+  --on-area: light-dark(#fff, #1b1819);
+
+  /* The bar at the top is dark in both. */
+  --bar: #2a2526;
+  --bar-foreground: #f3eeec;
+  --bar-border: #544b4c;
+  --bar-hover: #3a3334;
+  --bar-ink: #ff8a6b;
+
+  /* The names shadcn-svelte's blocks also ask for. */
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --destructive: var(--darkroom);
+  --input: var(--border);
+  --ring: var(--darkroom);
+}
+
+@theme inline {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-darkroom: var(--darkroom);
+  --color-showroom: var(--showroom);
+  --color-archive: var(--archive);
+  --color-on-area: var(--on-area);
+  --color-bar: var(--bar);
+  --color-bar-foreground: var(--bar-foreground);
+  --color-bar-border: var(--bar-border);
+  --color-bar-hover: var(--bar-hover);
+  --color-bar-ink: var(--bar-ink);
+
+  /* Below "wide" buttons drop their words; below "mid" a row takes two lines. */
+  --breakpoint-mid: 831px;
+  --breakpoint-wide: 1181px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans text-[15px];
+  }
+}

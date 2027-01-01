@@ -64,6 +64,26 @@ jobs:
       - name: ty check
         run: uv run ty check
 
+  imports:
+    name: Import contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Sync dev dependencies
+        run: uv sync --group dev
+
+      - name: lint-imports
+        run: uv run lint-imports
+
   test:
     name: Test
     runs-on: ubuntu-latest
@@ -83,3 +103,42 @@ jobs:
 
       - name: pytest
         run: uv run pytest
+
+  click-through:
+    name: Click-through
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/photo_darkroom_manager/gui/page/package-lock.json
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Build page
+        run: |
+          npm ci
+          npm run build
+        working-directory: src/photo_darkroom_manager/gui/page
+
+      - name: Sync dev dependencies
+        run: uv sync --group dev
+
+      - name: Click through in the runner's Chrome
+        env:
+          DARKROOM_BROWSER: chrome
+        run: uv run pytest click_through
+
+  package:
+    name: Package
+    uses: ./.github/workflows/package.yml
