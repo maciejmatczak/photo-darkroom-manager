@@ -68,7 +68,8 @@ class Failure:
 
 @dataclass(frozen=True)
 class LeftAlone:
-    """A file a recipe will not place, and why; never guessed."""
+    """A file a recipe will not place, or the folder of several, and why;
+    never guessed."""
 
     file: DarkroomPath
     reason: str

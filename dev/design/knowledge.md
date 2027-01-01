@@ -16,15 +16,30 @@ Owner: `domain/darkroom.py`
 
 | Knowledge | Kind |
 | --- | --- |
-| The layout is `DEVICE/YEAR/BATCH` | Rule |
+| The layout is `YEAR/BATCH/DEVICE` | Rule |
 | A folder's kind follows from its position and its name. Anything that breaks the layout is unrecognised, never guessed | Rule |
 | `PUBLISH`, `PHOTOS` and `VIDEOS` count in any letter case, and an existing one is used as it is spelled | Rule |
-| `PUBLISH` counts only directly in a batch; `PHOTOS` and `VIDEOS` also in its subfolders | Rule |
+| `PUBLISH` counts only directly in a device's folder; `PHOTOS` and `VIDEOS` also in its subfolders | Rule |
+| One of these three directly in a batch is unrecognised: it belongs in a device's folder | Rule |
 | A batch sits in the year folder of its date; under another year it is not a batch | Rule |
-| The devices are the folders at the top of the darkroom | Policy |
+| A folder in a batch is a device's when the settings name that device. Any other is a project folder | Policy |
+| While the settings name no device, every folder in a batch is a device's | Policy |
 | A device may not be called `PUBLISH`, `PHOTOS` or `VIDEOS` | Rule |
-| A new batch gets a `PUBLISH` folder | Policy |
+| A new device's folder gets a `PUBLISH` folder | Policy |
 | A path is refused when it leads out of the darkroom; creating a batch also follows links to check it | Rule |
+
+**Why the event is on top.** A photo has an event and a device, and folders can
+put only one first. The event is what gets named and renamed: with devices on
+top, one event would be a batch to create and rename for each device. The price
+is that other devices are in the way of the main camera's work. The app's
+[device filter](gui/screens.md#one-device-alone) solves that.
+
+**Any other way to see things is a view in the app.** If a view is missing, add
+it there; don't move the folders.
+
+**A project folder** belongs to another program, like a video project. It is
+shown, counted as one, and archived with its batch. Nothing in it is tidied,
+published, culled or edited.
 
 A folder is named to the core by its path inside the darkroom
 (`domain/darkroom_path.py`). The same id works in the window, on the command
@@ -36,19 +51,36 @@ Owner: `domain/batch.py`
 
 | Knowledge | Kind |
 | --- | --- |
-| A batch is a device, a date and an optional title | Rule |
+| A batch is one event, for all devices: a date and an optional title | Rule |
 | Its name is `YYYY-MM[-DD][ title]`, built and read back in one place | Format |
 | A title holds letters of any language, digits, spaces, hyphens and underscores | Policy |
 | A typed title is stored in composed Unicode form, so one title always makes one name | Rule |
-| Renaming never changes the device | Rule |
+| A device's name must work as a folder's name on every system | Rule |
+
+Files directly in a batch have no device (`domain/no_device.py`). They are
+counted, shown and left to the user: no action moves them, as nobody can say
+whose they are.
+
+## The user's devices
+
+Owner: `domain/device_names.py`
+
+| Knowledge | Kind |
+| --- | --- |
+| They are one line of names with commas between them, each there once | Format |
+| The first is the main device | Policy |
+| A list with a wrong name in it is refused, never partly used | Rule |
+
+Guessing what a wrong list means would turn a device's folder into a project
+folder, or the other way round, and then the wrong things would move.
 
 ## Showroom and archive layout
 
 | Knowledge | Kind | Owner |
 | --- | --- | --- |
 | A batch is published to the album `YEAR/ALBUM`, named after the batch | Policy | `domain/showroom.py` |
-| Batches of several devices with one name share one album, with no folder per device | Rule | `domain/showroom.py` |
-| A batch is archived at `YEAR/BATCH/DEVICE`, and everything in it keeps its folders | Rule | `domain/archive.py` |
+| A batch's devices share its album, with no folder per device | Rule | `domain/showroom.py` |
+| A batch is archived at `YEAR/BATCH`, and the folders in it stay as they are | Rule | `domain/archive.py` |
 
 An album has no device folders so that it can be looked at as one folder. The
 price is that two devices can want the same file name; that is a clash for the
@@ -71,6 +103,7 @@ Owner: `domain/tidy_recipe.py`
 
 | Knowledge | Kind |
 | --- | --- |
+| Only what is in a device's folder is tidied | Rule |
 | A photo belongs in `PHOTOS` and a video in `VIDEOS`, in the folder it is in | Policy |
 | In the wrong one of the two, it goes to the sibling | Policy |
 | Every subfolder gets `PHOTOS` and `VIDEOS` of its own, also one inside a bucket | Policy |
@@ -87,8 +120,8 @@ Owner: `domain/publish_recipe.py`
 
 | Knowledge | Kind |
 | --- | --- |
-| The files directly in `PUBLISH` are published; folders in it are left alone | Policy |
-| Two files in `PUBLISH` whose names are the same are both left alone | Rule |
+| The files directly in a device's `PUBLISH` are published; folders in it are left alone | Policy |
+| Files that go to the album in one run and have the same name are all left alone, also when they are from two devices | Rule |
 | A showroom file with the same name and the same content is already published; with other content it is a clash | Rule |
 
 ## The folder tree
@@ -100,6 +133,8 @@ Owner: `domain/folder_view.py`
 | What each kind of folder allows (open, tidy, rename, ...) depends on its kind only, never on its state | Rule |
 | How counts add up the tree; `PUBLISH` adds nothing above itself | Rule |
 | An unrecognised folder can only be opened, and has no counts | Policy |
+| A project folder can only be opened and archived. It is one entry, with the counts of all it holds | Policy |
+| Cull and edit are for a device's folder and below, not for a batch: a program opens one folder of photos | Policy |
 
 Kind, not state: a rule such as "nothing to publish" would need the disk
 watched to stay true.
@@ -122,7 +157,7 @@ These are explained in [changing-files.md](changing-files.md).
 
 | Knowledge | Kind | Owner |
 | --- | --- | --- |
-| The three areas are required; the cull and edit commands are not | Rule | `domain/settings.py` |
+| The three areas are required; the devices and the cull and edit commands are not | Rule | `domain/settings.py` |
 | No area is inside another or the same folder as another | Rule | `domain/settings.py` |
 | The darkroom must be there to start; the showroom and archive only when needed | Rule | `domain/settings.py` |
 | Cull and edit are off until their command is set | Rule | `application/overview.py` for what is offered, `application/opening.py` as a guard |

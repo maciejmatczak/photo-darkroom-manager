@@ -81,7 +81,7 @@
   --color-bar-ink: var(--bar-ink);
 
   /* Below "wide" buttons drop their words; below "mid" a row takes two lines. */
-  --breakpoint-mid: 831px;
+  --breakpoint-mid: 867px;
   --breakpoint-wide: 1181px;
 
   --radius-sm: 4px;

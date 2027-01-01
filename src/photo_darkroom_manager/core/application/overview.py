@@ -7,9 +7,11 @@ the sums out again (``FolderView.replaced``).
 
 Promises: nothing is changed, and no run lock is taken. A folder that is
 not part of the layout is shown by name and kind only: it is never
-walked into, and has no counts. Photos, videos, sidecars, other files and
-all files are counted directly in a folder and, in ``total``, below it;
-so are the untidy photos and videos of a batch and the folders in it.
+walked into, and has no counts. A project folder is one entry with the counts
+of all it holds: the folders in it are the other program's business. Photos,
+videos, sidecars, other files and all files are counted directly in a folder
+and, in ``total``, below it; so are the untidy photos and videos of a device
+folder and those in it.
 A folder that cannot be read counts as empty. ``actions`` answers from
 the kind and the settings only, never from the disk, so it is cheap to
 ask when drawing menus; whether the showroom or archive is reachable is
@@ -22,8 +24,6 @@ from pathlib import Path
 
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
-    folder_kind,
-    kind_of_child,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import (
@@ -77,7 +77,7 @@ class Overview:
         """
         path = self._darkroom.spelled_as_on_disk(path)
         self._darkroom.require_folder(path)
-        return self._view(path, folder_kind(path))
+        return self._view(path, self._darkroom.kind_of(path))
 
     def actions(self, folder: FolderView) -> frozenset[Action]:
         """What the user can do to *folder*: what its kind allows, less
@@ -93,21 +93,21 @@ class Overview:
         if kind is FolderKind.UNRECOGNISED:
             return FolderView.of(path, kind, None)
         folder = self._darkroom.on_disk(path)
+        if kind is FolderKind.PROJECT:
+            return FolderView.of(path, kind, _count_all(folder))
         children = tuple(
-            self._view(DarkroomPath(path / name), kind_of_child(kind, name))
+            self._view(
+                DarkroomPath(path / name), self._darkroom.kind_of_child(kind, name)
+            )
             for name in _subfolder_names(folder)
         )
         return FolderView.of(
             path,
             kind,
             _count(folder),
-            untidy_here=self._untidy_here(path, kind),
+            untidy_here=self.recipe.untidy_media_in(path),
             children=children,
         )
-
-    def _untidy_here(self, path: DarkroomPath, kind: FolderKind) -> int:
-        in_a_batch = kind in (FolderKind.BATCH, FolderKind.BUCKET, FolderKind.SUBFOLDER)
-        return self.recipe.untidy_media_in(path) if in_a_batch else 0
 
 
 def _subfolder_names(folder: Path) -> list[str]:
@@ -115,6 +115,11 @@ def _subfolder_names(folder: Path) -> list[str]:
         return sorted(p.name for p in folder.iterdir() if p.is_dir())
     except OSError:
         return []
+
+
+def _count_all(folder: Path) -> Counts:
+    """What is in *folder* and everywhere below it."""
+    return sum((_count(below) for below, _, _ in folder.walk()), Counts())
 
 
 def _count(folder: Path) -> Counts:

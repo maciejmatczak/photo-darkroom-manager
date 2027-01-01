@@ -6,7 +6,7 @@ The parts between the core and the screen, and the one job of each.
 | --- | --- | --- |
 | `server/current_run.py` | Runs a changing use case on its own thread; remembers its progress, the stop request and the result | Decide whether a run may start |
 | The rest of `server/` | Translates a request into a core call, and the answer into JSON | Decide anything about photos |
-| The page, `gui/page/` | Draws the screens; remembers open folders, filter and search | Build paths, or judge what is allowed |
+| The page, `gui/page/` | Draws the screens; remembers open folders, device, filter and search | Build paths, or judge what is allowed |
 | The window, `gui/window.py` | Starts the server, shows the page, stops the server on closing | Do anything else |
 
 ## Rules
@@ -51,7 +51,7 @@ Each module of `server/` says in its docstring what it knows.
 | `design/` | Design values: colours, sizes, spacing |
 | `blocks/` | Building blocks: button, dialog, section, tree row |
 | `screens/` | The tree, one batch, preview, run, result, settings |
-| `tree/` | What the tree and a batch show: order, filters, buttons |
+| `tree/` | What the tree and a batch show: one device alone, order, filters, buttons |
 | `actions/` | One file per action, with its words and requests; the session and the screens know none of them |
 | `server/` | Talking to the server; holds the generated types |
 

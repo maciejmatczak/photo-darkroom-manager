@@ -1,5 +1,6 @@
 <!--
-  The tree: the whole darkroom with its totals, filters and search. It keeps
+  The tree: the darkroom, or what one device has in it, with its totals,
+  filters and search. It keeps
   what is open, filtered and searched for while the darkroom is read again.
 -->
 <script lang="ts">
@@ -23,19 +24,23 @@
   import { Input } from "$blocks/input";
   import { Notice } from "$blocks/notice";
   import { TreeHeading, TreeRow } from "$blocks/tree";
+  import DeviceSwitch from "$screens/DeviceSwitch.svelte";
   import { refreshAction } from "$screens/refresh-action";
   import { settingsAction } from "$screens/settings-action";
   import type { FolderWithActions } from "$server/types";
+  import { deviceView } from "$tree/device-view";
   import { darkroomTotals } from "$tree/folders";
   import { foldersWithContent } from "$tree/open-folders";
   import { isNarrowed, treeRows, type Filter, type Row } from "$tree/rows";
   import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
-  import { foldersDownTo } from "$tree/batch-page";
   import { movedChoices } from "$tree/open-folders";
 
   let {
     darkroom,
+    devices,
+    device,
+    onDevice,
     reading,
     problem,
     whereabouts,
@@ -47,6 +52,11 @@
     onSettings,
   }: {
     darkroom: FolderWithActions;
+    /** The devices to choose from. */
+    devices: string[];
+    /** The one whose folders are shown; `null`: all. */
+    device: string | null;
+    onDevice: (device: string | null) => void;
     reading: boolean;
     problem: string;
     whereabouts: Whereabouts;
@@ -66,24 +76,28 @@
   }
 
   /**
-   * Show the row of the folder at *path*: open the folders above it, and clear
-   * the filter and the search if they hide it. Returns whether they were
-   * cleared. The rest stays as it was.
+   * Show the row of the batch at *path*: open its year, and clear the filters
+   * and the search if they hide it. Returns whether they were cleared. The
+   * rest stays as it was.
    */
   export async function reveal(path: string): Promise<boolean> {
-    const above = foldersDownTo(darkroom, path).slice(0, -1);
-    for (const folder of above) {
-      choices.set(folder.path, true);
-      closedWhileNarrowed.delete(folder.path);
-    }
+    const year = path.slice(0, path.lastIndexOf("/"));
+    choices.set(year, true);
+    closedWhileNarrowed.delete(year);
     await tick();
+    const rowOfBatch = () =>
+      rows.find(
+        ({ folder }) => (folder.joined?.batch ?? folder).path === path,
+      );
     let cleared = false;
-    if (!rows.some((row) => row.folder.path === path) && narrowed) {
-      clearNarrowing();
+    for (const clear of [clearNarrowing, () => onDevice(null)]) {
+      if (rowOfBatch()) break;
+      clear();
       cleared = true;
       await tick();
     }
-    showRow(path);
+    const row = rowOfBatch();
+    if (row) showRow(row.folder.path);
     return cleared;
   }
 
@@ -111,9 +125,10 @@
 
   const criteria = $derived({ filter, search });
   const narrowed = $derived(isNarrowed(criteria));
-  const totals = $derived(darkroomTotals(darkroom));
+  const view = $derived(deviceView(darkroom, device));
+  const totals = $derived(darkroomTotals(view.darkroom));
   const rows = $derived(
-    treeRows(darkroom, { criteria, reversed, choices, closedWhileNarrowed }),
+    treeRows(view.darkroom, { criteria, reversed, choices, closedWhileNarrowed }),
   );
 
   function toggle({ folder, open, aboveMatch }: Row) {
@@ -124,7 +139,7 @@
 
   function setAll(open: boolean) {
     closedWhileNarrowed.clear();
-    for (const folder of foldersWithContent(darkroom)) {
+    for (const folder of foldersWithContent(view.darkroom)) {
       choices.set(folder.path, open);
       if (!open && narrowed) closedWhileNarrowed.add(folder.path);
     }
@@ -133,6 +148,11 @@
   function filterBy(next: Filter | null) {
     closedWhileNarrowed.clear();
     filter = next;
+  }
+
+  function viewDevice(next: string | null) {
+    closedWhileNarrowed.clear();
+    onDevice(next);
   }
 
   function clearNarrowing() {
@@ -168,7 +188,7 @@
   const FILTERS = [
     { key: "untidy", label: "Untidy", icon: BrushCleaning, tone: "darkroom" },
     { key: "publish", label: "To publish", icon: Upload, tone: "showroom" },
-    { key: "odd", label: "Not a batch", icon: TriangleAlert, tone: undefined },
+    { key: "odd", label: "Not recognised", icon: TriangleAlert, tone: undefined },
   ] as const;
 </script>
 
@@ -181,27 +201,32 @@
   <Count icon={Video} value={totals.videos} label="videos" />
   <Count icon={BrushCleaning} value={totals.untidy} label="untidy photos and videos" />
   <Count icon={Upload} value={totals.toPublish} label="files to publish" />
-  <div class="ml-auto flex flex-wrap items-center gap-2 max-mid:ml-0">
-    {#each FILTERS as { key, label, icon, tone } (key)}
-      <FilterChip
-        {icon}
-        {label}
-        {tone}
-        count={totals.matching[key]}
-        pressed={filter === key}
-        onclick={() => filterBy(filter === key ? null : key)}
+  <div class="flex w-full flex-wrap items-center justify-between gap-x-5 gap-y-3">
+    {#if devices.length}
+      <DeviceSwitch {devices} {device} onDevice={viewDevice} />
+    {/if}
+    <div class="ml-auto flex flex-wrap items-center gap-2 max-mid:ml-0">
+      {#each FILTERS as { key, label, icon, tone } (key)}
+        <FilterChip
+          {icon}
+          {label}
+          {tone}
+          count={totals.matching[key]}
+          pressed={filter === key}
+          onclick={() => filterBy(filter === key ? null : key)}
+        />
+      {/each}
+      <Input
+        type="search"
+        class="w-42"
+        placeholder={device === null ? "Batch or device" : "Batch"}
+        aria-label={device === null ? "Find a batch or device" : "Find a batch"}
+        bind:value={() => search, (value) => {
+          closedWhileNarrowed.clear();
+          search = value;
+        }}
       />
-    {/each}
-    <Input
-      type="search"
-      class="w-42"
-      placeholder="Find a batch"
-      aria-label="Find a batch"
-      bind:value={() => search, (value) => {
-        closedWhileNarrowed.clear();
-        search = value;
-      }}
-    />
+    </div>
   </div>
 </section>
 {#if problem}
@@ -214,8 +239,8 @@
   {#if !darkroom.children.length}
     <Notice title="The darkroom is empty">
       <p>
-        Begin with a batch: press New batch, copy your photos into it, then press
-        Refresh.
+        Begin with a batch: press New batch, copy your photos into its device's
+        folder, then press Refresh.
       </p>
     </Notice>
   {:else}
@@ -231,11 +256,27 @@
         {onOpenBatch}
       />
     {:else}
-      <Notice title="No batch matches">
-        <Button variant="outline" onclick={clearNarrowing}>
-          Show everything
+      {#if narrowed}
+        <Notice title="Nothing matches">
+          <Button variant="outline" onclick={clearNarrowing}>
+            Show everything
+          </Button>
+        </Notice>
+      {/if}
+    {/each}
+    {#if device !== null && !view.found && !narrowed}
+      <Notice title="No batch has {device} yet">
+        <Button variant="outline" onclick={() => viewDevice(null)}>
+          Show all devices
         </Button>
       </Notice>
-    {/each}
+    {/if}
+    {#if view.hidden}
+      <p class="text-muted-foreground px-5 py-3.5 text-sm max-mid:px-3">
+        {view.hidden === 1
+          ? `1 batch without ${device} is hidden.`
+          : `${view.hidden} batches without ${device} are hidden.`}
+      </p>
+    {/if}
   {/if}
 </main>

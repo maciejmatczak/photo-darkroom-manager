@@ -27,6 +27,11 @@ The settings screen opens. Give it your three folders: the **darkroom**, the
 **showroom** and the **archive** ([what they are](idea.md#three-places)). They
 must be separate, none inside another, and the darkroom must exist.
 
+Name **your devices**, with commas between them and your main one first:
+`Camera, Phone`. Any other folder in a batch is then a
+[project folder](idea.md#a-batch). If you name none, every folder in a batch is
+taken for a device's.
+
 Optionally, say which programs **Cull with** and **Edit with** start. Write the
 command with quotes around parts that hold spaces:
 

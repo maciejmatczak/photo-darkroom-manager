@@ -14,6 +14,9 @@ import type {
   FolderRequest,
   FolderWithActions,
   LookRequest,
+  AddDevicesRequest,
+  AddDevicesRunRequest,
+  KnownDevices,
   NewBatchCreateRequest,
   NewBatchPreviewReply,
   NewBatchReply,
@@ -151,6 +154,12 @@ export const previewNewBatch = (request: NewBatchRequest) =>
   send<NewBatchPreviewReply>("/api/new-batch/preview", request);
 export const createBatch = (request: NewBatchCreateRequest) =>
   send<NewBatchReply>("/api/new-batch/create", request);
+export const readKnownDevices = () =>
+  ask<KnownDevices>("/api/new-batch/devices");
+export const previewAddDevices = (request: AddDevicesRequest) =>
+  send<NewBatchPreviewReply>("/api/add-devices/preview", request);
+export const addDevices = (request: AddDevicesRunRequest) =>
+  send<NewBatchReply>("/api/add-devices/run", request);
 
 export const previewRename = (request: RenameRequest) =>
   send<RenamePreviewReply>("/api/rename/preview", request);

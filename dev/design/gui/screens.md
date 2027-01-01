@@ -26,24 +26,47 @@ no sense, and every action needed a selection.
 
 ## The tree
 
-One row per folder, with its counts, then the actions of the three areas.
+One row per folder, with its counts, then the actions of the three areas. A
+batch's row has the name, so it renames and adds devices. Its tidy, publish and
+archive work on all its devices, as one run.
 
 - Rows are ordered by name. Clicking the heading reverses that.
-- Filters keep batches that are untidy or have something to publish, or folders
-  that are not batches. Search is by name. Both hide rows and never move them.
-- Devices and years start open, batches closed. What you open stays open when a
+- Filters keep what is untidy, has something to publish or is not recognised.
+  Search finds batches and the folders in them by name. Both hide rows and never
+  move them.
+- Years and batches start open, devices closed. What you open stays open when a
   part of the tree is read again, but not between starts.
-- A folder that is not a batch stays in its place, marked, with what is wrong
+- A folder that is not recognised stays in its place, marked, with what is wrong
   and only the open button.
+- A project folder has an icon of its own and cannot be opened up in the tree.
+- A batch's row says how many photos and videos lie directly in it, in no
+  device's folder.
 - Tidy counts photos and videos, publish counts the files directly in
   `PUBLISH`; the tooltip says which.
+
+### One device alone
+
+A button for each device and one for all, above the tree. It starts at the main
+device, or at all when the settings name none. With a device chosen, nothing of
+another device is in the tree, so no click can reach it.
+
+- **A batch and the device's folder are one row**, with the batch's name.
+  Rename, add device and the album are the batch's; everything else is the
+  device's. The rename dialog names every device it covers.
+- Batches without the device are hidden, and a line under the tree says how
+  many. So are project folders. A folder that is not recognised still shows, as
+  it may be anyone's.
+- Totals, filters and search count only what is shown.
+- **A batch's page** does the same. It names what is hidden, and "Show all
+  devices" shows it until you leave the page.
+- **Archive** says which folders of the batch stay in the darkroom.
 
 ## One batch
 
 The same information and buttons as its row, larger, with its folders as tree
-rows. It also names the devices that share its album, and says when `PUBLISH`
-still holds files. Back (the button, Escape or the mouse's back button) returns
-to the tree as it was left.
+rows, to work on one device alone. It says when a `PUBLISH` still holds files.
+Back (the button, Escape or the mouse's back button) returns to the tree as it
+was left.
 
 The buttons for the album and the archive folder are faded, with the reason,
 when the folder is not there or its area cannot be reached. This is asked beside
@@ -67,6 +90,9 @@ One choice covers all clashes.
   be opened. After choosing replace, the main button looks different and names
   both numbers: "Publish 8 files, replace 2". With only clashes there is no main
   button until replace is chosen.
+- **Publish** names the other devices that share the album.
+- **For a whole batch** the previews name its devices, and show each file with
+  the device it is in.
 - **Archive** also lists what blocks it. It warns above the main button when
   files in `PUBLISH` would go to the archive.
 
@@ -86,28 +112,36 @@ later, means "Stop and close".
 
 **When the plan changed** since the preview, the new preview is shown.
 
-**After archiving a whole batch** from its page you are back in the tree.
+**After archiving a device** from its batch's page you are on that page again.
+You are in the tree when nothing is left of the batch, or when the page showed
+that device alone: it must not turn into another device's page under your hand.
 
 ## New batch and rename
 
 Each is one step, so the dialog shows what will happen and its button is the
 confirmation.
 
-- **New batch** offers the known devices, or "Another" with a text field. From a
-  device's row that device is chosen; from the top bar none is, unless there is
-  only one. The date starts as today. It shows the path that will be made, and
-  says when it makes a new device.
-- **Rename** is filled in with the batch's name. Emptying the title removes it.
-  It shows the old and the new path.
+- **New batch** makes a new one, with today's date filled in, or takes an
+  existing one from a list. "Add device", on a batch, opens it with that batch
+  chosen.
+- **Devices are boxes to tick**, and "Another" has a text field. For a new batch
+  the device the tree shows is ticked, else the main one. What a batch has
+  already stays ticked. Each folder that will be made is shown, with a note when
+  a device is new.
+- **Typing the name of a batch that exists** is not refused: the dialog turns
+  into "Add devices" and says so.
+- **Rename** is filled in with the batch's name and names the devices it covers.
+  Emptying the title removes it. It shows the old and the new path, and says
+  when an album or archive folder keeps the old name.
 - **As you type**, after a short pause, the core is asked. Its reason appears at
   the field, but not at one that is untouched and empty.
 - **The button acts on the fields as they are.** If the answer brings a note
-  about a new device that was not shown yet, it must be pressed again.
+  that was not shown yet, it must be pressed again.
 - **If something is in the way**, such as a run or a folder held open, the
   dialog says so and keeps what was typed.
 - **Afterwards** a new batch's page opens, and a renamed row is shown with its
-  folders still open. A filter or search that would hide it is cleared, and the
-  line at the bottom says so.
+  folders still open. A filter, search or chosen device that would hide it is
+  cleared, and the line at the bottom says so.
 - Escape, Cancel and the mouse's back button close the dialog only.
 
 ## Settings
@@ -121,6 +155,8 @@ problem; then there is no Back. What counts as wrong is in
 - **Problems block Save:** pressing it shows them all and goes to the first.
   Warnings do not.
 - At the first setup, an untouched empty field says nothing until Save.
+- **Your devices** is one line of names, the main one first. Its hint says what
+  becomes of other folders in a batch.
 - **Choose…** opens the system's folder dialog. A browser has no such button.
 - **Transfer has no field.** A file that asks for one this version cannot do
   gets a button to use the built-in one.

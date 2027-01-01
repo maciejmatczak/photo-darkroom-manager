@@ -14,10 +14,14 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { createActing, type Failed } from "$actions/acting";
-  import { archive } from "$actions/archive";
+  import { archiving } from "$actions/archive";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
-  import { devicesOf, newBatchForm, startingFields } from "$actions/new-batch";
-  import { loadRename } from "$actions/rename";
+  import {
+    newBatchForm,
+    startingFields,
+    type NewBatchFields,
+  } from "$actions/new-batch";
+  import { loadRename, type RenameFields } from "$actions/rename";
   import { publishing } from "$actions/publish";
   import { SettingsForm } from "$actions/settings-form.svelte";
   import { savedLine } from "$actions/settings-words";
@@ -26,20 +30,24 @@
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Notice } from "$blocks/notice";
-  import BatchNameDialog from "$screens/BatchNameDialog.svelte";
   import BatchScreen from "$screens/BatchScreen.svelte";
+  import NewBatchDialog from "$screens/NewBatchDialog.svelte";
+  import RenameDialog from "$screens/RenameDialog.svelte";
   import Runs from "$screens/Runs.svelte";
   import SettingsScreen from "$screens/SettingsScreen.svelte";
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
   import type {
     FolderWithActions,
+    KnownDevices,
     SaveSettingsReply,
     SetupState,
   } from "$server/types";
-  import { foldersDownTo } from "$tree/batch-page";
+  import { besides, foldersDownTo } from "$tree/batch-page";
+  import { devicesToView, joinedWith } from "$tree/device-view";
+  import { batchesOf } from "$tree/folders";
   import {
-    albumSharedWith,
+    isIn,
     knownWhereabouts,
     LOOKING,
     type Whereabouts,
@@ -51,7 +59,32 @@
   let reading = $state(false);
   let problem = $state("");
 
-  const publish = publishing((path) => albumSharedWith(whereabouts, path));
+  let known = $state.raw<KnownDevices>({ names: [], main: null });
+  /** The device chosen above the tree; `undefined`: none was, yet. */
+  let chosenDevice = $state<string | null>();
+  const devices = $derived(
+    darkroom ? devicesToView(darkroom, known.names) : [],
+  );
+  /** The one to show; `null`: all. One that is no longer there is not kept. */
+  const device = $derived.by(() => {
+    const wanted = chosenDevice === undefined ? known.main : chosenDevice;
+    return wanted !== null && devices.includes(wanted) ? wanted : null;
+  });
+
+  /** Whether the tree shows the batch at *path*, filters and search aside. */
+  function isInView(path: string): boolean {
+    const batch = darkroom && foldersDownTo(darkroom, path).at(-1);
+    return !!batch && (device === null || !!joinedWith(batch, device));
+  }
+
+  const publish = publishing((path) =>
+    darkroom ? besides(darkroom, path).devices : [],
+  );
+  const archive = archiving((path) => {
+    if (!darkroom) return [];
+    const { devices, projects } = besides(darkroom, path);
+    return [...devices, ...projects];
+  });
 
   const session = new Session({ tidy, publish, archive }, api, {
     runEnded: (run) => {
@@ -63,7 +96,7 @@
   });
 
   const nameOf = (path: string) =>
-    (darkroom && foldersDownTo(darkroom, path).at(-1)?.name) || path;
+    (darkroom && foldersDownTo(darkroom, path).at(-1)?.title) || path;
 
   const failures = new SvelteMap<string, Failed>();
   const started = new SvelteSet<string>();
@@ -74,7 +107,8 @@
       publish: (path) => session.openPreview(publish, path, nameOf(path)),
       archive: (path) => session.openPreview(archive, path, nameOf(path)),
       rename: openRename,
-      new_batch: async (path) => openNewBatch(nameOf(path)),
+      new_batch: () => openNewBatch(),
+      add_device: (path) => openNewBatch(path),
       open: api.openFolder,
       cull: api.cullFolder,
       edit: api.editFolder,
@@ -85,8 +119,11 @@
     started,
   );
 
-  /** The dialog on show, if one is; the devices to choose, for a new batch. */
-  let naming = $state.raw<{ model: NameDialog; devices?: string[] }>();
+  /** The dialog on show, if one is; the known devices, for a new batch. */
+  let naming = $state.raw<
+    | { of: "new batch"; model: NameDialog<NewBatchFields>; devices: string[] }
+    | { of: "rename"; model: NameDialog<RenameFields> }
+  >();
   let latestNaming = 0;
   /** What was just made or renamed, for the line at the bottom. */
   let made = $state("");
@@ -101,25 +138,47 @@
     },
   };
 
-  function openNewBatch(device?: string) {
-    if (!darkroom) return;
-    latestNaming += 1;
+  /** *batch*: the one to add devices to; none: a new batch. */
+  async function openNewBatch(batch?: string) {
+    const asked = ++latestNaming;
+    const { names, main } = await api.readKnownDevices();
+    // Another dialog or another screen was opened meanwhile.
+    if (asked !== latestNaming || session.view !== "home") return;
     made = "";
-    const devices = devicesOf(darkroom);
-    const fields = startingFields(devices, device);
+    const fields = startingFields(
+      // The device being looked at is the one most likely wanted.
+      { names, main: device && names.includes(device) ? device : main },
+      batch,
+    );
     naming = {
+      of: "new batch",
       model: new NameDialog(newBatchForm, fields, namingEvents),
-      devices,
+      devices: names,
     };
+  }
+
+  /** From the top bar, which has no place of its own for what goes wrong. */
+  async function askForNewBatch() {
+    try {
+      await openNewBatch();
+    } catch (error) {
+      problem = words(error);
+    }
   }
 
   async function openRename(path: string) {
     const asked = ++latestNaming;
-    const { form, fields } = await loadRename(path);
+    const elsewhere = (["showroom", "archive"] as const).filter((area) =>
+      isIn(whereabouts, path, area),
+    );
+    const { form, fields } = await loadRename(path, elsewhere);
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
-    naming = { model: new NameDialog(form, fields, namingEvents) };
+    naming = {
+      of: "rename",
+      model: new NameDialog(form, fields, namingEvents),
+    };
   }
 
   function closeNaming() {
@@ -127,7 +186,7 @@
     naming = undefined;
   }
 
-  /** A batch was created or renamed: show it, and say so. */
+  /** A batch was created, renamed or got a device: show it, and say so. */
   async function batchNamed({ path, from, line }: Done) {
     closeNaming();
     // One bar: an ended run's makes way.
@@ -144,6 +203,10 @@
     if (onItsPage) {
       if (left) left.path = path;
     } else if (from === null) {
+      if (!isInView(path)) {
+        chosenDevice = null;
+        made = `${made}. All devices are shown now.`;
+      }
       await openBatch(path);
     } else {
       await showInTree(path);
@@ -217,6 +280,7 @@
     darkroom = undefined;
     whereabouts = LOOKING;
     batchPath = null;
+    chosenDevice = undefined;
     left = undefined;
     away = undefined;
     problem = "";
@@ -294,7 +358,11 @@
         lookOutside();
         session.checkOtherRun();
         const asked = ++latestTree;
-        const found = await api.readDarkroom();
+        const [found, named] = await Promise.all([
+          api.readDarkroom(),
+          api.readKnownDevices(),
+        ]);
+        if (mine === latestRead) known = named;
         if (asked === latestTree) darkroom = found;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
@@ -353,6 +421,8 @@
   });
 
   let batchPath = $state<string | null>(null);
+  /** The batch's page shows all devices, though the tree shows one. */
+  let wholeBatch = $state(false);
   // Where the tree was when a batch was opened: how far down, and where the
   // clicked name stood; a batch opened without a click has no name to go to.
   let left:
@@ -366,17 +436,24 @@
       name,
       top: name?.getBoundingClientRect().top ?? 0,
     };
+    wholeBatch = false;
     batchPath = path;
     await tick();
     scrollTo(0, 0);
   }
 
   /**
-   * A run of this window took the batch on show out of the darkroom: back to
-   * the tree, as it was left.
+   * A run of this window took what the batch's page shows out of the darkroom,
+   * the batch or its one device on show: back to the tree, as it was left. The
+   * page must not turn into the other devices' under the user's hand.
    */
   function leaveIfGone(path: string) {
-    if (path === batchPath && darkroom && !foldersDownTo(darkroom, path).length) {
+    if (batchPath === null || !darkroom) return;
+    const ofThisBatch = path === batchPath || path.startsWith(`${batchPath}/`);
+    const isThere = wholeBatch
+      ? foldersDownTo(darkroom, batchPath).length > 0
+      : isInView(batchPath);
+    if (ofThisBatch && !isThere) {
       backToTree();
     }
   }
@@ -390,11 +467,11 @@
     scrollTo(0, scroll);
     if (!name?.isConnected) {
       // New or renamed since: its row is found by its path.
-      if (darkroom && foldersDownTo(darkroom, path).length) {
+      if (isInView(path)) {
         await showInTree(path);
         return;
       }
-      // The batch is gone: the keyboard goes on from the line that says so.
+      // The batch is gone, or hidden now: the keyboard goes on from the line that says so.
       document
         .querySelector<HTMLElement>('section[aria-label="Run"] button')
         ?.focus({ preventScroll: true });
@@ -416,6 +493,9 @@
       <TreeScreen
         bind:this={tree}
         {darkroom}
+        {devices}
+        {device}
+        onDevice={(next) => (chosenDevice = next)}
         {reading}
         {problem}
         {whereabouts}
@@ -423,7 +503,7 @@
         {lock}
         onRefresh={() => read()}
         onOpenBatch={openBatch}
-        onNewBatch={() => openNewBatch()}
+        onNewBatch={askForNewBatch}
         onSettings={openSettings}
       />
     </div>
@@ -431,6 +511,8 @@
       <BatchScreen
         {darkroom}
         path={batchPath}
+        {device}
+        bind:whole={wholeBatch}
         {reading}
         {problem}
         {whereabouts}
@@ -465,12 +547,17 @@
 {/if}
 <!-- As a list, so that a dialog going away never reads the one after it. -->
 {#each naming ? [naming] : [] as shown (shown)}
-  <BatchNameDialog
-    model={shown.model}
-    devices={shown.devices}
-    {lock}
-    onClose={closeNaming}
-  />
+  {#if shown.of === "rename"}
+    <RenameDialog model={shown.model} {lock} onClose={closeNaming} />
+  {:else}
+    <NewBatchDialog
+      model={shown.model}
+      devices={shown.devices}
+      batches={darkroom ? batchesOf(darkroom) : []}
+      {lock}
+      onClose={closeNaming}
+    />
+  {/if}
 {/each}
 <Runs
   {session}

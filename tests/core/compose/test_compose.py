@@ -72,9 +72,9 @@ def test_overview_knows_whether_culling_and_editing_are_set(tmp_path: Path) -> N
 
 def test_a_built_core_runs_a_use_case_on_real_folders(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
-    batch = settings.darkroom / "Camera" / "2026" / "2026-10 Walk"
-    batch.mkdir(parents=True)
-    (batch / "a.jpg").write_bytes(b"a")
+    camera = settings.darkroom / "2026" / "2026-10 Walk" / "Camera"
+    camera.mkdir(parents=True)
+    (camera / "a.jpg").write_bytes(b"a")
     core = build_core(settings, tmp_path / "logs", tmp_path / "data")
     path = core.overview.darkroom().children[0].children[0].children[0].path
     preview = core.tidying.prepare(path)
@@ -89,7 +89,7 @@ def test_a_built_core_runs_a_use_case_on_real_folders(tmp_path: Path) -> None:
 
     report = core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, Quiet())
     assert report.photos_moved == 1
-    assert (batch / "PHOTOS" / "a.jpg").is_file()
+    assert (camera / "PHOTOS" / "a.jpg").is_file()
     assert isinstance(core, Core)
 
 
@@ -107,9 +107,9 @@ def test_without_folders_given_the_user_s_own_are_used(tmp_path: Path) -> None:
     assert open_setup().store(settings).ready
     assert (tmp_path / "config" / "config.yaml").is_file()
 
-    batch = settings.darkroom / "Camera" / "2026" / "2026-10 Walk"
-    batch.mkdir(parents=True)
-    (batch / "a.jpg").write_bytes(b"a")
+    camera = settings.darkroom / "2026" / "2026-10 Walk" / "Camera"
+    camera.mkdir(parents=True)
+    (camera / "a.jpg").write_bytes(b"a")
     core = build_core(settings)
     path = core.overview.darkroom().children[0].children[0].children[0].path
     preview = core.tidying.prepare(path)

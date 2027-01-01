@@ -69,28 +69,6 @@ def default_target(cwd: Path, darkroom: Path) -> DarkroomPath:
         return DARKROOM
 
 
-def device_name(text: str, cwd: Path, darkroom: Path) -> str:
-    """The device a ``new-batch`` target names: a device folder (as a path
-    or an id) or a plain name, which may not exist yet.
-
-    Raises:
-        OutsideDarkroomError: The target is a path outside the darkroom, or
-            a path deeper than a device folder.
-    """
-    if text.startswith(ID_PREFIX):
-        return _one_part(_as_id(text[len(ID_PREFIX) :], darkroom), text, darkroom)
-    path = Path(text)
-    if path.is_absolute() or text.startswith("."):
-        return _one_part(_inside(cwd / path, darkroom), text, darkroom)
-    return text
-
-
-def _one_part(path: DarkroomPath, text: str, darkroom: Path) -> str:
-    if len(path.parts) != 1:
-        raise OutsideDarkroomError(text, darkroom)
-    return path.parts[0]
-
-
 def _as_id(text: str, darkroom: Path) -> DarkroomPath:
     try:
         return darkroom_path(text.replace("\\", "/").strip("/"))

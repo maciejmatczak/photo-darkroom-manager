@@ -10,6 +10,7 @@ from photo_darkroom_manager.core.application.setting_up import (
     SettingUp,
 )
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
     Settings,
@@ -160,3 +161,24 @@ def test_an_unavailable_transfer_is_not_stored(
     with pytest.raises(SettingUnavailable, match="set transfer to builtin"):
         setting_up.store(replace(settings, transfer=TransferKind.RCLONE))
     assert store.saved == []
+
+
+def test_a_new_device_joins_the_named_ones(
+    setting_up: SettingUp, settings: Settings
+) -> None:
+    setting_up.store(replace(settings, devices=DeviceNames("Camera")))
+    assert setting_up.add_devices(["Drone"])
+    assert setting_up.current() == replace(
+        settings, devices=DeviceNames("Camera, Drone")
+    )
+    assert not setting_up.add_devices(["drone"])
+
+
+@pytest.mark.parametrize("devices", [None, DeviceNames(",")])
+def test_a_first_device_is_never_added_unasked(
+    setting_up: SettingUp, settings: Settings, devices: DeviceNames | None
+) -> None:
+    settings = replace(settings, devices=devices)
+    setting_up.store(settings)
+    assert not setting_up.add_devices(["Drone"])
+    assert setting_up.current() == settings

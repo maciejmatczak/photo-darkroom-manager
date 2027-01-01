@@ -12,6 +12,7 @@ from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NoSuchFolder,
     NotABatch,
+    NotADeviceFolder,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.publish_recipe import PublishRecipe
@@ -31,7 +32,7 @@ from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 from .conftest import Areas, FakeRunLog, FakeTransfer, write
 
-BATCH = darkroom_path("Camera/2026/2026-10 Walk")
+CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
 STOP, SKIP, REPLACE = StopSkipOrReplace
 
 
@@ -54,7 +55,7 @@ def publishing(
 
 @pytest.fixture
 def publish(areas: Areas) -> Path:
-    folder = areas.darkroom / BATCH / "PUBLISH"
+    folder = areas.darkroom / CAMERA / "PUBLISH"
     folder.mkdir(parents=True)
     return folder
 
@@ -65,8 +66,8 @@ def target(areas: Areas) -> Path:
 
 
 def _agree_and_run(publishing: Publishing, watch, choice=STOP):
-    preview = publishing.prepare(BATCH)
-    return publishing.run(BATCH, preview.fingerprint, choice, watch)
+    preview = publishing.prepare(CAMERA)
+    return publishing.run(CAMERA, preview.fingerprint, choice, watch)
 
 
 def test_the_preview_shows_where_files_land(
@@ -74,8 +75,8 @@ def test_the_preview_shows_where_files_land(
 ) -> None:
     write(publish / "a.jpg")
     write(publish / "b.jpg")
-    preview = publishing.prepare(BATCH)
-    assert (preview.path, preview.showroom_path) == (BATCH, target)
+    preview = publishing.prepare(CAMERA)
+    assert (preview.path, preview.showroom_path) == (CAMERA, target)
     assert (preview.new, preview.already_there, preview.clashes) == (2, 0, ())
     assert preview.needs_confirmation
 
@@ -83,15 +84,18 @@ def test_the_preview_shows_where_files_land(
 def test_nothing_to_publish_is_an_empty_preview(
     publishing: Publishing, areas: Areas
 ) -> None:
-    (areas.darkroom / BATCH).mkdir(parents=True)
-    preview = publishing.prepare(BATCH)
+    (areas.darkroom / CAMERA).mkdir(parents=True)
+    preview = publishing.prepare(CAMERA)
     assert preview.new == 0
     assert not preview.needs_confirmation
 
 
-def test_a_path_that_is_not_a_batch_is_refused(publishing: Publishing) -> None:
-    with pytest.raises(NotABatch):
-        publishing.prepare(darkroom_path("Camera/2026"))
+@pytest.mark.parametrize("path", ["2026", "2026/2026-10 Walk/Camera/a"])
+def test_a_path_that_is_neither_a_batch_nor_a_device_folder_is_refused(
+    publishing: Publishing, path: str
+) -> None:
+    with pytest.raises((NotABatch, NotADeviceFolder)):
+        publishing.prepare(darkroom_path(path))
 
 
 def test_an_unreachable_showroom_is_refused(
@@ -106,7 +110,7 @@ def test_an_unreachable_showroom_is_refused(
     recipe = PublishRecipe(darkroom, offline)
     publishing = Publishing(darkroom, offline, recipe, transfer, fake_run_log, run_lock)
     with pytest.raises(AreaUnreachable, match="showroom"):
-        publishing.prepare(BATCH)
+        publishing.prepare(CAMERA)
 
 
 def test_a_showroom_that_links_into_the_darkroom_is_refused(
@@ -123,7 +127,7 @@ def test_a_showroom_that_links_into_the_darkroom_is_refused(
     recipe = PublishRecipe(darkroom, linked)
     publishing = Publishing(darkroom, linked, recipe, transfer, fake_run_log, run_lock)
     with pytest.raises(AreasOverlap, match="showroom"):
-        publishing.prepare(BATCH)
+        publishing.prepare(CAMERA)
 
 
 def test_the_run_publishes(
@@ -134,7 +138,7 @@ def test_the_run_publishes(
     assert (target / "a.jpg").exists()
     assert not (publish / "a.jpg").exists()
     assert (report.published, report.replaced, report.failed) == (1, 0, ())
-    assert report.changed == (BATCH,)
+    assert report.changed == (CAMERA,)
     assert report.log is not None
 
 
@@ -148,9 +152,9 @@ def test_a_clash_holds_both_sides(
     publishing: Publishing, publish: Path, target: Path
 ) -> None:
     _with_a_clash(publish, target)
-    preview = publishing.prepare(BATCH)
+    preview = publishing.prepare(CAMERA)
     (clash,) = preview.clashes
-    assert clash.file == BATCH / "PUBLISH" / "a.jpg"
+    assert clash.file == CAMERA / "PUBLISH" / "a.jpg"
     assert clash.taken_by == target / "A.JPG"
     assert preview.new == 1
 
@@ -194,10 +198,10 @@ def test_an_interrupted_move_is_already_there_and_finished(
 ) -> None:
     write(publish / "a.jpg", "same")
     write(target / "a.jpg", "same")
-    preview = publishing.prepare(BATCH)
+    preview = publishing.prepare(CAMERA)
     assert (preview.new, preview.already_there, preview.clashes) == (0, 1, ())
     assert preview.needs_confirmation
-    report = publishing.run(BATCH, preview.fingerprint, STOP, watch)
+    report = publishing.run(CAMERA, preview.fingerprint, STOP, watch)
     assert report.published == 1
     assert not (publish / "a.jpg").exists()
 
@@ -206,18 +210,18 @@ def test_a_subfolder_of_publish_is_left_alone(
     publishing: Publishing, publish: Path
 ) -> None:
     write(publish / "extra" / "c.jpg")
-    (left,) = publishing.prepare(BATCH).left_alone
-    assert left.file == BATCH / "PUBLISH" / "extra"
+    (left,) = publishing.prepare(CAMERA).left_alone
+    assert left.file == CAMERA / "PUBLISH" / "extra"
 
 
 def test_a_changed_batch_is_refused(
     publishing: Publishing, publish: Path, watch, transfer: FakeTransfer
 ) -> None:
     write(publish / "a.jpg")
-    preview = publishing.prepare(BATCH)
+    preview = publishing.prepare(CAMERA)
     write(publish / "b.jpg")
     with pytest.raises(PlanChanged):
-        publishing.run(BATCH, preview.fingerprint, STOP, watch)
+        publishing.run(CAMERA, preview.fingerprint, STOP, watch)
     assert transfer.runs == []
 
 
@@ -227,23 +231,23 @@ def test_failures_are_named_in_the_darkroom(
     write(publish / "a.jpg")
     transfer.fail["a.jpg"] = "NAS gone"
     report = _agree_and_run(publishing, watch)
-    assert report.failed == (Failure(BATCH / "PUBLISH" / "a.jpg", "NAS gone"),)
+    assert report.failed == (Failure(CAMERA / "PUBLISH" / "a.jpg", "NAS gone"),)
 
 
 def test_a_second_run_at_once_is_refused(
     publishing: Publishing, publish: Path, watch, run_lock: RunLock
 ) -> None:
     write(publish / "a.jpg")
-    preview = publishing.prepare(BATCH)
+    preview = publishing.prepare(CAMERA)
     with run_lock.held("tidy"), pytest.raises(RunInProgress):
-        publishing.run(BATCH, preview.fingerprint, STOP, watch)
+        publishing.run(CAMERA, preview.fingerprint, STOP, watch)
 
 
 def test_a_missing_batch_is_refused_naming_it(
     publishing: Publishing, areas: Areas
 ) -> None:
     with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
-        publishing.prepare(BATCH)
+        publishing.prepare(CAMERA)
     assert list(areas.showroom.iterdir()) == []
 
 
@@ -251,13 +255,13 @@ def test_a_batch_typed_in_another_case_publishes_as_spelled_on_disk(
     publishing: Publishing, publish: Path, target: Path, watch
 ) -> None:
     write(publish / "a.jpg")
-    typed = darkroom_path("camera/2026/2026-10 walk")
+    typed = darkroom_path("2026/2026-10 walk/camera")
     preview = publishing.prepare(typed)
-    assert preview.path.as_posix() == BATCH.as_posix()
+    assert preview.path.as_posix() == CAMERA.as_posix()
     assert str(preview.showroom_path) == str(target)
     report = publishing.run(typed, preview.fingerprint, STOP, watch)
-    assert report.path.as_posix() == BATCH.as_posix()
-    assert [p.as_posix() for p in report.changed] == [BATCH.as_posix()]
+    assert report.path.as_posix() == CAMERA.as_posix()
+    assert [p.as_posix() for p in report.changed] == [CAMERA.as_posix()]
 
 
 def test_the_run_log_is_named_by_the_batch_and_records_the_target(
@@ -269,7 +273,7 @@ def test_the_run_log_is_named_by_the_batch_and_records_the_target(
 ) -> None:
     write(publish / "a.jpg")
     _agree_and_run(publishing, watch)
-    assert fake_run_log.started == [("publish", BATCH)]
+    assert fake_run_log.started == [("publish", CAMERA)]
     (started,) = fake_run_log.lines.events("publish_started")
     assert started["showroom"] == str(target)
 
@@ -309,11 +313,11 @@ def test_a_clashing_file_that_changed_since_the_preview_is_refused(
     choice: StopSkipOrReplace,
 ) -> None:
     _with_a_clash(publish, target)
-    preview = publishing.prepare(BATCH)
+    preview = publishing.prepare(CAMERA)
     change(publish / "a.jpg" if side == "ours" else target / "A.JPG")
     before = _contents(publish, target)
     with pytest.raises(PlanChanged):
-        publishing.run(BATCH, preview.fingerprint, choice, watch)
+        publishing.run(CAMERA, preview.fingerprint, choice, watch)
     assert transfer.runs == []
     assert _contents(publish, target) == before
 
@@ -324,7 +328,7 @@ def test_a_clash_says_how_big_and_how_old_both_files_are(
     write(publish / "a.jpg", "a longer new one")
     write(target / "a.jpg", "old")
     os.utime(target / "a.jpg", (1_000_000_000, 1_000_000_000))
-    (clash,) = publishing.prepare(BATCH).clashes
+    (clash,) = publishing.prepare(CAMERA).clashes
     assert clash.name == "a.jpg"
     assert (clash.ours.size, clash.theirs.size) == (16, 3)
     assert clash.theirs.modified == datetime(2001, 9, 9, 1, 46, 40, tzinfo=UTC)
@@ -334,7 +338,7 @@ def test_a_clash_says_how_big_and_how_old_both_files_are(
 def test_two_devices_publishing_one_name_to_one_album(
     publishing: Publishing, areas: Areas, publish: Path, target: Path, watch
 ) -> None:
-    phone = darkroom_path("Phone/2026/2026-10 Walk")
+    phone = darkroom_path("2026/2026-10 Walk/Phone")
     write(publish / "a.jpg", "from the camera")
     write(areas.darkroom / phone / "PUBLISH" / "a.jpg", "from the phone")
     _agree_and_run(publishing, watch)
@@ -361,3 +365,33 @@ def test_only_clashes_and_skip_moves_nothing_and_opens_no_log(
     report = _agree_and_run(publishing, watch, SKIP)
     assert (report.published, report.skipped, report.log) == (0, 1, None)
     assert fake_run_log.started == []
+
+
+WALK = darkroom_path("2026/2026-10 Walk")
+
+
+def test_a_whole_batch_is_published_as_one_run(
+    publishing: Publishing, areas: Areas, target: Path, fake_run_log, watch
+) -> None:
+    walk = areas.darkroom / WALK
+    write(walk / "Camera" / "PUBLISH" / "a.jpg", "camera")
+    write(walk / "Phone" / "PUBLISH" / "b.jpg", "phone")
+    write(walk / "Camera" / "PUBLISH" / "same.jpg", "1")
+    write(walk / "Phone" / "PUBLISH" / "same.jpg", "2")
+    write(walk / "PUBLISH" / "lost.jpg", "3")
+
+    preview = publishing.prepare(WALK)
+    report = publishing.run(WALK, preview.fingerprint, STOP, watch)
+
+    assert preview.devices == ("Camera", "Phone")
+    assert report.published == 2
+    assert [left.file.as_posix() for left in report.left_alone] == [
+        "2026/2026-10 Walk/Camera/PUBLISH/same.jpg",
+        "2026/2026-10 Walk/Phone/PUBLISH/same.jpg",
+        "2026/2026-10 Walk/PUBLISH",
+    ]
+    assert sorted(p.name for p in target.iterdir()) == ["a.jpg", "b.jpg"]
+    assert (walk / "Camera" / "PUBLISH" / "same.jpg").read_text() == "1"
+    assert (walk / "Phone" / "PUBLISH" / "same.jpg").read_text() == "2"
+    assert report.changed == (WALK,)
+    assert len(fake_run_log.started) == 1

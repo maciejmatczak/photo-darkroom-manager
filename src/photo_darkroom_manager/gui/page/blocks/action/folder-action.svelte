@@ -10,16 +10,15 @@
 
   let {
     button,
-    path,
     acting,
     size,
   }: {
     button: RowButton;
-    path: string;
     acting: Acting;
     size?: "row" | "large";
   } = $props();
 
+  const path = $derived(button.path);
   // Every button of a folder is an action of *acting*.
   const action = $derived(button.action as WorkingAction);
 </script>

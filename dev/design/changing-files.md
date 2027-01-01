@@ -29,7 +29,7 @@ not.
 | Publish | There is anything to move, or a clash, as it could be replaced |
 | Archive | A file would move; clashes alone change nothing |
 | Rename | The name changes |
-| New batch | It would create a new device |
+| New batch | It would create a new device, or add one to a batch that exists |
 
 "Nothing to do" is not an error. It is a preview that needs no yes, and a run
 that reports nothing.

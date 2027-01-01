@@ -29,7 +29,8 @@ never guessed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import structlog
@@ -38,6 +39,7 @@ from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
     TemplateBroken,
 )
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.domain.runs import (
     RunGoingOn,
@@ -85,11 +87,17 @@ SAVING = "settings change"
 
 _COMMANDS = ("cull_command", "edit_command")
 
+_DEVICES = "devices"
+
 _NOT_THERE_NOW = (
     "This folder is not there now. Is the drive connected, or is the name misspelled?"
 )
 _NOT_TEXT = (
     "The settings file does not hold this as text. Saving writes what the field shows."
+)
+_DEVICES_NOT_TEXT = (
+    "The settings file does not hold this as text. Write the names with commas "
+    "between them, like Camera, Phone."
 )
 
 
@@ -276,8 +284,10 @@ class SettingUp:
                 warnings[name] = broken
         if why := _why_no_transfer(texts.transfer):
             problems["transfer"] = why
-        self._add_what_the_file_holds_wrong(texts, warnings)
-        order = (*AREAS, *_COMMANDS, "transfer")
+        if wrong := DeviceNames(texts.devices).problem():
+            problems[_DEVICES] = wrong
+        self._add_what_the_file_holds_wrong(texts, problems, warnings)
+        order = (*AREAS, _DEVICES, *_COMMANDS, "transfer")
         return TextsChecked(
             {name: problems[name] for name in order if name in problems},
             {name: warnings[name] for name in order if name in warnings},
@@ -339,22 +349,57 @@ class SettingUp:
         # What the file held wrong is gone now.
         return SavedSettings(settings, self.check(settings).warnings, kept_copy)
 
+    def add_devices(self, devices: Iterable[str]) -> bool:
+        """Add *devices* to the user's devices, when the user has named any.
+
+        Without a list nothing is stored: a first name in it would turn the
+        folders of all other devices into project folders.
+
+        Returns:
+            Whether the settings changed.
+
+        Raises:
+            InvalidName: A name cannot be a device's; nothing was stored.
+            SettingsUnreadable: As ``current``.
+            RunInProgress: A run is changing files; nothing was stored.
+            OSError: The store cannot be written; it is as it was.
+        """
+        with exclusive(self.run_lock, SAVING):
+            settings = self.settings_store.load()
+            if settings is None or settings.devices is None:
+                return False
+            named = settings.devices
+            added = named.with_added(devices)
+            if not named.names or added.names == named.names:
+                return False
+            self.settings_store.save(replace(settings, devices=added))
+        log.info("settings_stored")
+        return True
+
     def run_going_on(self) -> RunGoingOn | None:
         """The run that holds the lock, if one does; asking changes nothing."""
         return run_going_on(self.run_lock)
 
     def _add_what_the_file_holds_wrong(
-        self, texts: SettingTexts, warnings: dict[Setting, str]
+        self,
+        texts: SettingTexts,
+        problems: dict[Setting, str],
+        warnings: dict[Setting, str],
     ) -> None:
-        """A command written as something else than text reads as text in a
-        form; say so while the field still shows it."""
+        """A command or the devices written as something else than text read as
+        text in a form; say so while the field still shows it."""
         stored = self.settings_store.read_texts()
         if stored is None:
             return
-        for name in _COMMANDS:
-            if name in stored.problems and getattr(texts, name) == getattr(
-                stored.texts, name
-            ):
+        for name in (*_COMMANDS, _DEVICES):
+            shown = getattr(texts, name)
+            if name not in stored.problems or shown != getattr(stored.texts, name):
+                continue
+            if name == _DEVICES and shown.startswith(("[", "{")):
+                # A list is an easy thing to write there, and its brackets
+                # would be saved as part of the names.
+                problems[name] = _DEVICES_NOT_TEXT
+            else:
                 warnings[name] = _NOT_TEXT
 
 
@@ -390,6 +435,7 @@ def _settings_from(texts: SettingTexts) -> Settings:
     """Texts without problems as settings."""
     cull = text_without_spaces(texts.cull_command)
     edit = text_without_spaces(texts.edit_command)
+    devices = text_without_spaces(texts.devices)
     return Settings(
         folder_from_text(texts.darkroom),
         folder_from_text(texts.showroom),
@@ -397,6 +443,7 @@ def _settings_from(texts: SettingTexts) -> Settings:
         CommandTemplate(cull) if cull else None,
         CommandTemplate(edit) if edit else None,
         TransferKind(texts.transfer),
+        DeviceNames(devices) if devices else None,
     )
 
 
@@ -407,4 +454,5 @@ def _as_written(settings: Settings) -> tuple[object, ...]:
         settings.cull_command,
         settings.edit_command,
         settings.transfer,
+        settings.devices,
     )

@@ -36,6 +36,7 @@
     cull: "cull",
     edit: "edit",
     new_batch: "new",
+    add_device: "new",
     publish: "upload",
     archive: "archive",
     open_album: "folder",

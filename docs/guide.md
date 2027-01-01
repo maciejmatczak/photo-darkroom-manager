@@ -4,24 +4,34 @@ The words used here are explained in [the idea](idea.md).
 
 ## The tree
 
-The first screen is your whole darkroom: devices, years, batches and the
-folders in them, each with its counts and its buttons. Click a batch's name to
-open it alone.
+The first screen is your darkroom: years, batches and the folders in them, each
+with its counts and its buttons. Click a batch's name to open it alone.
+
+The app starts with your main device alone: each batch is one row, and tidy,
+publish and archive work on that device only. The buttons above the list show
+another device, or all of them. With all shown, a batch's buttons work on all
+its devices, and each device also has a row of its own.
 
 - A **filled** button has something waiting, and says how much. An **outlined**
   one can be used. A **faded** one has nothing to do; its tooltip says why.
-- The filters show only batches that are untidy, have something to publish, or
-  folders that are not batches.
+- The filters show only what is untidy, has something to publish, or is a folder
+  the app does not recognise.
 - **Refresh** reads the disk again, after you changed files elsewhere.
 
 ## Start a batch
 
-**New batch** asks for a device, a date and, if you like, a title. It makes the
-folder with `PUBLISH` inside. Then move your new files in with your file
-manager; the app does not fetch them from a card or phone.
+**New batch** asks for a date, a title if you like, and the devices. It makes a
+folder for each device, with `PUBLISH` inside. Then move your new files in with
+your file manager; the app does not fetch them from a card or phone.
 
-**Rename** changes a batch's date or title later. It changes the darkroom only:
-an album or archive folder made earlier keeps the old name.
+Put files into a device's folder, not directly into the batch. The app counts
+and marks files that are in no device's folder, but never moves them.
+
+**Add device** gives a batch another device later, for example when the phone's
+photos arrive after the camera's.
+
+**Rename** changes a batch's date or title, for all its devices. It changes the
+darkroom only: an album or archive folder made earlier keeps the old name.
 
 ## Tidy
 
@@ -39,11 +49,15 @@ buttons are not there. **Open** shows the folder in the file manager.
 Moves the files in `PUBLISH` to the batch's album in the showroom. Folders
 inside `PUBLISH` stay where they are.
 
+When you publish a whole batch and two devices have a file with the same name,
+both stay. Publish the devices one by one to settle it.
+
 ## Archive
 
-Moves a batch, or one folder of it, to the archive with every file in it, and
-removes the folders this empties. Files still in `PUBLISH` go to the archive
-too, not to the showroom; the preview warns you.
+Moves a device's folder, one folder in it, or the whole batch to the archive
+with every file in it, and removes the folders this empties. The batch itself
+goes when nothing is left in it. Files still in `PUBLISH` go to the archive too,
+not to the showroom; the preview warns you.
 
 ## The preview
 

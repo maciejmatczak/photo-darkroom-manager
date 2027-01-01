@@ -21,7 +21,7 @@ from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 from .conftest import Areas, FakeRunLog, FakeTransfer, write
 
-BATCH = darkroom_path("Camera/2026/2026-10 Walk")
+CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
 
 
 @pytest.fixture
@@ -35,160 +35,162 @@ def tidying(
 
 
 @pytest.fixture
-def batch(areas: Areas) -> Path:
-    folder = areas.darkroom / BATCH
+def camera(areas: Areas) -> Path:
+    folder = areas.darkroom / CAMERA
     folder.mkdir(parents=True)
     return folder
 
 
-def _agree_and_run(tidying: Tidying, watch, path=BATCH, choice=StopOrSkip.STOP):
+def _agree_and_run(tidying: Tidying, watch, path=CAMERA, choice=StopOrSkip.STOP):
     preview = tidying.prepare(path)
     return tidying.run(path, preview.fingerprint, choice, watch)
 
 
-def test_the_preview_counts_photos_and_videos(tidying: Tidying, batch: Path) -> None:
-    write(batch / "a.jpg")
-    write(batch / "a.xmp")
-    write(batch / "clip.mp4")
-    preview = tidying.prepare(BATCH)
-    assert (preview.path, preview.photos, preview.videos) == (BATCH, 1, 1)
+def test_the_preview_counts_photos_and_videos(tidying: Tidying, camera: Path) -> None:
+    write(camera / "a.jpg")
+    write(camera / "a.xmp")
+    write(camera / "clip.mp4")
+    preview = tidying.prepare(CAMERA)
+    assert (preview.path, preview.photos, preview.videos) == (CAMERA, 1, 1)
     assert preview.files == 3
     assert preview.clashes == ()
     assert preview.needs_confirmation
     assert len(preview.fingerprint) == 12
 
 
-def test_a_tidy_folder_needs_no_confirmation(tidying: Tidying, batch: Path) -> None:
-    write(batch / "PHOTOS" / "a.jpg")
-    preview = tidying.prepare(BATCH)
+def test_a_tidy_folder_needs_no_confirmation(tidying: Tidying, camera: Path) -> None:
+    write(camera / "PHOTOS" / "a.jpg")
+    preview = tidying.prepare(CAMERA)
     assert (preview.photos, preview.videos) == (0, 0)
     assert not preview.needs_confirmation
 
 
-def test_preparing_changes_nothing(tidying: Tidying, batch: Path) -> None:
-    write(batch / "a.jpg")
-    tidying.prepare(BATCH)
-    assert (batch / "a.jpg").exists()
-    assert not (batch / "PHOTOS").exists()
+def test_preparing_changes_nothing(tidying: Tidying, camera: Path) -> None:
+    write(camera / "a.jpg")
+    tidying.prepare(CAMERA)
+    assert (camera / "a.jpg").exists()
+    assert not (camera / "PHOTOS").exists()
 
 
 def test_the_run_moves_and_reports(
-    tidying: Tidying, batch: Path, watch, fake_run_log: FakeRunLog
+    tidying: Tidying, camera: Path, watch, fake_run_log: FakeRunLog
 ) -> None:
-    write(batch / "a.jpg")
-    write(batch / "clip.mp4")
+    write(camera / "a.jpg")
+    write(camera / "clip.mp4")
     report = _agree_and_run(tidying, watch)
-    assert (batch / "PHOTOS" / "a.jpg").exists()
-    assert (batch / "VIDEOS" / "clip.mp4").exists()
+    assert (camera / "PHOTOS" / "a.jpg").exists()
+    assert (camera / "VIDEOS" / "clip.mp4").exists()
     assert (report.photos_moved, report.videos_moved) == (1, 1)
     assert (report.failed, report.skipped, report.not_reached) == ((), 0, 0)
     assert report.stopped is None
-    assert report.changed == (BATCH,)
+    assert report.changed == (CAMERA,)
     assert report.log == fake_run_log.folder / "tidy.log"
-    assert fake_run_log.started == [("tidy", BATCH)]
+    assert fake_run_log.started == [("tidy", CAMERA)]
     (started,) = fake_run_log.lines.events("tidy_started")
     assert started["choice"] == "STOP"
 
 
 def test_a_video_s_sidecar_goes_with_it_to_videos(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
-    write(batch / "clip.mp4")
-    write(batch / "clip.xmp")
-    write(batch / "PHOTOS" / "shot.mov")
-    write(batch / "PHOTOS" / "shot.xmp")
+    write(camera / "clip.mp4")
+    write(camera / "clip.xmp")
+    write(camera / "PHOTOS" / "shot.mov")
+    write(camera / "PHOTOS" / "shot.xmp")
     report = _agree_and_run(tidying, watch)
-    assert sorted(p.name for p in (batch / "VIDEOS").iterdir()) == [
+    assert sorted(p.name for p in (camera / "VIDEOS").iterdir()) == [
         "clip.mp4",
         "clip.xmp",
         "shot.mov",
         "shot.xmp",
     ]
-    assert not (batch / "PHOTOS" / "PHOTOS").exists()
+    assert not (camera / "PHOTOS" / "PHOTOS").exists()
     assert (report.videos_moved, report.files_moved) == (2, 4)
 
 
 def test_a_changed_folder_is_refused_before_anything_moves(
-    tidying: Tidying, batch: Path, watch, transfer: FakeTransfer
+    tidying: Tidying, camera: Path, watch, transfer: FakeTransfer
 ) -> None:
-    write(batch / "a.jpg")
-    preview = tidying.prepare(BATCH)
-    write(batch / "late.jpg")
+    write(camera / "a.jpg")
+    preview = tidying.prepare(CAMERA)
+    write(camera / "late.jpg")
     with pytest.raises(PlanChanged):
-        tidying.run(BATCH, preview.fingerprint, StopOrSkip.STOP, watch)
+        tidying.run(CAMERA, preview.fingerprint, StopOrSkip.STOP, watch)
     assert transfer.runs == []
-    assert (batch / "a.jpg").exists()
+    assert (camera / "a.jpg").exists()
 
 
-def test_a_made_up_fingerprint_is_refused(tidying: Tidying, batch: Path, watch) -> None:
-    write(batch / "a.jpg")
+def test_a_made_up_fingerprint_is_refused(
+    tidying: Tidying, camera: Path, watch
+) -> None:
+    write(camera / "a.jpg")
     with pytest.raises(PlanChanged):
-        tidying.run(BATCH, Fingerprint("000000000000"), StopOrSkip.SKIP, watch)
+        tidying.run(CAMERA, Fingerprint("000000000000"), StopOrSkip.SKIP, watch)
 
 
-def _with_a_clash(batch: Path) -> None:
-    write(batch / "a.jpg", "loose")
-    write(batch / "b.jpg")
-    write(batch / "PHOTOS" / "a.jpg", "other")
+def _with_a_clash(camera: Path) -> None:
+    write(camera / "a.jpg", "loose")
+    write(camera / "b.jpg")
+    write(camera / "PHOTOS" / "a.jpg", "other")
 
 
-def test_clashes_are_shown_with_both_sides(tidying: Tidying, batch: Path) -> None:
-    _with_a_clash(batch)
-    preview = tidying.prepare(BATCH)
+def test_clashes_are_shown_with_both_sides(tidying: Tidying, camera: Path) -> None:
+    _with_a_clash(camera)
+    preview = tidying.prepare(CAMERA)
     (clash,) = preview.clashes
-    assert clash.files == (BATCH / "a.jpg",)
+    assert clash.files == (CAMERA / "a.jpg",)
     (taken,) = clash.taken
-    assert taken.file == BATCH / "a.jpg"
-    assert taken.taken_by == BATCH / "PHOTOS" / "a.jpg"
+    assert taken.file == CAMERA / "a.jpg"
+    assert taken.taken_by == CAMERA / "PHOTOS" / "a.jpg"
     assert taken.reason == TAKEN
     assert preview.photos == 1
 
 
 def test_stop_on_clashes_moves_nothing_and_opens_no_log(
     tidying: Tidying,
-    batch: Path,
+    camera: Path,
     watch,
     transfer: FakeTransfer,
     fake_run_log: FakeRunLog,
 ) -> None:
-    _with_a_clash(batch)
+    _with_a_clash(camera)
     report = _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
     assert transfer.runs == []
     assert fake_run_log.started == []
     assert report.stopped == STOPPED_ON_CLASHES
     assert report.not_reached == 2
     assert report.log is None
-    assert (batch / "b.jpg").exists()
+    assert (camera / "b.jpg").exists()
 
 
 def test_skip_moves_the_rest(
-    tidying: Tidying, batch: Path, watch, fake_run_log: FakeRunLog
+    tidying: Tidying, camera: Path, watch, fake_run_log: FakeRunLog
 ) -> None:
-    _with_a_clash(batch)
+    _with_a_clash(camera)
     report = _agree_and_run(tidying, watch, choice=StopOrSkip.SKIP)
-    assert (batch / "PHOTOS" / "b.jpg").exists()
-    assert (batch / "a.jpg").read_text(encoding="utf-8") == "loose"
+    assert (camera / "PHOTOS" / "b.jpg").exists()
+    assert (camera / "a.jpg").read_text(encoding="utf-8") == "loose"
     assert (report.photos_moved, report.skipped, report.stopped) == (1, 1, None)
     (skipped,) = fake_run_log.lines.events("step_skipped")
-    assert skipped["source"] == str(batch / "a.jpg")
+    assert skipped["source"] == str(camera / "a.jpg")
 
 
 def test_failures_are_named_in_the_darkroom(
-    tidying: Tidying, batch: Path, watch, transfer: FakeTransfer
+    tidying: Tidying, camera: Path, watch, transfer: FakeTransfer
 ) -> None:
-    write(batch / "a.jpg")
-    write(batch / "b.jpg")
+    write(camera / "a.jpg")
+    write(camera / "b.jpg")
     transfer.fail["b.jpg"] = "disk full"
     report = _agree_and_run(tidying, watch)
-    assert report.failed == (Failure(BATCH / "b.jpg", "disk full"),)
+    assert report.failed == (Failure(CAMERA / "b.jpg", "disk full"),)
     assert report.photos_moved == 1
 
 
 def test_a_stopped_run_says_so_and_counts_add_up(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
     for name in ("a.jpg", "b.jpg", "c.jpg"):
-        write(batch / name)
+        write(camera / name)
     watch.cancel_after = 1
     report = _agree_and_run(tidying, watch)
     assert report.stopped == STOPPED_BY_USER
@@ -196,7 +198,7 @@ def test_a_stopped_run_says_so_and_counts_add_up(
 
 
 def test_nothing_to_tidy_runs_nothing(
-    tidying: Tidying, batch: Path, watch, fake_run_log: FakeRunLog
+    tidying: Tidying, camera: Path, watch, fake_run_log: FakeRunLog
 ) -> None:
     report = _agree_and_run(tidying, watch)
     assert fake_run_log.started == []
@@ -204,19 +206,19 @@ def test_nothing_to_tidy_runs_nothing(
 
 
 def test_a_second_run_at_once_is_refused(
-    tidying: Tidying, batch: Path, watch, run_lock: RunLock
+    tidying: Tidying, camera: Path, watch, run_lock: RunLock
 ) -> None:
-    write(batch / "a.jpg")
-    preview = tidying.prepare(BATCH)
+    write(camera / "a.jpg")
+    preview = tidying.prepare(CAMERA)
     with run_lock.held("archive"), pytest.raises(RunInProgress, match="archive"):
-        tidying.run(BATCH, preview.fingerprint, StopOrSkip.STOP, watch)
-    assert (batch / "a.jpg").exists()
+        tidying.run(CAMERA, preview.fingerprint, StopOrSkip.STOP, watch)
+    assert (camera / "a.jpg").exists()
 
 
 def test_what_was_left_alone_is_in_the_preview_and_the_report(
-    tidying: Tidying, batch: Path, watch, monkeypatch: pytest.MonkeyPatch
+    tidying: Tidying, camera: Path, watch, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    write(batch / "locked" / "a.jpg")
+    write(camera / "locked" / "a.jpg")
     listing = Path.iterdir
 
     def iterdir(folder: Path):
@@ -225,67 +227,67 @@ def test_what_was_left_alone_is_in_the_preview_and_the_report(
         return listing(folder)
 
     monkeypatch.setattr(Path, "iterdir", iterdir)
-    preview = tidying.prepare(BATCH)
+    preview = tidying.prepare(CAMERA)
     assert [a.file.name for a in preview.left_alone] == ["locked"]
-    report = tidying.run(BATCH, preview.fingerprint, StopOrSkip.STOP, watch)
+    report = tidying.run(CAMERA, preview.fingerprint, StopOrSkip.STOP, watch)
     assert report.left_alone == preview.left_alone
 
 
-def test_a_missing_folder_is_refused_naming_it(tidying: Tidying, batch: Path) -> None:
-    gone = darkroom_path("Camera/2026/2026-10 Gone")
+def test_a_missing_folder_is_refused_naming_it(tidying: Tidying, camera: Path) -> None:
+    gone = darkroom_path("2026/2026-10 Gone/Camera")
     with pytest.raises(NoSuchFolder, match="2026-10 Gone"):
         tidying.prepare(gone)
 
 
-def test_a_file_is_not_a_folder_to_tidy(tidying: Tidying, batch: Path) -> None:
-    write(batch / "a.jpg")
+def test_a_file_is_not_a_folder_to_tidy(tidying: Tidying, camera: Path) -> None:
+    write(camera / "a.jpg")
     with pytest.raises(NoSuchFolder):
-        tidying.prepare(BATCH / "a.jpg")
+        tidying.prepare(CAMERA / "a.jpg")
 
 
 def test_a_folder_typed_in_another_case_is_tidied_as_spelled_on_disk(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
-    write(batch / "a.jpg")
-    typed = darkroom_path("camera/2026/2026-10 walk")
+    write(camera / "a.jpg")
+    typed = darkroom_path("2026/2026-10 walk/camera")
     preview = tidying.prepare(typed)
-    assert preview.path.as_posix() == BATCH.as_posix()
+    assert preview.path.as_posix() == CAMERA.as_posix()
     report = tidying.run(typed, preview.fingerprint, StopOrSkip.STOP, watch)
-    assert report.path.as_posix() == BATCH.as_posix()
-    assert [p.as_posix() for p in report.changed] == [BATCH.as_posix()]
+    assert report.path.as_posix() == CAMERA.as_posix()
+    assert [p.as_posix() for p in report.changed] == [CAMERA.as_posix()]
 
 
 def test_publish_typed_in_another_case_is_still_not_tidied(
-    tidying: Tidying, batch: Path
+    tidying: Tidying, camera: Path
 ) -> None:
-    write(batch / "PUBLISH" / "a.jpg")
-    typed = darkroom_path("Camera/2026/2026-10 Walk/publish")
+    write(camera / "PUBLISH" / "a.jpg")
+    typed = darkroom_path("2026/2026-10 Walk/Camera/publish")
     assert tidying.prepare(typed).photos == 0
 
 
-def _photo_and_its_files(batch: Path) -> None:
+def _photo_and_its_files(camera: Path) -> None:
     for name in ("a.raf", "a.jpg", "a.xmp", "a.raf.dop", "b.jpg"):
-        write(batch / name, name)
+        write(camera / name, name)
 
 
 def test_a_photo_counts_once_and_its_files_are_counted(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
-    _photo_and_its_files(batch)
-    preview = tidying.prepare(BATCH)
+    _photo_and_its_files(camera)
+    preview = tidying.prepare(CAMERA)
     assert (preview.photos, preview.videos, preview.files) == (2, 0, 5)
     report = _agree_and_run(tidying, watch)
     assert (report.photos_moved, report.files_moved) == (2, 5)
 
 
 def test_a_clashing_photo_is_skipped_whole(
-    tidying: Tidying, batch: Path, watch, fake_run_log: FakeRunLog
+    tidying: Tidying, camera: Path, watch, fake_run_log: FakeRunLog
 ) -> None:
-    _photo_and_its_files(batch)
-    write(batch / "PHOTOS" / "a.raf.dop", "older")
+    _photo_and_its_files(camera)
+    write(camera / "PHOTOS" / "a.raf.dop", "older")
     report = _agree_and_run(tidying, watch, choice=StopOrSkip.SKIP)
     assert (report.photos_moved, report.files_moved, report.skipped) == (1, 1, 1)
-    assert {p.name for p in batch.iterdir() if p.is_file()} == {
+    assert {p.name for p in camera.iterdir() if p.is_file()} == {
         "a.raf",
         "a.jpg",
         "a.xmp",
@@ -301,30 +303,30 @@ def test_a_clashing_photo_is_skipped_whole(
 
 
 def test_stop_on_clashes_reaches_no_file_of_any_photo(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
-    _photo_and_its_files(batch)
-    write(batch / "PHOTOS" / "a.raf.dop", "older")
+    _photo_and_its_files(camera)
+    write(camera / "PHOTOS" / "a.raf.dop", "older")
     report = _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
     assert (report.not_reached, report.files_moved) == (5, 0)
 
 
 def test_a_photo_stopped_halfway_is_not_counted_as_moved(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
-    _photo_and_its_files(batch)
+    _photo_and_its_files(camera)
     watch.cancel_after = 3
     report = _agree_and_run(tidying, watch)
     assert (report.photos_moved, report.files_moved, report.not_reached) == (0, 3, 2)
 
 
 def test_files_that_go_beside_the_tidied_folder_change_the_one_above(
-    tidying: Tidying, batch: Path, watch
+    tidying: Tidying, camera: Path, watch
 ) -> None:
     """A video in PHOTOS goes to the VIDEOS next to it, outside PHOTOS."""
-    write(batch / "PHOTOS" / "clip.mp4")
+    write(camera / "PHOTOS" / "clip.mp4")
 
-    report = _agree_and_run(tidying, watch, BATCH / "PHOTOS")
+    report = _agree_and_run(tidying, watch, CAMERA / "PHOTOS")
 
-    assert (batch / "VIDEOS" / "clip.mp4").exists()
-    assert report.changed == (BATCH,)
+    assert (camera / "VIDEOS" / "clip.mp4").exists()
+    assert report.changed == (CAMERA,)

@@ -13,12 +13,12 @@ ordinary folders, so you can leave the app at any time and lose nothing.
 
 | Place | Holds | Organized by |
 | --- | --- | --- |
-| **Darkroom** | Work in progress | Device, year, batch |
+| **Darkroom** | Work in progress | Year, batch, device |
 | **Showroom** | Finished photos, to look at and share | Year, album |
 | **Archive** | Everything worth keeping, used or not | Year, batch, device |
 
 ```text
-darkroom/Camera/2026/2026-10 Walk/PUBLISH/
+darkroom/2026/2026-10 Walk/Camera/PUBLISH/
 showroom/2026/2026-10 Walk/
 archive/2026/2026-10 Walk/Camera/
 ```
@@ -27,21 +27,27 @@ Files only ever leave the darkroom. An empty darkroom means the work is done.
 
 ## A batch
 
-A **batch** is a piece of work from one device: a day, a trip, an event. It is
-a folder named by its date and, if you like, a title: `2026-10-05 Walk`, or
-`2026-10` for a month. Inside it:
+A **batch** is one event: a day, a trip, a party. It is a folder named by its
+date and, if you like, a title: `2026-10-05 Walk`, or `2026-10` for a month.
+
+Inside it, each **device** has a folder of its own, like `Camera` and `Phone`.
+That is where the work is done, so you can finish the camera's photos while the
+phone's still wait. In a device's folder are:
 
 - `PHOTOS` and `VIDEOS`, where tidying sorts the files
 - `PUBLISH`, where you export finished photos
 - any other folders you make
 
-An **album** is a batch's folder in the showroom. Batches with the same name
-share one album, so the photos of a walk from a camera and a phone end up side
-by side.
+A batch can also hold a **project folder**, like one of a video program. It is
+kept and archived with the batch, and never tidied or published.
+
+An **album** is a batch's folder in the showroom. All its devices share it, so
+the photos of a walk from a camera and a phone end up side by side.
 
 ## The way of a photo
 
-1. Start a batch, and move new files into it with your file manager.
+1. Start a batch, and move new files into your device's folder in it with your
+   file manager.
 2. **Tidy** it, so photos and videos are apart.
 3. **Cull** and **edit**, in the programs you already use.
 4. Export the finished photos to `PUBLISH`, and **publish** them.

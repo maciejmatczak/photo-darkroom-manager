@@ -3,8 +3,9 @@
 Putting photos and videos where they belong. Module:
 `application/tidying.py`; the recipe is `domain/tidy_recipe.py`.
 
-It works on a batch or any folder in it, `PUBLISH` excepted, and always on the
-folders below too. The rules are in
+It works on a device's folder or any folder in it, `PUBLISH` excepted, or on a
+batch or a whole year for every device in it. Folders below are always included.
+The rules are in
 [knowledge](../knowledge.md#tidiness).
 
 ## Steps
@@ -29,6 +30,8 @@ folders below too. The rules are in
   behind alone would belong to nothing and stay for ever.
 - **Files leave the wrong bucket first.** Otherwise a photo waiting there could
   take the sidecar that arrives for another one of the same name.
+- **Photos directly in a batch are left alone, and named.** They have no device,
+  so no bucket is theirs. A project folder is not looked into.
 - **Other files are not mentioned.** They belong to no photo, so there is
   nothing to say about them.
 

@@ -20,11 +20,11 @@ from photo_darkroom_manager.core import (
 from photo_darkroom_manager.core.domain.darkroom import PHOTOS_FOLDER
 from photo_darkroom_manager.core.ports.file_transfer import RunWatch
 
-BATCHES = Path("Camera") / "2026"
-TIDY_BASIC = BATCHES / "2026-03 tidy basic moves jpg and xmp"
-ARCHIVE_BASIC = BATCHES / "2026-03 archive basic success"
-ARCHIVE_CONFLICT = BATCHES / "2026-03 archive will fail on conflict"
-PUBLISH_BASIC = BATCHES / "2026-03 publish basic success"
+YEAR = Path("2026")
+TIDY_BASIC = YEAR / "2026-03 tidy basic moves jpg and xmp" / "Camera"
+ARCHIVE_BASIC = YEAR / "2026-03 archive basic success" / "Camera"
+ARCHIVE_CONFLICT = YEAR / "2026-03 archive will fail on conflict" / "Camera"
+PUBLISH_BASIC = YEAR / "2026-03 publish basic success" / "Camera"
 
 
 class _Quiet:
@@ -98,9 +98,9 @@ def test_publish_keeps_every_file(photo_setup: PhotoSetup) -> None:
 
 
 def test_archive_subfolder_leaves_rest_of_batch(photo_setup: PhotoSetup) -> None:
-    batch = photo_setup.darkroom_has_dir(ARCHIVE_BASIC)
-    photos = batch / PHOTOS_FOLDER
-    others = {p for p in batch.rglob("*") if p.is_file() and photos not in p.parents}
+    camera = photo_setup.darkroom_has_dir(ARCHIVE_BASIC)
+    photos = camera / PHOTOS_FOLDER
+    others = {p for p in camera.rglob("*") if p.is_file() and photos not in p.parents}
     assert others
     _run(photo_setup.core, "archiving", ARCHIVE_BASIC / PHOTOS_FOLDER)
     assert not photos.exists() or not any(photos.rglob("*.*"))

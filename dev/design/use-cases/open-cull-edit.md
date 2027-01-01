@@ -7,8 +7,8 @@ so there is no preview and no report. Module: `application/opening.py`.
 
 | What | In |
 | --- | --- |
-| Any folder of the darkroom, a batch's album, a batch's or its folder's place in the archive | The file manager |
-| A batch or a folder in it, `PUBLISH` excepted | The cull app or the edit app, from the user's command |
+| Any folder of the darkroom, a batch's album, the place in the archive of a batch or a folder in it | The file manager |
+| A device's folder or a folder in it, `PUBLISH` excepted | The cull app or the edit app, from the user's command |
 | One side of a publish clash | The system's viewer |
 
 ## Steps for cull and edit
@@ -30,6 +30,6 @@ so there is no preview and no report. Module: `application/opening.py`.
   spaces.
 - **Only photos and videos are opened as files.** The system would run a program
   or script it is asked to open, so any other file is only shown in its folder.
-- **A file is asked for by batch and name**, never by a full path, and must be
-  in the folder's listing. So a request can reach nothing else.
+- **A file is asked for by its device's folder and name**, never by a full path,
+  and must be in the folder's listing. So a request can reach nothing else.
 - **No folder is made in order to show it.** A missing album is a refusal.

@@ -2,7 +2,7 @@
 // screens are handed these words and data; only an action's own module (like
 // tidy.ts) knows what they are about.
 
-import type { RunState } from "$server/types";
+import type { LeftAlone, RunState } from "$server/types";
 import type { RowButton } from "$tree/buttons";
 
 import { files } from "./run-words";
@@ -153,9 +153,10 @@ export function chosenWords(words: PreviewWords, picked: string | undefined) {
 }
 
 /** The button that opens a folder of a result, of the folder *name*. */
-export function openButton({ action, label }: Open, name: string): RowButton {
+export function openButton({ action, path, label }: Open, name: string): RowButton {
   return {
     action,
+    path,
     label,
     state: "outline",
     count: 0,
@@ -188,3 +189,10 @@ export function errorResult(
 /** A path of the darkroom, shortened to below *folder* when it is there. */
 export const below = (folder: string, path: string) =>
   path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path;
+
+/** What an action on *folder* leaves alone; the folder itself is a batch. */
+export const leftAlone = (folder: string, left: LeftAlone[]): Listed[] =>
+  left.map(({ file, reason }) => ({
+    names: [file === folder ? "In the batch itself" : below(folder, file)],
+    why: [reason],
+  }));

@@ -8,16 +8,17 @@ Say once where your folders are. They share their settings with the window:
 
 ```powershell
 darkroom config set darkroom D:/Photos/darkroom showroom D:/Photos/showroom archive D:/Photos/archive
+darkroom config set devices "Camera, Phone"
 ```
 
-Then, for each batch of photos:
+Then, for each event (add `/Camera` to an id to work on that device alone):
 
 ```bash
-darkroom new-batch Camera --date 2026-10 --title Walk
-darkroom inspect "id:Camera/2026/2026-10 Walk"
-darkroom tidy "id:Camera/2026/2026-10 Walk"
-darkroom publish "id:Camera/2026/2026-10 Walk"
-darkroom archive "id:Camera/2026/2026-10 Walk"
+darkroom new-batch Camera Phone --date 2026-10 --title Walk
+darkroom inspect "id:2026/2026-10 Walk"
+darkroom tidy "id:2026/2026-10 Walk"
+darkroom publish "id:2026/2026-10 Walk"
+darkroom archive "id:2026/2026-10 Walk"
 ```
 
 A command that changes files first shows its plan and the command that carries
@@ -32,11 +33,26 @@ it out.
 | `inspect [TARGET] [--depth N]` | A folder: files, actions, children |
 | `open`, `cull`, `edit TARGET` | Open the folder, or the configured app |
 | `tidy`, `publish`, `archive TARGET` | Move files; preview first |
-| `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch |
-| `new-batch DEVICE --date D [--title T]` | Create a batch for a device |
+| `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch, for all its devices |
+| `new-batch [DEVICE...] --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
 title when one is not given.
+
+**What a command works on.** `tidy`, `publish` and `archive` take a device's
+folder, or a batch for every device in it. `tidy` also takes a year, and `tidy`
+and `archive` a folder inside a device's.
+
+- Publishing a batch leaves files alone when two devices' `PUBLISH` hold the
+  same name; publish the devices one by one to settle it.
+- Archiving also removes the batch, and then the year, when nothing at all is
+  left in it. Another device's folder stays, even an empty one.
+- With `devices` set, any other folder in a batch is a
+  [project folder](idea.md#a-batch). `open` and `archive` take it, and every
+  other command that works on a folder refuses it. On the whole batch, only
+  `archive` includes it.
+- `new-batch` without a device is for the main one. One that is not in
+  `devices` is added there, after the question.
 
 Global options go before the command:
 
@@ -52,8 +68,12 @@ Global options go before the command:
 The first `config set` must give all three folders together; later ones can
 change any setting alone. `config list` shows every setting and
 `config get KEY` one value. The settings are `darkroom`, `showroom`,
-`archive`, `cull_command`, `edit_command` and `transfer`.
+`archive`, `devices`, `cull_command`, `edit_command` and `transfer`.
 
+- `devices` is one line of names, like `"Camera, Phone"`, the main one first.
+  They decide which folders in a batch are a device's. A wrong name in the file
+  means the app is not ready.
+- An empty value removes `devices` or a command.
 - `transfer` is how files are copied. Only `builtin` works; `rclone` is
   refused for now.
 - `config set` is refused while a run goes on. It replaces the file in one
@@ -66,12 +86,12 @@ change any setting alone. `config list` shows every setting and
 
 A TARGET is an id or a folder in the darkroom:
 
-- `id:Camera/2026/2026-10 Walk` is an id, the path below the darkroom;
+- `id:2026/2026-10 Walk/Camera` is an id, the path below the darkroom;
   `id:` alone is the darkroom itself.
 - An absolute path, or one starting with `.`, is a path from the current
-  folder: `darkroom archive .` inside a batch archives that batch.
-- A bare name is tried as both. `2026-10 Walk` inside `Camera/2026` and
-  `Camera/2026` from anywhere both work. If it names two different
+  folder: `darkroom archive .` inside a device's folder archives it.
+- A bare name is tried as both. `Camera` inside `2026/2026-10 Walk` and
+  `2026/2026-10 Walk` from anywhere both work. If it names two different
   folders, the command is refused; write `id:` or `./` to choose.
 - Paths outside the darkroom are refused.
 
@@ -90,13 +110,13 @@ nothing:
 
 ```text
 $ darkroom archive .
-Archive Camera/2026/2026-10 Walk: 2 files, 0 already there, 1 clashes, 0 blocked
+Archive 2026/2026-10 Walk/Camera: 2 files, 0 already there, 1 clashes, 0 blocked
 To:   ...\archive\2026\2026-10 Walk\Camera
 Clashes: 1
-  Camera/2026/2026-10 Walk/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
+  2026/2026-10 Walk/Camera/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
 
 plan ee4cdb266279
-run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
+run it: darkroom archive "id:2026/2026-10 Walk/Camera" --confirm ee4cdb266279
 ```
 
 - `--confirm FINGERPRINT` runs the plan only if it is still the one shown;

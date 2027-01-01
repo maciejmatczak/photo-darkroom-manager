@@ -96,7 +96,7 @@ if not state.ready:
     raise SystemExit("not set up")
 core = build_core(setup.current())
 
-path = darkroom_path("Camera/2026/2026-10 Walk")
+path = darkroom_path("2026/2026-10 Walk/Camera")
 preview = core.tidying.prepare(path)
 if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
     report = core.tidying.run(

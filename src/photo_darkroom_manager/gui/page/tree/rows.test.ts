@@ -15,80 +15,99 @@ function shown(view: Partial<View> = {}): string[] {
   }).map((row) => row.folder.name);
 }
 
-test("devices and years start open, batches closed", () => {
+test("years and batches start open, devices closed", () => {
   expect(shown()).toEqual([
-    "Camera",
-    "2026",
-    "2026-09 Mountains",
-    "2026-10-12 Walk",
-    "holiday pics",
-    "Phone",
     "2026",
     "2026-08 Lake",
+    "Phone",
+    "2026-09 Mountains",
+    "Camera",
+    "2026-10-12 Walk",
+    "Camera",
+    "Phone",
+    "holiday pics",
   ]);
 });
 
 test("the order can be reversed at every level", () => {
-  expect(shown({ reversed: true }).slice(0, 4)).toEqual([
-    "Phone",
+  expect(shown({ reversed: true }).slice(0, 5)).toEqual([
     "2026",
-    "2026-08 Lake",
+    "holiday pics",
+    "2026-10-12 Walk",
+    "Phone",
     "Camera",
   ]);
 });
 
 test("the user's choices open and close folders", () => {
   const choices = new Map([
-    ["Camera", false],
-    ["Phone/2026/2026-08 Lake", true],
+    ["2026/2026-10-12 Walk", false],
+    ["2026/2026-09 Mountains", false],
+    ["2026/2026-08 Lake/Phone", true],
   ]);
 
   expect(shown({ choices })).toEqual([
-    "Camera",
-    "Phone",
     "2026",
     "2026-08 Lake",
+    "Phone",
     "PUBLISH",
+    "2026-09 Mountains",
+    "2026-10-12 Walk",
+    "holiday pics",
   ]);
 });
 
 describe("narrowed", () => {
-  test("a filter keeps matches and the folders above them", () => {
+  test("a filter keeps the devices it finds and the folders above them", () => {
     const criteria = { filter: "publish", search: "" } as const;
 
     expect(shown({ criteria })).toEqual([
-      "Camera",
-      "2026",
-      "2026-10-12 Walk",
-      "Phone",
       "2026",
       "2026-08 Lake",
+      "Phone",
+      "2026-10-12 Walk",
+      "Camera",
     ]);
   });
 
   test("a match inside a closed folder is shown", () => {
     const criteria = { filter: "odd", search: "" } as const;
-    const choices = new Map([["Camera", false]]);
+    const choices = new Map([["2026", false]]);
 
-    expect(shown({ criteria, choices })).toEqual([
-      "Camera",
-      "2026",
-      "holiday pics",
-    ]);
+    expect(shown({ criteria, choices })).toEqual(["2026", "holiday pics"]);
   });
 
   test("a folder above a match can still be closed", () => {
     const criteria = { filter: "odd", search: "" } as const;
-    const closedWhileNarrowed = new Set(["Camera"]);
+    const closedWhileNarrowed = new Set(["2026"]);
 
-    expect(shown({ criteria, closedWhileNarrowed })).toEqual(["Camera"]);
+    expect(shown({ criteria, closedWhileNarrowed })).toEqual(["2026"]);
   });
 
-  test("a search ignores case and works with a filter", () => {
+  test("a search ignores case, and a batch comes with its devices", () => {
     expect(shown({ criteria: { filter: null, search: "WALK" } })).toEqual([
-      "Camera",
       "2026",
       "2026-10-12 Walk",
+      "Camera",
+      "Phone",
+    ]);
+  });
+
+  test("a search finds a device in every batch", () => {
+    expect(shown({ criteria: { filter: null, search: "phone" } })).toEqual([
+      "2026",
+      "2026-08 Lake",
+      "Phone",
+      "2026-10-12 Walk",
+      "Phone",
+    ]);
+  });
+
+  test("with a filter, a search by batch keeps only the devices it finds", () => {
+    expect(shown({ criteria: { filter: "untidy", search: "walk" } })).toEqual([
+      "2026",
+      "2026-10-12 Walk",
+      "Camera",
     ]);
     expect(shown({ criteria: { filter: "untidy", search: "lake" } })).toEqual(
       [],
@@ -97,7 +116,7 @@ describe("narrowed", () => {
 
   test("an open match shows its folders", () => {
     const criteria = { filter: null, search: "lake" };
-    const choices = new Map([["Phone/2026/2026-08 Lake", true]]);
+    const choices = new Map([["2026/2026-08 Lake/Phone", true]]);
 
     expect(shown({ criteria, choices }).at(-1)).toBe("PUBLISH");
   });

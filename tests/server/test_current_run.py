@@ -13,7 +13,7 @@ from photo_darkroom_manager.core import (
 )
 from photo_darkroom_manager.server.current_run import CurrentRun, RunsClosed
 
-WALK = darkroom_path("Camera/2026/2026-10 Walk")
+WALK = darkroom_path("2026/2026-10 Walk/Camera")
 
 
 @dataclass(frozen=True)

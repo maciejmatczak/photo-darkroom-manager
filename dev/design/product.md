@@ -29,6 +29,8 @@ that, can be stopped, and reports what moved, what did not, and why.
 
 - One user, one darkroom, one showroom, one archive.
 - Files only leave the darkroom; they never come back.
+- A batch is one event. Each device's part of it is worked on and finished on
+  its own.
 - There is no undo. Safety comes from previews and from refusing clashes.
 - Nothing is stored beside the photos. The folders are the only truth, so the
   user can change them with any program.
@@ -39,6 +41,7 @@ that, can be stopped, and reports what moved, what did not, and why.
 - Cataloguing, showing photos as thumbnails, and backups.
 - Deciding what stage a batch is in. The app shows counts from the disk and
   imposes no workflow.
+- Migrating a darkroom from an older layout.
 - Any particular drive or photo program. Starting one stays a command with
   placeholders.
 

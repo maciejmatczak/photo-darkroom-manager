@@ -13,8 +13,8 @@ Seeing what the darkroom holds and what waits. It changes nothing. Modules:
 4. Add the numbers up the tree.
 5. Show it, with [what each folder allows](../knowledge.md#the-folder-tree).
 
-On the side, for each batch: does it have an album, does it have a folder in
-the archive, and which other devices share its album?
+On the side: does each batch have an album, and does the archive have anything
+of it, and of each of its devices?
 
 ## Choices, and why
 
@@ -26,10 +26,10 @@ the archive, and which other devices share its album?
   A client never adds up, so the rule for sums stays in the core.
 - **A folder that breaks the layout is shown, but not looked into.** The user
   sees that something is off and can open it.
+- **A project folder is one entry**, with the counts of all it holds. The
+  folders in it are another program's business.
 - **Albums and archive folders are a separate question.** A slow or missing
   drive must not hold up the darkroom. An area that cannot be read is answered
   as "unknown", never as "not there".
 - **Cull and edit are left out when no command is set.** Whether an area can be
   reached is not checked when buttons are drawn, as that can take long.
-- **An album counts as shared** with devices whose batch is still in the
-  darkroom. Archived ones are not seen.

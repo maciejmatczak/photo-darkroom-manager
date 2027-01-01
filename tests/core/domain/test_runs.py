@@ -30,8 +30,8 @@ def test_only_publish_choices_can_replace() -> None:
 
 
 def test_plan_changed_names_the_folder() -> None:
-    error = PlanChanged(darkroom_path("Camera/2026"))
-    assert "Camera/2026" in str(error)
+    error = PlanChanged(darkroom_path("2026/2026-10"))
+    assert "2026/2026-10" in str(error)
 
 
 def test_a_second_run_is_refused_naming_the_first(tmp_path: Path) -> None:

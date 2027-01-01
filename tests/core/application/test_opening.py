@@ -20,6 +20,7 @@ from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NoSuchFolder,
     NotABatch,
+    NotADeviceFolder,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import (
     DARKROOM,
@@ -31,7 +32,7 @@ from photo_darkroom_manager.core.ports.external_apps import AppFailed
 
 from .conftest import Areas, write
 
-BATCH = darkroom_path("Camera/2026/2026-10 Walk")
+CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
 
 
 class FakeApps:
@@ -87,17 +88,17 @@ def _opening(
 
 
 @pytest.fixture
-def batch(areas: Areas) -> Path:
-    folder = areas.darkroom / BATCH
+def camera(areas: Areas) -> Path:
+    folder = areas.darkroom / CAMERA
     folder.mkdir(parents=True)
     return folder
 
 
 def test_the_file_manager_shows_the_full_path(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
-    _opening(darkroom, apps).in_file_manager(BATCH)
-    assert apps.shown == [batch]
+    _opening(darkroom, apps).in_file_manager(CAMERA)
+    assert apps.shown == [camera]
     assert apps.started == []
 
 
@@ -109,12 +110,12 @@ def test_the_darkroom_itself_can_be_shown(
 
 
 def test_culling_and_editing_start_their_own_command(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
     opening = _opening(darkroom, apps)
-    opening.for_culling(BATCH)
-    opening.for_editing(BATCH)
-    assert apps.started == [f'cull "{batch}"', f'edit "{batch}"']
+    opening.for_culling(CAMERA)
+    opening.for_editing(CAMERA)
+    assert apps.started == [f'cull "{camera}"', f'edit "{camera}"']
 
 
 def test_enabled_follows_the_commands(darkroom: Darkroom, apps: FakeApps) -> None:
@@ -125,84 +126,84 @@ def test_enabled_follows_the_commands(darkroom: Darkroom, apps: FakeApps) -> Non
 
 
 def test_a_command_not_set_is_refused(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
     opening = _opening(darkroom, apps, cull=None, edit=None)
     with pytest.raises(NotConfigured):
-        opening.for_culling(BATCH)
+        opening.for_culling(CAMERA)
     with pytest.raises(NotConfigured):
-        opening.for_editing(BATCH)
+        opening.for_editing(CAMERA)
     assert apps.started == []
 
 
 def test_the_first_image_is_the_first_by_name_directly_in_the_folder(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
-    write(batch / "b.jpg")
-    write(batch / "a.jpg")
-    write(batch / "notes.txt")
-    write(batch / "PHOTOS" / "0.jpg")
+    write(camera / "b.jpg")
+    write(camera / "a.jpg")
+    write(camera / "notes.txt")
+    write(camera / "PHOTOS" / "0.jpg")
     opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
-    opening.for_culling(BATCH)
-    assert apps.started == [f"view {batch / 'a.jpg'}"]
+    opening.for_culling(CAMERA)
+    assert apps.started == [f"view {camera / 'a.jpg'}"]
 
 
 def test_without_an_image_in_the_folder_the_first_one_in_its_photos_is_used(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
-    write(batch / "PHOTOS" / "b.jpg")
-    write(batch / "PHOTOS" / "a.jpg")
-    write(batch / "other" / "0.jpg")
+    write(camera / "PHOTOS" / "b.jpg")
+    write(camera / "PHOTOS" / "a.jpg")
+    write(camera / "other" / "0.jpg")
     opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
-    opening.for_culling(BATCH)
-    assert apps.started == [f"view {batch / 'PHOTOS' / 'a.jpg'}"]
+    opening.for_culling(CAMERA)
+    assert apps.started == [f"view {camera / 'PHOTOS' / 'a.jpg'}"]
 
 
 def test_a_photos_folder_in_another_letter_case_is_found(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
-    write(batch / "photos" / "a.jpg")
+    write(camera / "photos" / "a.jpg")
     opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
-    opening.for_culling(BATCH)
-    assert apps.started == [f"view {batch / 'photos' / 'a.jpg'}"]
+    opening.for_culling(CAMERA)
+    assert apps.started == [f"view {camera / 'photos' / 'a.jpg'}"]
 
 
 def test_no_image_in_the_folder_or_its_photos_is_refused(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
-    write(batch / "other" / "a.jpg")
-    write(batch / "PHOTOS" / "notes.txt")
+    write(camera / "other" / "a.jpg")
+    write(camera / "PHOTOS" / "notes.txt")
     opening = _opening(darkroom, apps, cull="view {first_image_in_folder}")
     with pytest.raises(NoImageFound):
-        opening.for_culling(BATCH)
+        opening.for_culling(CAMERA)
     assert apps.started == []
 
 
 def test_images_are_not_looked_for_unless_the_template_asks(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
-    _opening(darkroom, apps).for_culling(BATCH)  # no image in the folder
+    _opening(darkroom, apps).for_culling(CAMERA)  # no image in the folder
     assert len(apps.started) == 1
 
 
 @pytest.mark.parametrize("text", ["   ", "{nope}", "{folder"])
 def test_a_broken_template_is_refused_before_any_start(
-    darkroom: Darkroom, apps: FakeApps, batch: Path, text: str
+    darkroom: Darkroom, apps: FakeApps, camera: Path, text: str
 ) -> None:
     with pytest.raises(TemplateBroken):
-        _opening(darkroom, apps, cull=text).for_culling(BATCH)
+        _opening(darkroom, apps, cull=text).for_culling(CAMERA)
     assert apps.started == []
 
 
 def test_a_program_that_fails_is_the_ports_error(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+    darkroom: Darkroom, apps: FakeApps, camera: Path
 ) -> None:
     apps.fail = AppFailed("Command exited with code 7", exit_code=7)
     with pytest.raises(AppFailed) as raised:
-        _opening(darkroom, apps).for_editing(BATCH)
+        _opening(darkroom, apps).for_editing(CAMERA)
     assert raised.value.exit_code == 7
     with pytest.raises(AppFailed):
-        _opening(darkroom, apps).in_file_manager(BATCH)
+        _opening(darkroom, apps).in_file_manager(CAMERA)
 
 
 def test_a_removed_folder_is_refused_naming_it(
@@ -215,22 +216,22 @@ def test_a_removed_folder_is_refused_naming_it(
         opening.for_editing,
     ):
         with pytest.raises(NoSuchFolder, match="2026-10 Walk"):
-            open_it(BATCH)
+            open_it(CAMERA)
     assert (apps.shown, apps.started) == ([], [])
 
 
 def test_a_folder_typed_in_another_case_opens_as_spelled_on_disk(
     areas: Areas, darkroom: Darkroom, apps: FakeApps
 ) -> None:
-    write(areas.darkroom / BATCH / "a.jpg")
+    write(areas.darkroom / CAMERA / "a.jpg")
     command = CommandTemplate("app {folder}")
     opening = _opening(darkroom, apps, command.text, command.text)
-    typed = darkroom_path("camera/2026/2026-10 walk")
-    assert opening.in_file_manager(typed).as_posix() == BATCH.as_posix()
-    assert opening.for_culling(typed).as_posix() == BATCH.as_posix()
-    assert opening.for_editing(typed).as_posix() == BATCH.as_posix()
-    assert str(apps.shown[0]) == str(areas.darkroom / BATCH)
-    assert all(str(areas.darkroom / BATCH) in line for line in apps.started)
+    typed = darkroom_path("2026/2026-10 walk/camera")
+    assert opening.in_file_manager(typed).as_posix() == CAMERA.as_posix()
+    assert opening.for_culling(typed).as_posix() == CAMERA.as_posix()
+    assert opening.for_editing(typed).as_posix() == CAMERA.as_posix()
+    assert str(apps.shown[0]) == str(areas.darkroom / CAMERA)
+    assert all(str(areas.darkroom / CAMERA) in line for line in apps.started)
 
 
 ALBUM = Path("2026") / "2026-10 Walk"
@@ -243,8 +244,8 @@ def test_the_album_and_the_archive_folder_are_shown(
     (areas.showroom / ALBUM).mkdir(parents=True)
     (areas.archive / ARCHIVED).mkdir(parents=True)
     opening = _opening(darkroom, apps)  # the batch need not be in the darkroom
-    opening.album_in_file_manager(BATCH)
-    opening.archive_folder_in_file_manager(BATCH)
+    opening.album_in_file_manager(CAMERA)
+    opening.archive_folder_in_file_manager(CAMERA)
     assert apps.shown == [areas.showroom / ALBUM, areas.archive / ARCHIVED]
 
 
@@ -254,8 +255,8 @@ def test_folders_in_another_letter_case_are_shown_as_spelled(
     (areas.showroom / "2026" / "2026-10 WALK").mkdir(parents=True)
     (areas.archive / "2026" / "2026-10 walk" / "camera").mkdir(parents=True)
     opening = _opening(darkroom, apps)
-    opening.album_in_file_manager(BATCH)
-    opening.archive_folder_in_file_manager(BATCH)
+    opening.album_in_file_manager(CAMERA)
+    opening.archive_folder_in_file_manager(CAMERA)
     assert [str(p.relative_to(areas.app.parent)) for p in apps.shown] == [
         str(Path("showroom/2026/2026-10 WALK")),
         str(Path("archive/2026/2026-10 walk/camera")),
@@ -268,9 +269,9 @@ def test_a_folder_that_is_not_there_is_refused_and_not_made(
     (areas.archive / "2026" / "2026-10 Walk" / "Phone").mkdir(parents=True)
     opening = _opening(darkroom, apps)
     with pytest.raises(NoAreaFolder, match="no album for 2026-10 Walk"):
-        opening.album_in_file_manager(BATCH)
-    with pytest.raises(NoAreaFolder, match="nothing of Camera's 2026-10 Walk"):
-        opening.archive_folder_in_file_manager(BATCH)
+        opening.album_in_file_manager(CAMERA)
+    with pytest.raises(NoAreaFolder, match="nothing of 2026-10 Walk/Camera"):
+        opening.archive_folder_in_file_manager(CAMERA)
     assert list(areas.showroom.iterdir()) == []
     assert not (areas.archive / ARCHIVED).exists()
     assert apps.shown == []
@@ -281,7 +282,7 @@ def test_a_file_where_the_folder_should_be_is_refused(
 ) -> None:
     write(areas.showroom / ALBUM)
     with pytest.raises(NoAreaFolder, match="a file is where a folder should be"):
-        _opening(darkroom, apps).album_in_file_manager(BATCH)
+        _opening(darkroom, apps).album_in_file_manager(CAMERA)
     assert apps.shown == []
 
 
@@ -292,23 +293,33 @@ def test_an_unreachable_area_is_refused_and_the_other_still_opens(
     (areas.archive / ARCHIVED).mkdir(parents=True)
     opening = _opening(darkroom, apps)
     with pytest.raises(AreaUnreachable, match="showroom is not reachable"):
-        opening.album_in_file_manager(BATCH)
-    opening.archive_folder_in_file_manager(BATCH)
+        opening.album_in_file_manager(CAMERA)
+    opening.archive_folder_in_file_manager(CAMERA)
     assert apps.shown == [areas.archive / ARCHIVED]
     assert not areas.showroom.exists()
 
 
-def test_only_a_batch_has_an_album(
-    darkroom: Darkroom, apps: FakeApps, batch: Path
+def test_a_batch_has_an_album_and_an_archive_folder_of_its_own(
+    areas: Areas, darkroom: Darkroom, apps: FakeApps
 ) -> None:
-    with pytest.raises(NotABatch):
-        _opening(darkroom, apps).album_in_file_manager(BATCH / "PHOTOS")
-    with pytest.raises(NotABatch):
-        _opening(darkroom, apps).archive_folder_in_file_manager(DARKROOM)
-    with pytest.raises(NotABatch):
-        _opening(darkroom, apps).archive_folder_in_file_manager(
-            darkroom_path("Camera/2026")
-        )
+    (areas.showroom / ALBUM).mkdir(parents=True)
+    (areas.archive / ARCHIVED).mkdir(parents=True)
+    walk = darkroom_path("2026/2026-10 Walk")
+    opening = _opening(darkroom, apps)
+    opening.album_in_file_manager(walk)
+    opening.archive_folder_in_file_manager(walk)
+    assert apps.shown == [areas.showroom / ALBUM, areas.archive / ALBUM]
+
+
+def test_above_a_batch_there_is_no_album_or_archive_folder(
+    darkroom: Darkroom, apps: FakeApps, camera: Path
+) -> None:
+    opening = _opening(darkroom, apps)
+    for path in (DARKROOM, darkroom_path("2026")):
+        with pytest.raises(NotABatch):
+            opening.album_in_file_manager(path)
+        with pytest.raises(NotABatch):
+            opening.archive_folder_in_file_manager(path)
     assert apps.shown == []
 
 
@@ -316,9 +327,9 @@ def test_only_a_batch_has_an_album(
 
 
 @pytest.fixture
-def clash(areas: Areas, batch: Path) -> tuple[Path, Path]:
+def clash(areas: Areas, camera: Path) -> tuple[Path, Path]:
     """Ours in PUBLISH and the showroom's, under one name in another case."""
-    ours = write(batch / "Publish" / "a.jpg", "ours")
+    ours = write(camera / "Publish" / "a.jpg", "ours")
     theirs = write(areas.showroom / "2026" / "2026-10 Walk" / "A.JPG", "theirs")
     return ours, theirs
 
@@ -327,16 +338,16 @@ def test_either_side_of_a_clash_is_opened_by_its_name(
     darkroom: Darkroom, apps: FakeApps, clash: tuple[Path, Path]
 ) -> None:
     opening = _opening(darkroom, apps)
-    typed = darkroom_path("camera/2026/2026-10 walk")
-    assert opening.file_to_publish(typed, "a.jpg").as_posix() == BATCH.as_posix()
-    opening.file_in_album(BATCH, "a.jpg")
+    typed = darkroom_path("2026/2026-10 walk/camera")
+    assert opening.file_to_publish(typed, "a.jpg").as_posix() == CAMERA.as_posix()
+    opening.file_in_album(CAMERA, "a.jpg")
     assert apps.viewed == list(clash)
     assert apps.started == apps.shown == apps.marked == []
 
 
-def test_a_video_is_viewed(darkroom: Darkroom, apps: FakeApps, batch: Path) -> None:
-    video = write(batch / "PUBLISH" / "clip.MP4")
-    _opening(darkroom, apps).file_to_publish(BATCH, "clip.MP4")
+def test_a_video_is_viewed(darkroom: Darkroom, apps: FakeApps, camera: Path) -> None:
+    video = write(camera / "PUBLISH" / "clip.MP4")
+    _opening(darkroom, apps).file_to_publish(CAMERA, "clip.MP4")
     assert apps.viewed == [video]
 
 
@@ -344,20 +355,20 @@ def test_a_video_is_viewed(darkroom: Darkroom, apps: FakeApps, batch: Path) -> N
     "name", ["run.bat", "setup.exe", "photo.jpg.lnk", "script.py", "a.xmp", "noext"]
 )
 def test_a_file_that_is_not_media_is_only_shown_never_opened(
-    darkroom: Darkroom, apps: FakeApps, batch: Path, name: str
+    darkroom: Darkroom, apps: FakeApps, camera: Path, name: str
 ) -> None:
-    file = write(batch / "PUBLISH" / name)
-    _opening(darkroom, apps).file_to_publish(BATCH, name)
+    file = write(camera / "PUBLISH" / name)
+    _opening(darkroom, apps).file_to_publish(CAMERA, name)
     assert apps.marked == [file]
     assert apps.viewed == apps.started == []
 
 
 def test_a_folder_of_that_name_is_shown(
-    darkroom: Darkroom, areas: Areas, apps: FakeApps, batch: Path
+    darkroom: Darkroom, areas: Areas, apps: FakeApps, camera: Path
 ) -> None:
     folder = areas.showroom / "2026" / "2026-10 Walk" / "a.jpg"
     folder.mkdir(parents=True)
-    _opening(darkroom, apps).file_in_album(BATCH, "a.jpg")
+    _opening(darkroom, apps).file_in_album(CAMERA, "a.jpg")
     assert apps.shown == [folder]
     assert apps.viewed == []
 
@@ -369,9 +380,9 @@ def test_a_file_that_is_gone_is_refused(
     for file in clash:
         file.unlink()
     with pytest.raises(NoSuchFile, match="a.jpg is not in PUBLISH"):
-        opening.file_to_publish(BATCH, "a.jpg")
+        opening.file_to_publish(CAMERA, "a.jpg")
     with pytest.raises(NoSuchFile, match="a.jpg is not in the album"):
-        opening.file_in_album(BATCH, "a.jpg")
+        opening.file_in_album(CAMERA, "a.jpg")
     assert apps.viewed == apps.marked == apps.shown == []
 
 
@@ -396,12 +407,12 @@ def test_a_name_cannot_leave_publish_or_the_album(
     clash: tuple[Path, Path],
     name: str,
 ) -> None:
-    write(areas.darkroom / BATCH / "secret.jpg")
+    write(areas.darkroom / CAMERA / "secret.jpg")
     write(areas.showroom / "2026" / "secret.jpg")
     opening = _opening(darkroom, apps)
     for ask in (opening.file_to_publish, opening.file_in_album):
         with pytest.raises(NoSuchFile):
-            ask(BATCH, name)
+            ask(CAMERA, name)
     assert apps.viewed == apps.marked == apps.shown == []
 
 
@@ -410,24 +421,24 @@ def test_an_absolute_name_is_not_followed(
 ) -> None:
     ours, _theirs = clash
     with pytest.raises(NoSuchFile):
-        _opening(darkroom, apps).file_in_album(BATCH, str(ours))
+        _opening(darkroom, apps).file_in_album(CAMERA, str(ours))
     assert apps.viewed == []
 
 
 def test_the_files_of_a_clash_need_their_places(
-    darkroom: Darkroom, areas: Areas, apps: FakeApps, batch: Path
+    darkroom: Darkroom, areas: Areas, apps: FakeApps, camera: Path
 ) -> None:
-    with pytest.raises(NotABatch):
-        _opening(darkroom, apps).file_to_publish(BATCH / "PHOTOS", "a.jpg")
+    with pytest.raises(NotADeviceFolder):
+        _opening(darkroom, apps).file_to_publish(CAMERA / "PHOTOS", "a.jpg")
     areas.showroom.rmdir()
     with pytest.raises(AreaUnreachable, match="showroom"):
-        _opening(darkroom, apps).file_in_album(BATCH, "a.jpg")
+        _opening(darkroom, apps).file_in_album(CAMERA, "a.jpg")
 
 
 def test_the_archive_folder_of_a_folder_in_a_batch_is_shown(
-    darkroom: Darkroom, areas: Areas, apps: FakeApps, batch: Path
+    darkroom: Darkroom, areas: Areas, apps: FakeApps, camera: Path
 ) -> None:
     there = areas.archive / ARCHIVED / "PHOTOS"
     there.mkdir(parents=True)
-    _opening(darkroom, apps).archive_folder_in_file_manager(BATCH / "PHOTOS")
+    _opening(darkroom, apps).archive_folder_in_file_manager(CAMERA / "PHOTOS")
     assert apps.shown == [there]

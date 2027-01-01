@@ -1,7 +1,8 @@
 # Set up
 
-Telling the app where the three areas are and which programs to start. Module:
-`application/setting_up.py`; the rules are in `domain/settings.py`.
+Telling the app where the three areas are, which devices the user has and which
+programs to start. Module: `application/setting_up.py`; the rules are in
+`domain/settings.py`.
 
 ## Steps
 
@@ -17,11 +18,14 @@ Telling the app where the three areas are and which programs to start. Module:
 | --- | --- | --- |
 | Darkroom | Missing, not a full path, not a folder, overlaps another area | |
 | Showroom, archive | Missing, not a full path, overlaps another area | Not there now |
+| Devices | A name that cannot be a folder's, or is there twice | |
 | Cull and edit command | | Cannot be read as a command; that button will refuse |
 | Transfer | One this version cannot do | |
 
 ## Choices, and why
 
+- **Wrong devices stop the app**, as they decide
+  [what is worked on](../knowledge.md#the-users-devices). None at all is fine.
 - **An unreachable showroom or archive is no problem here.** A network drive
   that is off must not stop anyone from setting up, or from working in the
   darkroom. Publish and archive check it when they need it.

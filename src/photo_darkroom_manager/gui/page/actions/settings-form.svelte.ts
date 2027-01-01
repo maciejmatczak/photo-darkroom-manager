@@ -25,6 +25,7 @@ export const FIELDS: Field[] = [
   "darkroom",
   "showroom",
   "archive",
+  "devices",
   "cull_command",
   "edit_command",
   "transfer",

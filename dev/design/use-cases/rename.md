@@ -1,6 +1,7 @@
 # Rename
 
-Changing a batch's date or title. Module: `application/renaming.py`.
+Changing a batch's date or title, for all its devices at once. Module:
+`application/renaming.py`.
 
 ## Steps
 
@@ -13,6 +14,8 @@ Changing a batch's date or title. Module: `application/renaming.py`.
 
 ## Choices, and why
 
+- **One rename covers every device**, as the batch's folder holds the name. This
+  is a main reason for [the layout](../knowledge.md#darkroom-layout).
 - **It changes the darkroom only.** An album or archive folder keeps its name.
   Following there is an
   [open question](../change-scenarios.md#3-a-rename-follows).
