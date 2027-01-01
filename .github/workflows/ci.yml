@@ -104,55 +104,6 @@ jobs:
       - name: pytest
         run: uv run pytest
 
-  page:
-    name: Page
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: src/photo_darkroom_manager/gui/page
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: src/photo_darkroom_manager/gui/page/package-lock.json
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install 3.13
-
-      - name: Install page dependencies
-        run: npm ci
-
-      - name: Types are up to date
-        run: npm run types:check
-
-      - name: svelte-check
-        run: npm run check
-
-      - name: Page tests
-        run: npm test
-
-      - name: Build page
-        run: npm run build
-
-      - name: Build wheel
-        run: uv build --wheel
-        working-directory: .
-
-      - name: Keep the wheel
-        uses: actions/upload-artifact@v7
-        with:
-          name: wheel
-          path: dist/*.whl
-
   click-through:
     name: Click-through
     runs-on: ubuntu-latest
@@ -188,42 +139,6 @@ jobs:
           DARKROOM_BROWSER: chrome
         run: uv run pytest click_through
 
-  install:
-    name: Install without Node
-    needs: page
-    runs-on: ubuntu-latest
-    steps:
-      - name: Fetch the wheel
-        uses: actions/download-artifact@v8
-        with:
-          name: wheel
-          path: dist
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-
-      - name: Remove Node
-        run: |
-          while command -v node > /dev/null; do
-            sudo rm "$(command -v node)"
-          done
-
-      - name: Install the wheel
-        run: |
-          uv venv --python 3.13 installed
-          uv pip install --python installed dist/*.whl
-
-      - name: Get the page from the installed server
-        env:
-          PHOTO_DARKROOM_MANAGER_HOME: ${{ runner.temp }}/home
-        run: |
-          installed/bin/python - <<'PYTHON'
-          from urllib.request import urlopen
-
-          from photo_darkroom_manager.server import start_server
-
-          server = start_server()
-          page = urlopen(server.address + "/").read().decode()
-          server.stop()
-          assert '<div id="app">' in page, page
-          PYTHON
+  package:
+    name: Package
+    uses: ./.github/workflows/package.yml

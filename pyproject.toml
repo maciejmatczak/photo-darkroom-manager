@@ -43,6 +43,12 @@ packages = ["src/photo_darkroom_manager"]
 # ignores it.
 exclude = ["src/photo_darkroom_manager/gui/page"]
 
+# The release's source package, which installs without Node because it holds
+# the built page: only what building the wheel from it needs.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/photo_darkroom_manager", "hatch_build.py"]
+exclude = ["src/photo_darkroom_manager/gui/page"]
+
 [tool.hatch.build]
 artifacts = ["src/photo_darkroom_manager/gui/built"]
 
