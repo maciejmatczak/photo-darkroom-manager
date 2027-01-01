@@ -8,7 +8,9 @@ the other areas alone, and a tidy that keeps ``PUBLISH``.
 """
 
 import os
+import unicodedata
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -153,6 +155,24 @@ def test_devices_share_an_album_and_archive_apart(core: Core, areas: Settings):
         _archive(core, nested)
         assert (kept / "original.raw").read_bytes() == b"raw"
     assert sorted(p.name for p in album.iterdir()) == ["Camera.jpg", "Phone.jpg"]
+
+
+@pytest.mark.parametrize("form", ["NFC", "NFD"])
+def test_a_batch_with_polish_letters_is_published_and_archived(
+    core: Core, areas: Settings, form: Literal["NFC", "NFD"]
+):
+    name = unicodedata.normalize(form, "2026-10 Zażółć gęślą jaźń")
+    path = darkroom_path(f"Camera/2026/{name}")
+    batch = areas.darkroom / path
+    (batch / "PUBLISH").mkdir(parents=True)
+    (batch / "PUBLISH" / "a.jpg").write_bytes(b"a")
+    (batch / "b.jpg").write_bytes(b"b")
+
+    _publish(core, path)
+    _archive(core, path)
+
+    assert (areas.showroom / "2026" / name / "a.jpg").read_bytes() == b"a"
+    assert (areas.archive / "2026" / name / "Camera" / "b.jpg").read_bytes() == b"b"
 
 
 def test_the_same_name_from_two_devices_is_a_clash(core: Core, areas: Settings):

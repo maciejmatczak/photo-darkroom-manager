@@ -1,5 +1,7 @@
 """Tests for the batch name format: dates, titles, renames."""
 
+import unicodedata
+
 import pytest
 
 from photo_darkroom_manager.core.domain.batch import (
@@ -53,6 +55,7 @@ def test_a_date_reads_as_its_folder_form() -> None:
             "2026-04-15 Spring Outing",
             Batch("Camera", BatchDate(2026, 4, 15), "Spring Outing"),
         ),
+        ("2026-10 Łąka", Batch("Camera", BatchDate(2026, 10), "Łąka")),
     ],
 )
 def test_a_folder_name_is_read_and_written_back(name: str, batch: Batch) -> None:
@@ -106,6 +109,31 @@ def test_a_rename_keeps_what_it_does_not_change() -> None:
     assert batch.renamed(NameChange()).device == "Camera"
 
 
+@pytest.mark.parametrize(
+    "title", ["Zażółć gęślą jaźń", "Zoé", "Übung_1", "Łódź-2", "Прогулка", "散歩"]
+)
+def test_a_title_may_use_letters_of_any_language(title: str) -> None:
+    assert Batch.new("Camera", BatchDate(2026, 10), title).title == title
+
+
+@pytest.mark.parametrize("title", ["a.b", "a/b", "a\tb", "a\u200bb", "½", "😀"])
+def test_a_title_may_hold_nothing_but_letters_and_digits(title: str) -> None:
+    with pytest.raises(InvalidName, match="only letters"):
+        Batch.new("Camera", BatchDate(2026, 10), title)
+
+
+def test_a_typed_title_is_composed_and_a_folders_is_kept() -> None:
+    composed = unicodedata.normalize("NFC", "Zażółć")
+    decomposed = unicodedata.normalize("NFD", composed)
+    plain = Batch("Camera", BatchDate(2026, 10))
+    on_disk = Batch.named("Camera", f"2026-10 {decomposed}")
+
+    assert Batch.new("Camera", plain.date, decomposed).title == composed
+    assert plain.renamed(NameChange(title=decomposed)).title == composed
+    assert on_disk.name == f"2026-10 {decomposed}"
+    assert on_disk.renamed(NameChange(title=composed)) == on_disk
+
+
 def test_a_title_cannot_be_given_and_dropped() -> None:
     with pytest.raises(ValueError, match="dropped"):
         NameChange(title="x", drop_title=True)
@@ -115,7 +143,7 @@ def test_a_title_cannot_be_given_and_dropped() -> None:
     ("device", "date", "title", "part"),
     [
         ("Camera", "2026-13", "", "date"),
-        ("Camera", "2026-10", "Zoé", "title"),
+        ("Camera", "2026-10", "Łąka & Co", "title"),
         ("Camera", "2026-10", "x" * 260, "title"),
         ("", "2026-10", "", "device"),
         ("a/b", "2026-10", "", "device"),

@@ -36,9 +36,6 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] A folder with only empty folders left in it cannot be archived away:
       there is nothing to move, so nothing removes them. This can follow an
       archive run that could not remove a folder.
-- [ ] Batch titles: allow letters such as `ą`, `é` and `ü`. Today only ASCII
-      is accepted (`core/domain/batch.py`): a folder named like that is shown
-      as a batch and can be tidied, but not published or archived.
 - [ ] Archiving a whole batch leaves its empty `DEVICE/YEAR/` folders in the
       darkroom. Remove them, or hide empty ones in the overview?
 - [ ] Let the user hide a folder from the app, for example with a
