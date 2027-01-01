@@ -29,6 +29,7 @@ from photo_darkroom_manager.core.application.opening import Opening
 from photo_darkroom_manager.core.application.overview import Overview
 from photo_darkroom_manager.core.application.publishing import Publishing
 from photo_darkroom_manager.core.application.renaming import Renaming
+from photo_darkroom_manager.core.application.run_status import RunStatus
 from photo_darkroom_manager.core.application.setting_up import SettingUp
 from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.application.tidying import Tidying
@@ -65,6 +66,7 @@ class Core:
     overview: Overview
     opening: Opening
     whereabouts: Whereabouts
+    run_status: RunStatus
 
 
 def open_setup(config_dir: Path | None = None) -> SettingUp:
@@ -131,6 +133,7 @@ def build_core(
             archive,
         ),
         whereabouts=Whereabouts(darkroom, showroom, archive),
+        run_status=RunStatus(run_lock),
     )
 
 

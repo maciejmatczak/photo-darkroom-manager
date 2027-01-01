@@ -41,9 +41,9 @@ def batch(areas: Areas) -> Path:
     return folder
 
 
-def _agree_and_run(tidying: Tidying, watch, choice=StopOrSkip.STOP):
-    preview = tidying.prepare(BATCH)
-    return tidying.run(BATCH, preview.fingerprint, choice, watch)
+def _agree_and_run(tidying: Tidying, watch, path=BATCH, choice=StopOrSkip.STOP):
+    preview = tidying.prepare(path)
+    return tidying.run(path, preview.fingerprint, choice, watch)
 
 
 def test_the_preview_counts_photos_and_videos(tidying: Tidying, batch: Path) -> None:
@@ -152,7 +152,7 @@ def test_stop_on_clashes_moves_nothing_and_opens_no_log(
     fake_run_log: FakeRunLog,
 ) -> None:
     _with_a_clash(batch)
-    report = _agree_and_run(tidying, watch, StopOrSkip.STOP)
+    report = _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
     assert transfer.runs == []
     assert fake_run_log.started == []
     assert report.stopped == STOPPED_ON_CLASHES
@@ -165,7 +165,7 @@ def test_skip_moves_the_rest(
     tidying: Tidying, batch: Path, watch, fake_run_log: FakeRunLog
 ) -> None:
     _with_a_clash(batch)
-    report = _agree_and_run(tidying, watch, StopOrSkip.SKIP)
+    report = _agree_and_run(tidying, watch, choice=StopOrSkip.SKIP)
     assert (batch / "PHOTOS" / "b.jpg").exists()
     assert (batch / "a.jpg").read_text(encoding="utf-8") == "loose"
     assert (report.photos_moved, report.skipped, report.stopped) == (1, 1, None)
@@ -283,7 +283,7 @@ def test_a_clashing_photo_is_skipped_whole(
 ) -> None:
     _photo_and_its_files(batch)
     write(batch / "PHOTOS" / "a.raf.dop", "older")
-    report = _agree_and_run(tidying, watch, StopOrSkip.SKIP)
+    report = _agree_and_run(tidying, watch, choice=StopOrSkip.SKIP)
     assert (report.photos_moved, report.files_moved, report.skipped) == (1, 1, 1)
     assert {p.name for p in batch.iterdir() if p.is_file()} == {
         "a.raf",
@@ -305,7 +305,7 @@ def test_stop_on_clashes_reaches_no_file_of_any_photo(
 ) -> None:
     _photo_and_its_files(batch)
     write(batch / "PHOTOS" / "a.raf.dop", "older")
-    report = _agree_and_run(tidying, watch, StopOrSkip.STOP)
+    report = _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
     assert (report.not_reached, report.files_moved) == (5, 0)
 
 
@@ -316,3 +316,15 @@ def test_a_photo_stopped_halfway_is_not_counted_as_moved(
     watch.cancel_after = 3
     report = _agree_and_run(tidying, watch)
     assert (report.photos_moved, report.files_moved, report.not_reached) == (0, 3, 2)
+
+
+def test_files_that_go_beside_the_tidied_folder_change_the_one_above(
+    tidying: Tidying, batch: Path, watch
+) -> None:
+    """A video in PHOTOS goes to the VIDEOS next to it, outside PHOTOS."""
+    write(batch / "PHOTOS" / "clip.mp4")
+
+    report = _agree_and_run(tidying, watch, BATCH / "PHOTOS")
+
+    assert (batch / "VIDEOS" / "clip.mp4").exists()
+    assert report.changed == (BATCH,)

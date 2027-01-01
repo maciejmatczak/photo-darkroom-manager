@@ -92,7 +92,9 @@ class TidyReport:
         stopped: Why files were not reached; ``None`` when all were.
         left_alone: What the preview left alone, again.
         log: This run's record; ``None`` when nothing ran.
-        changed: The folders to read again.
+        changed: The folders to read again: the folder tidied, or the one it
+            is in when files went beside it (a ``PHOTOS`` folder's videos
+            go to the ``VIDEOS`` folder next to it).
     """
 
     path: DarkroomPath
@@ -192,6 +194,13 @@ class Tidying:
                 plan, result, skipped=len(plan.clashes), log=run_log.path
             )
 
+    def _changed_by(self, plan: TidyPlan) -> DarkroomPath:
+        """The nearest folder that holds everything the plan's moves touch."""
+        folder = self.darkroom.on_disk(plan.path)
+        if all(folder in move.target.parents for move in plan.moves):
+            return plan.path
+        return DarkroomPath(plan.path.parent)
+
     def _log_skipped(self, clashes: tuple[TidyClash, ...], run_log: RunLogger) -> None:
         """A line for every file a clash keeps where it is."""
         on_disk = self.darkroom.on_disk
@@ -247,5 +256,5 @@ class Tidying:
             stopped=stopped,
             left_alone=plan.left_alone,
             log=log,
-            changed=(plan.path,),
+            changed=(self._changed_by(plan),),
         )
