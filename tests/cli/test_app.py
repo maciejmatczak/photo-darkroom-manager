@@ -652,8 +652,9 @@ def test_progress_on_a_terminal_shows_the_current_file(cli: Cli) -> None:
     code = _run_with_stderr(cli, stderr, "archive", ".", "--yes", cwd=batch)
     assert code == 0
     drawn = stderr.getvalue()
-    assert f"\rarchive {BATCH}: 1/2  a.jpg" in drawn
-    assert f"archive {BATCH}: 2/2  b.jpg" in drawn
+    assert f"\rarchive {BATCH}: 0/2  a.jpg" in drawn
+    assert f"archive {BATCH}: 1/2  b.jpg" in drawn
+    assert f"archive {BATCH}: 2/2" in drawn
     assert drawn.endswith("\r")
 
 

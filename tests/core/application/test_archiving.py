@@ -257,3 +257,45 @@ def test_the_run_log_is_named_by_the_folder_and_records_the_target(
     assert fake_run_log.started == [("archive", BATCH)]
     (started,) = fake_run_log.lines.events("archive_started")
     assert started["archive"] == str(archived)
+
+
+def test_the_preview_says_how_much_of_it_is_still_in_publish(
+    archiving: Archiving, batch: Path, archived: Path
+) -> None:
+    write(batch / "PHOTOS" / "a.jpg")
+    write(batch / "publish" / "a.jpg")
+    write(batch / "publish" / "web" / "a.jpg")
+    write(batch / "publish" / "there.jpg", "same")
+    write(batch / "publish" / "taken.jpg", "ours")
+    write(archived / "publish" / "there.jpg", "same")
+    write(archived / "publish" / "taken.jpg", "theirs")
+    preview = archiving.prepare(BATCH)
+    assert preview.from_publish == 3
+    assert archiving.prepare(BATCH / "PHOTOS").from_publish == 0
+
+
+def test_clashes_and_blockers_together(
+    archiving: Archiving, batch: Path, archived: Path, watch
+) -> None:
+    write(batch / "a.jpg", "new")
+    write(batch / "PHOTOS" / "b.jpg", "b")
+    write(batch / "c.jpg", "c")
+    write(archived / "a.jpg", "old")
+    write(archived / "PHOTOS", "a file")
+    preview = archiving.prepare(BATCH)
+    assert (preview.files, len(preview.clashes)) == (1, 1)
+    assert preview.blockers == (ArchiveBlocker(archived / "PHOTOS", 1),)
+    report = archiving.run(BATCH, preview.fingerprint, StopOrSkip.SKIP, watch)
+    assert (report.archived, report.skipped, report.not_reached) == (1, 2, 0)
+    assert (batch / "a.jpg").read_text(encoding="utf-8") == "new"
+    assert (batch / "PHOTOS" / "b.jpg").read_text(encoding="utf-8") == "b"
+    assert (archived / "PHOTOS").read_text(encoding="utf-8") == "a file"
+
+
+def test_only_clashes_and_blockers_need_no_confirmation(
+    archiving: Archiving, batch: Path, archived: Path
+) -> None:
+    write(batch / "PHOTOS" / "b.jpg")
+    write(archived / "PHOTOS", "a file")
+    preview = archiving.prepare(BATCH)
+    assert (preview.files, preview.needs_confirmation) == (0, False)

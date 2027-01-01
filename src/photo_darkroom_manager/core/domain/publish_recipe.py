@@ -6,7 +6,9 @@ compared with the showroom by the same-name rule: a free name is new; the
 same name with the same content is already there (an earlier run was
 interrupted after copying); the same name with other content is a clash,
 replaced only if the user chooses: it is an older version of the photo, or
-another device's photo.
+another device's photo. A clash holds the size and date of both files, so
+the plan, and with it the agreement to replace, is about those two files as
+they were: one that changes gives another plan.
 
 Promises: ``plan`` never changes the disk; a subfolder of ``PUBLISH``, or
 two files in it with the same name, is left alone with a reason, never
@@ -25,7 +27,11 @@ from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.runs import LeftAlone
 from photo_darkroom_manager.core.domain.showroom import Showroom
-from photo_darkroom_manager.core.filesystem.content import same_content
+from photo_darkroom_manager.core.filesystem.content import (
+    SizeAndDate,
+    same_content,
+    size_and_date,
+)
 from photo_darkroom_manager.core.filesystem.names import name_key
 
 __all__ = ["PublishClash", "PublishPlan", "PublishRecipe"]
@@ -37,16 +43,28 @@ class PublishClash:
 
     Args:
         file: Ours, in ``PUBLISH``.
+        name: Our file's name; with the batch it is how a client asks to
+            open either side.
         taken_by: The file in the showroom, a full path.
+        ours: Our file's size and date.
+        theirs: The size and date of the file in the showroom.
     """
 
     file: DarkroomPath
+    name: str
     taken_by: Path
+    ours: SizeAndDate
+    theirs: SizeAndDate
 
     def replacing(self, darkroom: Darkroom) -> Move:
         """The move that replaces ``taken_by`` with our file, writing over the
         showroom's own spelling of the name."""
-        return Move(darkroom.on_disk(self.file), self.taken_by, replace=True)
+        return Move(
+            darkroom.on_disk(self.file),
+            self.taken_by,
+            replace=True,
+            replacing=self.theirs,
+        )
 
 
 @dataclass(frozen=True)
@@ -117,7 +135,15 @@ class PublishRecipe:
             elif there.is_file() and same_content(entry, there):
                 already_there.append(Move(entry, there))
             else:
-                clashes.append(PublishClash(file, there))
+                clashes.append(
+                    PublishClash(
+                        file,
+                        entry.name,
+                        there,
+                        size_and_date(entry),
+                        size_and_date(there),
+                    )
+                )
         return PublishPlan(
             batch,
             showroom_path,

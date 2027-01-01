@@ -54,6 +54,7 @@ def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePrev
         blockers=tuple(
             ArchiveBlocker(ARCHIVE / "2026", holds_back=3) for _ in range(blockers)
         ),
+        from_publish=0,
         fingerprint=FP,
         needs_confirmation=files > 0,
     )

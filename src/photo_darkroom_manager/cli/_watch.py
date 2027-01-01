@@ -39,7 +39,7 @@ class ConsoleWatch:
         return self._stop
 
     def progress(self, done: int, total: int, current: Path | None) -> None:
-        """Draw how far the run is and the file it just finished."""
+        """Draw how far the run is and the file it is moving."""
         line = f"{self._what}: {done}/{total}"
         if current is not None:
             line += f"  {current.name}"

@@ -9,7 +9,9 @@ dot and no image extension, so photo indexers and backups skip it.
 Promises: a file never appears half-written at its target; an identical
 target means an interrupted move, finished by removing the source; any
 other target taken since the preview is a Failure, never an overwrite
-(unless Move.replace); stops only between files (Phase 9, F4). Before
+(unless Move.replace); a replace only while the target has the size and date
+in Move.replacing, looked at just before the swap, and never of a read-only
+file; stops only between files (Phase 9, F4). Before
 writing into a folder, temporary files an interrupted run left there are
 removed and recorded; this is safe because changing runs never overlap.
 """
@@ -31,7 +33,11 @@ import structlog
 
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.filesystem import folders
-from photo_darkroom_manager.core.filesystem.content import same_content
+from photo_darkroom_manager.core.filesystem.content import (
+    SizeAndDate,
+    same_content,
+    size_and_date,
+)
 from photo_darkroom_manager.core.ports.file_transfer import (
     RunWatch,
     TransferFailure,
@@ -71,6 +77,10 @@ class _TargetTaken(FileExistsError):
         super().__init__(errno.EEXIST, "target already exists", str(target))
 
 
+class _NotReplaced(OSError):
+    """The file at the target is not one this move may replace."""
+
+
 class _Outcome(Enum):
     MOVED = "moved"
     REPLACED = "replaced"
@@ -91,13 +101,14 @@ class BuiltinTransfer:
         failed: list[TransferFailure] = []
         failed_sources: set[Path] = set()
         total = len(moves)
-        watch.progress(0, total, None)
         for index, move in enumerate(moves):
             if watch.cancelled():
+                watch.progress(index, total, None)
                 run_log.info("transfer_cancelled", not_reached=total - index)
                 return TransferResult(
                     moved, replaced, failed, list(moves[index:]), cancelled=True
                 )
+            watch.progress(index, total, move.source)
             fields = {"source": str(move.source), "target": str(move.target)}
             reason = _waited_in_vain(move, failed_sources)
             if reason is None:
@@ -119,7 +130,7 @@ class BuiltinTransfer:
                 else:
                     moved.append(move)
                     run_log.info("step_done", **fields)
-            watch.progress(index + 1, total, move.source)
+        watch.progress(total, total, None)
         return TransferResult(moved, replaced, failed)
 
     def remove_empty_folders(self, under: Path, run_log: RunLogger) -> list[Path]:
@@ -164,11 +175,20 @@ def _make(move: Move, run_id: str, cleaned: set[Path], run_log: RunLogger) -> _O
     if target.parent not in cleaned:
         cleaned.add(target.parent)
         _remove_leftovers(target.parent, run_log)
-    _move_file(source, target, replace=move.replace, run_id=run_id)
+    _move_file(
+        source, target, replace=move.replace, replacing=move.replacing, run_id=run_id
+    )
     return _Outcome.REPLACED if taken else _Outcome.MOVED
 
 
-def _move_file(source: Path, target: Path, *, replace: bool, run_id: str) -> None:
+def _move_file(
+    source: Path,
+    target: Path,
+    *,
+    replace: bool,
+    replacing: SizeAndDate | None,
+    run_id: str,
+) -> None:
     """Move one file to *target*, through a checked copy across drives.
 
     Without *replace* a file at *target* is never overwritten. With it, the
@@ -179,13 +199,44 @@ def _move_file(source: Path, target: Path, *, replace: bool, run_id: str) -> Non
         OSError: The move failed; the source is where it was.
     """
     try:
-        _rename(source, target, replace=replace)
-    except FileExistsError:
-        raise
-    except OSError as error:
-        if not _is_cross_device(error):
+        try:
+            _rename(source, target, replace=replace, replacing=replacing)
+        except FileExistsError:
             raise
-        _copy_across(source, target, replace=replace, run_id=run_id)
+        except OSError as error:
+            if not _is_cross_device(error):
+                raise
+            _copy_across(
+                source, target, replace=replace, replacing=replacing, run_id=run_id
+            )
+    except PermissionError as error:
+        denied = getattr(error, "winerror", None) == _WINERROR_ACCESS_DENIED
+        if not (replace and denied and target.is_file()):
+            raise
+        raise _NotReplaced(
+            "the file there could not be replaced: it may be open in another program"
+        ) from None
+
+
+def _refuse_other_file(target: Path, replacing: SizeAndDate | None) -> None:
+    """Refuse to replace what is at *target* unless it is the file agreed to.
+
+    A free target is fine: nothing is lost by moving there.
+
+    Raises:
+        _NotReplaced: A folder, a changed file or a read-only one is there.
+    """
+    try:
+        found = size_and_date(target)
+        mode = target.stat().st_mode
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(mode):
+        raise _NotReplaced("a folder is there")
+    if replacing is not None and found != replacing:
+        raise _NotReplaced("the file there changed since the preview")
+    if not mode & stat.S_IWRITE:
+        raise _NotReplaced("the file there is read-only")
 
 
 def _taken(source: Path, target: Path) -> bool:
@@ -209,14 +260,22 @@ def _is_cross_device(error: OSError) -> bool:
     )
 
 
-def _rename(source: Path, target: Path, *, replace: bool) -> None:
-    """Rename on one drive; never overwrite unless *replace*.
+def _rename(
+    source: Path,
+    target: Path,
+    *,
+    replace: bool,
+    replacing: SizeAndDate | None = None,
+) -> None:
+    """Rename on one drive; never overwrite unless *replace*, and then only
+    the file *replacing* describes.
 
     ``os.replace`` swaps the target in atomically. Without *replace* the
     target is checked first, because POSIX ``rename`` would overwrite it;
     on Windows ``rename`` refuses an existing target by itself.
     """
     if replace:
+        _refuse_other_file(target, replacing)
         os.replace(source, target)
         return
     if _exists(target):
@@ -227,7 +286,14 @@ def _rename(source: Path, target: Path, *, replace: bool) -> None:
         raise _TargetTaken(target) from None
 
 
-def _copy_across(source: Path, target: Path, *, replace: bool, run_id: str) -> None:
+def _copy_across(
+    source: Path,
+    target: Path,
+    *,
+    replace: bool,
+    replacing: SizeAndDate | None,
+    run_id: str,
+) -> None:
     """Copy to a hidden file by *target*, check it, swap it in, remove *source*.
 
     Any failure before the swap removes the copy and keeps the source.
@@ -240,11 +306,20 @@ def _copy_across(source: Path, target: Path, *, replace: bool, run_id: str) -> N
         copy_size = partial.stat().st_size
         if copy_size != source_size:
             raise CopyMismatchError(source_size, copy_size)
-        _rename_into_place(partial, target, replace=replace)
+        _rename_into_place(partial, target, replace=replace, replacing=replacing)
     except BaseException:
-        partial.unlink(missing_ok=True)
+        _discard(partial)
         raise
     source.unlink()
+
+
+def _discard(partial: Path) -> None:
+    """Remove an unfinished copy, also one that took a read-only source's mode."""
+    try:
+        partial.unlink(missing_ok=True)
+    except PermissionError:
+        os.chmod(partial, stat.S_IWRITE)
+        partial.unlink()
 
 
 def _copy_times(source: Path, copy: Path) -> None:
@@ -255,7 +330,9 @@ def _copy_times(source: Path, copy: Path) -> None:
         log.warning("copy_metadata_skipped", source=str(source), error=str(error))
 
 
-def _rename_into_place(partial: Path, target: Path, *, replace: bool) -> None:
+def _rename_into_place(
+    partial: Path, target: Path, *, replace: bool, replacing: SizeAndDate | None
+) -> None:
     """Rename the finished copy, retrying while another program holds it.
 
     An antivirus scan or a NAS indexer can open a new file for a moment,
@@ -263,7 +340,7 @@ def _rename_into_place(partial: Path, target: Path, *, replace: bool) -> None:
     """
     for attempt in range(1, _RENAME_ATTEMPTS + 1):
         try:
-            _rename(partial, target, replace=replace)
+            _rename(partial, target, replace=replace, replacing=replacing)
             return
         except FileExistsError:
             raise
@@ -317,6 +394,8 @@ def _rmdir(folder: Path) -> None:
 
 
 def _reason(error: BaseException) -> str:
+    if isinstance(error, _NotReplaced):
+        return str(error)
     if isinstance(error, _TargetTaken):
         return "target already exists"
     if getattr(error, "winerror", None) in _OPEN_ELSEWHERE:
@@ -326,5 +405,6 @@ def _reason(error: BaseException) -> str:
     return words or str(error) or type(error).__name__
 
 
+_WINERROR_ACCESS_DENIED = 5
 _OPEN_ELSEWHERE = (32, 33)
 """Windows: the file, or a part of it, is locked by another program."""

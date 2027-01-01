@@ -35,6 +35,7 @@ __all__ = [
     "MediaKind",
     "group_files",
     "is_image",
+    "is_media",
     "media_in",
 ]
 
@@ -112,6 +113,11 @@ def _kind_of(file: PurePath) -> MediaKind | None:
 def is_image(file: PurePath) -> bool:
     """True if *file*'s last extension is an image file's."""
     return _kind_of(file) is MediaKind.PHOTO
+
+
+def is_media(file: PurePath) -> bool:
+    """True if *file*'s last extension is an image or a video file's."""
+    return _kind_of(file) is not None
 
 
 _Thing = tuple[MediaKind, str]

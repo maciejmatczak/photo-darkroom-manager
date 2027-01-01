@@ -8,7 +8,10 @@ The quotes themselves are not passed on.
 Promises: ``start`` returns once the program runs, after watching it for
 half a second to catch an immediate exit with an error; its output is
 discarded. ``show_folder`` uses the system's own file manager (Explorer,
-``open`` on macOS, ``xdg-open`` elsewhere). Every failure is an
+``open`` on macOS, ``xdg-open`` elsewhere), and ``view_file`` the same way
+for a file, which opens it in the system's program for it. ``show_file``
+marks the file in Explorer and Finder; elsewhere it shows the folder. Every
+failure is an
 ``AppFailed``; nothing waits for a program to finish.
 """
 
@@ -65,14 +68,48 @@ class OsExternalApps:
             AppFailed: The file manager cannot be started on *path*.
         """
         try:
-            if sys.platform == "win32":
-                os.startfile(path)
-            elif sys.platform == "darwin":
-                subprocess.Popen(["open", str(path)])
-            else:
-                subprocess.Popen(["xdg-open", str(path)])
+            _hand_to_system(path)
         except OSError as error:
             raise AppFailed(f"Could not open folder: {path}", str(error)) from None
+
+    def show_file(self, path: Path) -> None:
+        """Show *path* in its folder in the file manager.
+
+        Raises:
+            AppFailed: The file manager cannot be started.
+        """
+        try:
+            if sys.platform == "win32":
+                # One string: Explorer reads its own quoting, and a Windows
+                # file name cannot hold a quote. No shell is involved.
+                subprocess.Popen(f'explorer /select,"{path}"')
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", "-R", str(path)])
+            else:
+                _hand_to_system(path.parent)
+        except OSError as error:
+            raise AppFailed(f"Could not show file: {path}", str(error)) from None
+
+    def view_file(self, path: Path) -> None:
+        """Open *path* with the system's program for it.
+
+        Raises:
+            AppFailed: No program can be started for it.
+        """
+        try:
+            _hand_to_system(path)
+        except OSError as error:
+            raise AppFailed(f"Could not open file: {path}", str(error)) from None
+
+
+def _hand_to_system(path: Path) -> None:
+    """Open *path* as a double click would."""
+    if sys.platform == "win32":
+        os.startfile(path)
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
 
 
 def split_command(command: str) -> tuple[str, ...]:

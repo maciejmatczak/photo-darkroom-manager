@@ -9,7 +9,11 @@ batch (``NotABatch``) or a showroom that is not reachable
 (``AreaUnreachable``). ``run`` holds the run lock, plans again under it,
 and refuses with ``PlanChanged`` before changing anything when the plan
 is not the one agreed; with clashes and ``STOP`` it moves nothing and
-opens no run log. Files already in the showroom with the same content
+opens no run log. A clash is agreed to with the size and date of both its
+files: a run whose clashing file changed on either side since is refused
+with ``PlanChanged``; one that changes while the run goes on is not
+replaced, and fails (see ``ports/file_transfer.py`` for how far that
+reaches). Files already in the showroom with the same content
 are finished by removing our copy. A report's counts add up to the
 preview's files.
 """

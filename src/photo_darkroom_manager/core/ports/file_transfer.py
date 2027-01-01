@@ -14,10 +14,18 @@ Promises, kept by every adapter (the transfer contract suite in
   interrupted: the move is finished by removing the source.
 - Any other file at the target, taken since the preview, is a failure,
   never an overwrite, unless ``Move.replace``.
+- A replace is made only if the file at the target still has the size and
+  date in ``Move.replacing``, looked at just before the swap, also after a
+  long copy; otherwise it is a failure. The look and the swap are two
+  steps: a change in the instant between them is not noticed, and neither
+  is one that keeps both the size and the date.
+- A read-only file is not replaced; that is a failure.
 - A failed file never stops the others, except a move that ``needs`` it:
   that one is not tried, and is a failure saying which file it waited for.
 - The watch is asked ``cancelled()`` only between files; once it says
   stop, the rest are not reached and stay where they were.
+- The watch is told of each file before work on it begins, and once more
+  at the end, whether the run finished or was stopped.
 - Each file's outcome is written to the run logger; temporary files are
   hidden from other programs and cleaned by the transfer itself.
 """
@@ -76,13 +84,16 @@ class RunWatch(Protocol):
     """How a client follows a run and stops it; given by the client."""
 
     def progress(self, done: int, total: int, current: Path | None) -> None:
-        """*done* of *total* files are finished.
+        """*done* of *total* files are finished; *current* is next.
+
+        Called before each move is begun, and once after the last one, so
+        that a client can name the file a long copy is working on.
 
         Args:
             done: How many moves are finished, failed ones included.
             total: How many moves the run was given.
-            current: The source of the move just finished; ``None`` before
-                the first.
+            current: The source of the move about to be made; ``None`` when
+                no more will be: all are finished, or the run was stopped.
         """
         ...
 

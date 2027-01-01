@@ -26,6 +26,8 @@ class RecordingWatch:
 
     def cancelled(self) -> bool:
         done = self.seen[-1][0] if self.seen else 0
+        # Asked between files: the one last named is finished by then.
+        done += bool(self.current) and self.current[-1] is not None
         return self.cancel_after is not None and done >= self.cancel_after
 
 

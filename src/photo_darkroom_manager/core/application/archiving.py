@@ -5,7 +5,10 @@ archive path, merging into folders already there. The archive holds
 source material and only grows: a name it already holds, ignoring
 letter case, is a clash and is never replaced; a file in the archive
 where one of our folders must go is a blocker, holding back every file
-below it. A name it holds with the same content is already there (an
+below it. A clash is never replaced, so the agreement to archive the rest
+holds no size or date of the two files: nothing that happens to them can
+lose one (a clash that turns into the same content changes the plan). A
+name it holds with the same content is already there (an
 earlier run was interrupted) and the run removes our copy. After the
 move, the folders left empty in the darkroom are removed.
 
@@ -21,10 +24,14 @@ add up to the preview's files.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from photo_darkroom_manager.core.domain.archive import Archive
-from photo_darkroom_manager.core.domain.darkroom import BatchFolder, Darkroom
+from photo_darkroom_manager.core.domain.darkroom import (
+    BatchFolder,
+    Darkroom,
+    is_publish_name,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.move import Move
@@ -123,6 +130,9 @@ class ArchivePreview:
         clashes: Files whose name the archive holds; they stay.
         blockers: Files in the archive where our folders must go, each with
             how many files it holds back; those stay too.
+        from_publish: How many of ``files`` and ``already_there`` are in the
+            batch's ``PUBLISH``: exports that go to the archive, not to the
+            showroom.
         fingerprint: The plan's; ``run`` needs it back.
         needs_confirmation: True when anything would move.
     """
@@ -133,6 +143,7 @@ class ArchivePreview:
     already_there: int
     clashes: tuple[ArchiveClash, ...]
     blockers: tuple[ArchiveBlocker, ...]
+    from_publish: int
     fingerprint: Fingerprint
     needs_confirmation: bool
 
@@ -208,6 +219,7 @@ class Archiving:
             already_there=len(plan.already_there),
             clashes=plan.clashes,
             blockers=plan.blockers,
+            from_publish=self._count_from_publish(plan),
             fingerprint=fingerprint(plan),
             needs_confirmation=bool(plan.moves or plan.already_there),
         )
@@ -274,6 +286,16 @@ class Archiving:
                     kept_folders=len(kept),
                 )
             return self._report(plan, result, kept=tuple(kept), log=run_log.path)
+
+    def _count_from_publish(self, plan: ArchivePlan) -> int:
+        batch_folder = self.darkroom.on_disk(
+            DarkroomPath(PurePosixPath(*plan.path.parts[:3]))
+        )
+        count = 0
+        for move in plan.moves + plan.already_there:
+            parts = move.source.relative_to(batch_folder).parts
+            count += len(parts) > 1 and is_publish_name(parts[0])
+        return count
 
     def _plan(self, path: DarkroomPath) -> ArchivePlan:
         path = self.darkroom.spelled_as_on_disk(path)

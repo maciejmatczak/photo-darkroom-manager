@@ -100,3 +100,42 @@ def test_a_file_manager_that_cannot_start_fails(
     monkeypatch.setattr(os_external_apps.subprocess, "Popen", broken)
     with pytest.raises(AppFailed, match="no file manager"):
         OsExternalApps().show_folder(tmp_path)
+
+
+@pytest.fixture
+def handed_over(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    """What the system was asked to open, on whichever system (patched)."""
+    seen: list[object] = []
+    monkeypatch.setattr(os_external_apps.os, "startfile", seen.append, raising=False)
+    monkeypatch.setattr(
+        os_external_apps.subprocess, "Popen", lambda argv, **_k: seen.append(argv)
+    )
+    return seen
+
+
+def test_a_viewed_file_is_handed_to_the_system(
+    tmp_path: Path, handed_over: list[object]
+) -> None:
+    OsExternalApps().view_file(tmp_path / "a.jpg")
+    assert str(tmp_path / "a.jpg") in str(handed_over[0]).replace("\\\\", "\\")
+
+
+def test_a_shown_file_is_marked_in_its_folder_and_not_opened(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, handed_over: list[object]
+) -> None:
+    monkeypatch.setattr(os_external_apps.sys, "platform", "win32")
+    file = tmp_path / "a, b" / "run.bat"
+    OsExternalApps().show_file(file)
+    assert handed_over == [f'explorer /select,"{file}"']
+
+
+def test_a_file_nothing_can_open_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_a: object, **_k: object) -> None:
+        raise OSError("no application")
+
+    monkeypatch.setattr(os_external_apps.os, "startfile", broken, raising=False)
+    monkeypatch.setattr(os_external_apps.subprocess, "Popen", broken)
+    with pytest.raises(AppFailed, match="no application"):
+        OsExternalApps().view_file(tmp_path / "a.jpg")

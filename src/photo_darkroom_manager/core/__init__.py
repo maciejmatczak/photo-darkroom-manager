@@ -34,6 +34,7 @@ from photo_darkroom_manager.core.application.archiving import (
 from photo_darkroom_manager.core.application.opening import (
     NoAreaFolder,
     NoImageFound,
+    NoSuchFile,
     NotConfigured,
 )
 from photo_darkroom_manager.core.application.publishing import (
@@ -129,6 +130,9 @@ from photo_darkroom_manager.core.domain.tidy_recipe import (
     TakenTarget,
     TidyClash,
 )
+from photo_darkroom_manager.core.filesystem.content import (
+    SizeAndDate,
+)
 from photo_darkroom_manager.core.ports.external_apps import (
     AppFailed,
 )
@@ -171,6 +175,7 @@ __all__ = [
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",
+    "NoSuchFile",
     "NoSuchFolder",
     "NotABatch",
     "NotConfigured",
@@ -191,6 +196,7 @@ __all__ = [
     "Settings",
     "SettingsUnreadable",
     "SetupState",
+    "SizeAndDate",
     "StopOrSkip",
     "StopSkipOrReplace",
     "TakenTarget",

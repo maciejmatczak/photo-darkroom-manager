@@ -109,6 +109,11 @@ or missing drive never holds up the tree. `core.opening` opens a folder, an
 album or a batch's archive folder in another program. None of these has a
 preview. `core.run_status` says whether a changing run is going on, in this
 process or another, and since when; asking changes nothing.
+
+`core.opening` also opens one side of a publish clash, named by the batch and
+the file's name, never by a full path. The system's "open" would run a
+program or a script, so only photos and videos are opened; any other file is
+shown in its folder.
 `open_setup()` works before there are settings.
 
 ## Composition root
@@ -160,7 +165,12 @@ other, so they may happen in two processes (`--confirm`).
   `AppFailed` and `SettingsUnreadable` are failures, not refusals.
 - **Moving runs** (tidy, publish, archive) also take a `RunWatch` for
   progress and stopping between files, and leave a run log, named by the
-  folder's darkroom path.
+  folder's darkroom path. The watch is told each file before it is moved, and
+  once more at the end.
+- **Replacing** is agreed to for one state of the showroom's file: its size
+  and date are part of the publish plan, and the transfer looks at them again
+  just before the swap. What is promised, and what is not, is written in
+  `core/ports/file_transfer.py`.
 
 ## Where to add things
 

@@ -222,7 +222,9 @@ With clashes, a run is refused (exit 3) and nothing moves, unless
   has a clash, all of its files stay, and that is one clash.
 - `replace` (publish only) puts the new file in place of the one in the
   showroom. Look first: an album is shared by all devices, so that file may
-  be another device's photo, not an older export of yours.
+  be another device's photo, not an older export of yours. The size and date
+  of both files are part of what you agree to (`--json` shows them): if either
+  changes, `--confirm` is refused. A read-only file is not replaced.
 
 Any other combination is a usage error (exit 2). Add `--on-conflict` to
 the preview, and the printed `run it` line carries it. Nothing is ever

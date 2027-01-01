@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from enum import Enum
 from pathlib import PurePath
 from typing import Any
@@ -53,6 +54,8 @@ def plain(value: object) -> Any:
         return [plain(v) for v in value]
     if isinstance(value, Enum):
         return value.value
+    if isinstance(value, datetime):
+        return value.isoformat()
     return value
 
 
@@ -268,6 +271,11 @@ def _archive_text(p: ArchivePreview) -> list[str]:
             f"there, {len(p.clashes)} clashes, {len(p.blockers)} blocked",
             f"To:   {p.archive_path}",
         ]
+    if p.from_publish:
+        head.append(
+            f"In PUBLISH: {_counted(p.from_publish, 'file')}; they go to the "
+            "archive, not to the showroom"
+        )
     return [
         *head,
         *_archive_held_back(p),
