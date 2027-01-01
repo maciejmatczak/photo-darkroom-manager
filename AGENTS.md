@@ -114,6 +114,9 @@ that port's shared tests in `tests/core/ports/`.
 [TODO.md](TODO.md) is the one list of open work and its order. Put anything
 left for later there, not in another document, and remove what is done.
 
+Development moves to a Linux computer after GUI step B7. How we work, and what
+Git does not carry over, is in [docs/handoff/](docs/handoff/README.md).
+
 ## Branching
 
 - `dev` is the base branch: cut feature branches from it and open pull

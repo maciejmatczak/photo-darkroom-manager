@@ -6,7 +6,7 @@ write it by hand::
     darkroom: D:/Photos/darkroom
     showroom: //nas/photos
     archive: //nas/archive
-    cull_command: '"C:/Program Files/FastRawViewer.exe" "{folder}"'
+    cull_command: '"C:/Program Files/Viewer/viewer.exe" "{folder}"'
 
 Settings are read and written field by field from ``Settings`` itself, so
 a new setting of a known kind (a path, text, a number, a yes/no, a choice,

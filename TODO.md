@@ -14,6 +14,22 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Next, once the app is usable
 
+- [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
+      be developed on Linux, so GitHub has to test what the development
+      computer cannot. Today its checks run on Ubuntu only, and tests that
+      need Windows are skipped there. Comes after GUI step B7, together with
+      the [move to the Linux computer](docs/handoff/README.md). In this order:
+  - [ ] Run the tests and the click-throughs on Windows too (with Edge).
+  - [ ] Install the built package on both, start `darkroom status` and the
+        window. A missing dependency once crashed the installed app, and no
+        check saw it.
+  - [ ] Test the real window on GitHub's Windows: open, close, close during a
+        run. First find out whether WebView2 runs there.
+  - [ ] Make the window work on Linux: choose GTK or Qt for pywebview, and
+        write down what has to be installed.
+  - [ ] Look for what differs: names that differ only in letter case, files
+        open in another program, opening folders, starting a program from
+        a command. Particular drives and photo programs are out of scope.
 - [ ] **rclone transfer**: first check whether rclone keeps the promises in
       `core/ports/file_transfer.py`, then write the adapter. It must pass
       `tests/core/ports/test_file_transfer.py`. Until then
@@ -48,8 +64,6 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       darkroom. Should a device whose batch is already archived be named too?
 - [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
       photo of its own by its extension. Should such files be other files?
-- [ ] CI: install the built package on Windows and run `darkroom status`. A
-      missing dependency crashed the installed app, and no check saw it.
 
 ## To decide
 
