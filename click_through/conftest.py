@@ -1,8 +1,9 @@
 """A real server on a real core over temporary folders, driven in a browser.
 
-The browser is one that is already installed, Edge or Chrome, so nothing is
-downloaded; ``DARKROOM_BROWSER`` names another Playwright channel. The page
-must be built. The transfer is the real one, held back when a test says so.
+The browser is one that is already installed, Edge, Chrome or Chromium, so
+nothing is downloaded; ``DARKROOM_BROWSER`` names another Playwright channel.
+The page must be built. The transfer is the real one, held back when a test
+says so.
 
 Run with ``uv run pytest click_through``.
 """
@@ -10,6 +11,7 @@ Run with ``uv run pytest click_through``.
 from __future__ import annotations
 
 import os
+import shutil
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -31,6 +33,8 @@ from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_serve
 BATCH = "Camera/2026/2026-10 Walk"
 NAME = "2026-10 Walk"
 WAIT_MS = 10_000
+INSTALLED = ("msedge", "chrome")
+"""The Playwright channels to look for, in this order."""
 
 
 class Gate:
@@ -116,13 +120,19 @@ def playwright() -> Iterator[Playwright]:
 @pytest.fixture(scope="session")
 def browser(playwright: Playwright) -> Iterator[Browser]:
     asked = os.environ.get("DARKROOM_BROWSER")
-    channels = [asked] if asked else ["msedge", "chrome"]
+    choices: list[tuple[str | None, str | None]]
+    choices = [(name, None) for name in ([asked] if asked else INSTALLED)]
+    # Linux distributions package Chromium, for which Playwright has no channel.
+    if not asked and (chromium := shutil.which("chromium")):
+        choices.append((None, chromium))
     failures = []
-    for channel in channels:
+    for channel, program in choices:
         try:
-            browser = playwright.chromium.launch(channel=channel)
+            browser = playwright.chromium.launch(
+                channel=channel, executable_path=program
+            )
         except Exception as error:
-            failures.append(f"{channel}: {error}")
+            failures.append(f"{channel or program}: {error}")
         else:
             break
     else:

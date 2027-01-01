@@ -19,14 +19,14 @@ rules have a better home.
 
 Follow [DEV.md](../../DEV.md#one-time-setup). What differs on Linux:
 
-- The click-through tests need an installed Chrome or Edge; they find it
-  themselves.
+- The click-through tests need an installed Chrome, Chromium or Edge; they find
+  it themselves.
 - The app's window has never run on Linux. pywebview needs GTK or Qt there,
   and neither is chosen yet (TODO.md). Until then, start the server alone and
   use a browser: `uv run python -m photo_darkroom_manager.server`.
-- Tests that need Windows are skipped. Until GitHub runs them, a change to
-  files, locks, paths or the window is not proven for Windows, where the app
-  is used.
+- Tests that need Windows are skipped. GitHub runs them
+  ([DEV.md](../../DEV.md#ci)); until it has, a change to files, locks, paths
+  or the window is not proven for Windows, where the app is used.
 - Checking an installed package
   ([DEV.md](../../DEV.md#checking-an-installed-package)) needs Windows too.
   Releases don't: GitHub builds them from a pushed tag.

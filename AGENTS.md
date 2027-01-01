@@ -36,7 +36,8 @@ npm --prefix src/photo_darkroom_manager/gui/page run build
 ```
 
 After a change to the page, the server or the window, then run the browser
-tests in `click_through/` (they need the built page and Edge or Chrome):
+tests in `click_through/` (they need the built page and Edge, Chrome or
+Chromium):
 
 ```bash
 uv run pytest click_through

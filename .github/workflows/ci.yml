@@ -84,9 +84,15 @@ jobs:
       - name: lint-imports
         run: uv run lint-imports
 
+  # The app is used on Windows and developed on Linux, so the tests run on both.
   test:
-    name: Test
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v6
 
@@ -102,11 +108,25 @@ jobs:
         run: uv sync --group dev
 
       - name: pytest
-        run: uv run pytest
+        run: uv run pytest -rs
 
+  # On Windows this includes the real window, on a desktop that is not shown.
   click-through:
-    name: Click-through
-    runs-on: ubuntu-latest
+    name: Click-through (${{ matrix.os }}, ${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: windows-latest
+            browser: msedge
+    defaults:
+      run:
+        # PowerShell would go on after a command that failed.
+        shell: bash
     steps:
       - uses: actions/checkout@v6
 
@@ -134,10 +154,10 @@ jobs:
       - name: Sync dev dependencies
         run: uv sync --group dev
 
-      - name: Click through in the runner's Chrome
+      - name: Click through in the runner's browser
         env:
-          DARKROOM_BROWSER: chrome
-        run: uv run pytest click_through
+          DARKROOM_BROWSER: ${{ matrix.browser }}
+        run: uv run pytest click_through -rs
 
   package:
     name: Package

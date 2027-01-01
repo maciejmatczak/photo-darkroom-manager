@@ -345,7 +345,7 @@ temporary folders. Build the page first, then from the repository root:
 uv run pytest click_through
 ```
 
-They use an installed Edge or Chrome, so nothing is downloaded; set
+They use an installed Edge, Chrome or Chromium, so nothing is downloaded; set
 `DARKROOM_BROWSER` to another Playwright channel. Plain `uv run pytest` leaves
 them out and needs no browser.
 
@@ -357,8 +357,7 @@ Windows desktop that is never shown, where it renders as usual, and drives its
 page over the browser engine's debugging connection. Its tests,
 `click_through/test_window.py`, open the window, leave a batch with the mouse's
 back button, close it, also during a run, and start it so that it fails. They
-are skipped off Windows, so GitHub's click-through job, which runs on Ubuntu,
-does not run them.
+are skipped off Windows; GitHub's click-through job runs them on its Windows.
 
 To look at it by hand, give it a home folder of its own (`config/`, `logs/`
 and `data/`; see [above](#development-runs-are-isolated)) on throwaway
@@ -468,11 +467,16 @@ contracts under `[tool.importlinter]` in `pyproject.toml`; a new folder in
 On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
 **Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
-**Test** (`pytest`), **Click-through** (the browser tests, in the runner's
-Chrome) and **Package**, shared with the release: **Page** (types up to date,
-`svelte-check`, page tests, page and package build) and **Install without
-Node** (installs the wheel and the source package and gets the page from each).
-That mirrors the local checks even if someone skips hooks (`--no-verify`).
+**Test** (`pytest`), **Click-through** (the browser tests) and **Package**,
+shared with the release: **Page** (types up to date, `svelte-check`, page tests,
+page and package build) and **Install without Node** (installs the wheel and the
+source package and gets the page from each). That mirrors the local checks even
+if someone skips hooks (`--no-verify`).
+
+Test and Click-through run on both Ubuntu and Windows, the latter in Chrome on
+Ubuntu and in Edge on Windows. On Linux this is the only proof that a change to
+files, locks, paths or the window works on Windows: open a pull request, a draft
+will do, and read the Windows jobs. Each ends with the tests it skipped.
 
 ## Branches
 
