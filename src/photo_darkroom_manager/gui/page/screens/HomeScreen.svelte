@@ -457,6 +457,7 @@
   {/if}
 {/if}
 {#if settings && session.view === "settings"}
+  <AppBar actions={[]} />
   <SettingsScreen form={settings} {lock} onBack={closeSettings} />
 {/if}
 <!-- As a list, so that a dialog going away never reads the one after it. -->

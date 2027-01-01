@@ -20,7 +20,10 @@
 
   function leaveOnEscape(event: KeyboardEvent) {
     // A note that Escape dismissed has said so.
-    if (event.key === "Escape" && !event.defaultPrevented) onBack?.();
+    if (event.key !== "Escape" || event.defaultPrevented || !onBack) return;
+    // Else this same key press closes a dialog that leaving opens to ask.
+    event.preventDefault();
+    onBack();
   }
 
   function leaveOnMouseBack(event: MouseEvent) {

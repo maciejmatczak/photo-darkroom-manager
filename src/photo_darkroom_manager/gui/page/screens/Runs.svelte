@@ -74,7 +74,8 @@
   {session.other && !session.running ? session.lockReason() : said}
 </p>
 
-{#if session.view !== "home"}
+<!-- The settings bring their own bar: it has to be above them. -->
+{#if session.view !== "home" && session.view !== "settings"}
   <AppBar actions={[]} />
 {/if}
 

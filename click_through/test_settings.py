@@ -190,9 +190,17 @@ def test_leaving_with_typed_text_asks(page: Page, batch: Path, config: Path) -> 
     expect(row(page)).to_be_visible()
 
     open_settings(page)
+    bar = page.get_by_role("heading", name="Darkroom", level=1)
+    box = bar.bounding_box()
+    assert box is not None and box["y"] < 40  # the app's bar is on top
     field(page, "Edit with").fill("typed")
-    page.get_by_role("button", name="Back").click()
     question = page.get_by_role("dialog", name="Leave without saving?")
+    # The key that asks must not answer too.
+    page.keyboard.press("Escape")
+    expect(question).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(question).to_be_hidden()
+    page.get_by_role("button", name="Back").click()
     expect(question).to_be_visible()
     page.keyboard.press("Escape")
     expect(question).to_be_hidden()
