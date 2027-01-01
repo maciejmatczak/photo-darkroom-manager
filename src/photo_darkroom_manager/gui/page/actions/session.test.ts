@@ -101,6 +101,24 @@ test("a run already over when the answer comes is treated the same", async () =>
   expect(session.view).toBe("home");
 });
 
+test.each([
+  ["a clean one goes back", {}, "home"],
+  ["one with something left undone shows it", { skipped: 1 }, "result"],
+])("a run over before its start is answered: %s", async (_, more, view) => {
+  let answer = (_: RunState) => {};
+  const made = make(() => new Promise((resolve) => (answer = resolve)));
+  await made.session.openPreview(made.action, WALK, "2026-10 Walk");
+  const starting = made.session.start("stop");
+
+  made.session.receive(state(finished(more)));
+  answer(state(running()));
+  await starting;
+
+  expect(made.session.view).toBe(view);
+  expect(made.session.running).toBe(false);
+  expect(made.events.runEnded).toHaveBeenCalledTimes(1);
+});
+
 test("a late event cannot take a run back, or bring a past one", async () => {
   const { session } = make();
   session.receive(state(finished({}, { id: "0" })));

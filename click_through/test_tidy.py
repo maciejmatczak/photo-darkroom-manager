@@ -88,3 +88,30 @@ def test_a_reload_during_a_run(page: Page, batch: Path, gate: Gate) -> None:
     expect(bar).to_contain_text("5 photos tidied")
     expect(tidy_button(page)).to_have_attribute("aria-disabled", "true")
     assert len(list((batch / "PHOTOS").iterdir())) == 5
+
+
+HOLD_START_ANSWER = """() => {
+    const ask = window.fetch;
+    window.fetch = async (...request) => {
+        const url = new URL(request[0].url ?? request[0], location.href);
+        const answer = await ask(...request);
+        if (url.pathname === "/api/tidy/start")
+            await new Promise((go) => (window.letAnswerThrough = go));
+        return answer;
+    };
+}"""
+
+
+def test_a_run_over_before_its_start_is_answered_leaves_the_run_screen(
+    page: Page, batch: Path
+) -> None:
+    tidy_button(page).click()
+    page.evaluate(HOLD_START_ANSWER)
+    page.get_by_role("button", name="Tidy 5 photos (5 files)").click()
+    bar = page.get_by_role("region", name="Run")
+    expect(bar).to_contain_text("5 photos tidied")
+
+    page.evaluate("letAnswerThrough()")
+
+    expect(page.get_by_role("button", name="Refresh")).to_be_visible()
+    expect(bar).to_contain_text("5 photos tidied")

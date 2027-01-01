@@ -123,6 +123,8 @@ export class Session {
       const state = await shown.preview.start(choice);
       this.view = "run";
       this.receive(state);
+      // A short run can be over before this answer, which is then old news.
+      if (!this.running) this.#leaveRunScreen();
     } catch (error) {
       await this.#startFailed(shown, error);
     } finally {
@@ -165,13 +167,18 @@ export class Session {
       this.events.runEnded(run);
     }
     if (this.view === "run") {
-      this.view = this.actions[run.action].result(run).clean
-        ? this.#back
-        : "result";
+      this.#leaveRunScreen();
     } else if (stopped && this.view !== "settings") {
       // The window stayed open because something could not be done.
       this.view = "result";
     }
+  }
+
+  /** The run is over: show what was left undone, else where the user was. */
+  #leaveRunScreen() {
+    if (this.view !== "run") return;
+    const clean = !this.run || this.action?.result(this.run).clean;
+    this.view = clean ? this.#back : "result";
   }
 
   /** Leave the preview, run or result for where the user was. */
