@@ -48,7 +48,10 @@ def main() -> None:
         _require_webview2()
         _show_window()
     except Exception as error:
-        log.exception("window_failed")
+        # Without a log file there is nowhere to log to: logging would fail too,
+        # as the program has no console.
+        if log_file:
+            log.exception("window_failed")
         _say_why_it_failed(error, log_file)
         raise
 

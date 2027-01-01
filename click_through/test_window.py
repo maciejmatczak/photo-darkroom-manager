@@ -141,12 +141,33 @@ def test_a_first_start_shows_the_settings_and_then_the_tree(
     assert (tmp_path / "new-home" / "config" / "config.yaml").is_file()
 
 
-def test_a_start_without_webview2_says_so_in_a_message(tmp_path: Path) -> None:
-    # Forced onto the old engine, as pywebview falls back to it by itself.
-    old_engine = {"PYWEBVIEW_GUI": "mshtml"}
-    with hidden_program(tmp_path / "home", environment=old_engine) as app:
+# As an installed app is started: without a console, so without stdout.
+PYTHON_WITHOUT_CONSOLE = Path(sys.executable).with_name("pythonw.exe")
+START_APP = ["-m", "photo_darkroom_manager.gui.window"]
+
+
+@pytest.mark.parametrize(
+    ("broken", "environment", "told"),
+    [
+        # Forced onto the old engine, as pywebview falls back to it by itself.
+        ("engine", {"PYWEBVIEW_GUI": "mshtml"}, "WebView2"),
+        ("home", {}, "home"),
+    ],
+)
+def test_a_start_that_fails_says_why_in_a_message(
+    tmp_path: Path, broken: str, environment: dict[str, str], told: str
+) -> None:
+    home = tmp_path / "home"
+    if broken == "home":
+        home.write_text("a file stands where the home folder must be made")
+    with hidden_program(
+        home,
+        START_APP,
+        program=PYTHON_WITHOUT_CONSOLE,
+        environment=environment,
+    ) as app:
         message = wait_for_message(app)
 
-        assert "WebView2" in message
+        assert told in message
         app.close_window()
         assert app.exit_code(within_s=ENDS_WITHIN_S) == 1
