@@ -395,6 +395,23 @@ class Darkroom:
             raise NotADeviceFolder(path, "a folder in one, not the device's own")
         return folder.device_folder
 
+    def device_folders_at(self, path: DarkroomPath) -> tuple[DeviceFolder, ...]:
+        """The device folders an action on *path* works on: all those of the
+        batch there, by name, or the one device folder that *path* is.
+
+        Raises:
+            NotABatch: *path* is above a batch, or its batch is not one.
+            NotADeviceFolder: *path* is in a device folder, or the name of a
+                folder in the batch cannot be a device's.
+        """
+        if len(path.parts) > 2:
+            return (self.device_folder_at(path),)
+        self.batch_at(path)
+        return tuple(
+            self.device_folder_at(DarkroomPath(path / name))
+            for name in self.devices_in(path)
+        )
+
     def path_for(self, batch: Batch) -> DarkroomPath:
         """Where *batch* belongs: ``YEAR/BATCH``."""
         return DarkroomPath(PurePosixPath(batch.year, batch.name))

@@ -198,7 +198,7 @@ def test_an_archived_device_folder_leaves_the_darkroom(core: Core, areas: Settin
     report = _archive(core, batch)
     assert report.archived == 1
     assert not (areas.darkroom / batch).exists()
-    assert core.overview.folder(darkroom_path("2026/2026-10")).children == ()
+    assert core.overview.darkroom().children == ()
 
 
 def test_a_rename_leaves_the_archive_and_showroom_at_the_old_name(

@@ -1,25 +1,29 @@
-"""Archiving: carrying a device's folder in a batch, or a folder in it, into
-the archive for good.
+"""Archiving: carrying a batch, a device's folder in it, or a folder in that,
+into the archive for good.
 
-Every file under the folder goes to the same place below the folder's
-archive path, merging into folders already there. The archive holds
-source material and only grows: a name it already holds, ignoring
-letter case, is a clash and is never replaced; a file in the archive
-where one of our folders must go is a blocker, holding back every file
-below it. A clash is never replaced, so the agreement to archive the rest
-holds no size or date of the two files: nothing that happens to them can
-lose one (a clash that turns into the same content changes the plan). A
-name it holds with the same content is already there (an
-earlier run was interrupted) and the run removes our copy. After the
-move, the folders left empty in the darkroom are removed.
+A whole batch is the folders of all its devices. What is in the batch but in no
+device's folder has no place in the archive: it is left alone, with a reason.
 
-Promises: ``prepare`` changes nothing and creates no folder in the
-archive; it refuses a path that is not in a device folder
-(``NotADeviceFolder``) or an unreachable archive (``AreaUnreachable``).
-``run`` holds the run lock, plans again under it, and refuses with
-``PlanChanged`` before changing anything when the plan is not the one
-agreed; with clashes or blockers and ``STOP`` it moves nothing and opens
-no run log. A report's counts add up to the preview's files.
+Every file under a folder goes to the same place below the folder's archive
+path, merging into folders already there. The archive holds source material
+and only grows: a name it already holds, ignoring letter case, is a clash and
+is never replaced; a file in the archive where one of our folders must go is a
+blocker, holding back every file below it. A clash is never replaced, so the
+agreement to archive the rest holds no size or date of the two files: nothing
+that happens to them can lose one (a clash that turns into the same content
+changes the plan). A name it holds with the same content is already there (an
+earlier run was interrupted) and the run removes our copy. After the move, the
+folders left empty in the darkroom are removed: those archived, then the batch
+and the year, if nothing at all is left in them. Another device's folder is
+never touched, not even an empty one.
+
+Promises: ``prepare`` changes nothing and creates no folder in the archive; it
+refuses a path that is not a batch or in one (``NotABatch``,
+``NotADeviceFolder``) or an unreachable archive (``AreaUnreachable``). ``run``
+holds the run lock, plans again under it, and refuses with ``PlanChanged``
+before changing anything when the plan is not the one agreed; with clashes or
+blockers and ``STOP`` it moves nothing and opens no run log. A report's counts
+add up to the preview's files.
 """
 
 from __future__ import annotations
@@ -36,10 +40,12 @@ from photo_darkroom_manager.core.domain.darkroom import (
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.runs import (
     STOPPED_BY_USER,
     STOPPED_ON_CLASHES,
     Failure,
+    LeftAlone,
     PlanChanged,
     StopOrSkip,
     exclusive,
@@ -56,7 +62,7 @@ from photo_darkroom_manager.core.ports.file_transfer import (
     RunWatch,
     TransferResult,
 )
-from photo_darkroom_manager.core.ports.run_log import RunLog
+from photo_darkroom_manager.core.ports.run_log import RunLog, RunLogger
 
 __all__ = [
     "ArchiveBlocker",
@@ -102,23 +108,26 @@ class ArchivePlan:
     """The work of archiving a folder, file by file; never leaves the core.
 
     Args:
-        folder: The folder archived, as a folder of a device.
-        path: The same folder, in the darkroom.
+        path: The folder archived, in the darkroom.
+        folders: What of it is archived: a batch's device folders, else the
+            folder itself. A run empties and removes these only.
         archive_path: Where it goes, a full path.
         moves: Files whose place in the archive is free, subfolders kept;
             without the clashing and the blocked ones.
         already_there: Files the archive holds with the same content.
         clashes: Files whose name the archive holds with other content.
         blockers: Files in the archive where our folders must go.
+        left_alone: What is in the batch but has no device.
     """
 
-    folder: WorkFolder
     path: DarkroomPath
+    folders: tuple[WorkFolder, ...]
     archive_path: Path
     moves: tuple[Move, ...] = ()
     already_there: tuple[Move, ...] = ()
     clashes: tuple[ArchiveClash, ...] = ()
     blockers: tuple[ArchiveBlocker, ...] = ()
+    left_alone: tuple[LeftAlone, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -127,6 +136,7 @@ class ArchivePreview:
 
     Args:
         path: The folder, in the darkroom.
+        devices: The devices whose files are archived.
         archive_path: Where it goes, a full path.
         files: Files to archive, their place being free.
         already_there: Files the archive holds with the same content: an
@@ -134,7 +144,9 @@ class ArchivePreview:
         clashes: Files whose name the archive holds; they stay.
         blockers: Files in the archive where our folders must go, each with
             how many files it holds back; those stay too.
-        from_publish: How many of ``files`` and ``already_there`` are in the
+        left_alone: What is in the batch but has no device; it stays, and
+            so does the batch.
+        from_publish: How many of ``files`` and ``already_there`` are in a
             device's ``PUBLISH``: exports that go to the archive, not to the
             showroom.
         fingerprint: The plan's; ``run`` needs it back.
@@ -142,11 +154,13 @@ class ArchivePreview:
     """
 
     path: DarkroomPath
+    devices: tuple[str, ...]
     archive_path: Path
     files: int
     already_there: int
     clashes: tuple[ArchiveClash, ...]
     blockers: tuple[ArchiveBlocker, ...]
+    left_alone: tuple[LeftAlone, ...]
     from_publish: int
     fingerprint: Fingerprint
     needs_confirmation: bool
@@ -164,9 +178,11 @@ class ArchiveReport:
         skipped: Clashing and blocked files, left where they are.
         not_reached: Files the run did not get to.
         stopped: Why files were not reached; ``None`` when all were.
+        left_alone: What the preview left alone, again.
         kept_folders: Folders emptied but not removed, held open elsewhere.
         log: This run's record; ``None`` when nothing ran.
-        changed: The folders to read again: the folder's parent.
+        changed: The folders to read again: the nearest one above the folder
+            that is still there.
     """
 
     path: DarkroomPath
@@ -176,13 +192,15 @@ class ArchiveReport:
     skipped: int
     not_reached: int
     stopped: str | None
+    left_alone: tuple[LeftAlone, ...]
     kept_folders: tuple[Path, ...]
     log: Path | None
     changed: tuple[DarkroomPath, ...]
 
 
 class Archiving:
-    """Archives device folders, or folders in them, of one darkroom into one archive.
+    """Archives batches, device folders, or folders in them, of one darkroom
+    into one archive.
 
     Args:
         darkroom: The darkroom, to recognise device folders and name files.
@@ -210,8 +228,8 @@ class Archiving:
         """What archiving the folder at *path* would do; nothing changes.
 
         Raises:
-            NotADeviceFolder, NotABatch: *path* is not a device folder or a
-                folder in one.
+            NotADeviceFolder, NotABatch: *path* is not a batch, a device
+                folder or a folder in one.
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             OSError: The folder, or a folder of the archive, cannot be read.
@@ -219,11 +237,13 @@ class Archiving:
         plan = self._plan(path)
         return ArchivePreview(
             path=plan.path,
+            devices=tuple(dict.fromkeys(f.device_folder.device for f in plan.folders)),
             archive_path=plan.archive_path,
             files=len(plan.moves),
             already_there=len(plan.already_there),
             clashes=plan.clashes,
             blockers=plan.blockers,
+            left_alone=plan.left_alone,
             from_publish=self._count_from_publish(plan),
             fingerprint=fingerprint(plan),
             needs_confirmation=bool(plan.moves or plan.already_there),
@@ -240,8 +260,8 @@ class Archiving:
 
         Raises:
             RunInProgress: Another changing run is going on.
-            NotADeviceFolder, NotABatch: *path* is not a device folder or a
-                folder in one.
+            NotADeviceFolder, NotABatch: *path* is not a batch, a device
+                folder or a folder in one.
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
@@ -281,9 +301,7 @@ class Archiving:
                         holds_back=blocker.holds_back,
                     )
                 result = self.transfer.run(moves, watch, run_log)
-                kept = self.transfer.remove_empty_folders(
-                    self.darkroom.on_disk(plan.path), run_log
-                )
+                kept = self._remove_emptied(plan, run_log)
                 run_log.info(
                     "archive_finished",
                     moved=len(result.moved),
@@ -294,29 +312,51 @@ class Archiving:
             return self._report(plan, result, kept=tuple(kept), log=run_log.path)
 
     def _count_from_publish(self, plan: ArchivePlan) -> int:
-        device_folder = self.darkroom.on_disk(
-            DarkroomPath(PurePosixPath(*plan.path.parts[:3]))
-        )
         count = 0
         for move in plan.moves + plan.already_there:
-            parts = move.source.relative_to(device_folder).parts
-            count += len(parts) > 1 and is_publish_name(parts[0])
+            _year, _batch, _device, *below = move.source.relative_to(
+                self.darkroom.root
+            ).parts
+            count += len(below) > 1 and is_publish_name(below[0])
         return count
+
+    def _remove_emptied(self, plan: ArchivePlan, run_log: RunLogger) -> list[Path]:
+        """Remove what the run emptied; the empty folders that had to stay."""
+        kept: list[Path] = []
+        for folder in plan.folders:
+            kept += self.transfer.remove_empty_folders(self._on_disk(folder), run_log)
+        batch = self.darkroom.on_disk(DarkroomPath(PurePosixPath(*plan.path.parts[:2])))
+        for above in (batch, batch.parent):
+            # Asked first, as the transfer would also remove empty folders in
+            # it, and those are other devices'.
+            if not _holds_nothing(above):
+                break
+            kept += self.transfer.remove_empty_folders(above, run_log)
+        return kept
 
     def _plan(self, path: DarkroomPath) -> ArchivePlan:
         path = self.darkroom.spelled_as_on_disk(path)
-        folder = self.darkroom.work_folder_at(path)
-        source = self.darkroom.require_folder(path)
+        is_batch = len(path.parts) <= 2
+        if is_batch:
+            batch = self.darkroom.batch_at(path)
+            self.darkroom.require_folder(path)
+            folders = tuple(map(WorkFolder, self.darkroom.device_folders_at(path)))
+            archive_path = self.archive.path_for_batch(batch)
+        else:
+            folders = (self.darkroom.work_folder_at(path),)
+            self.darkroom.require_folder(path)
+            archive_path = self.archive.path_for(folders[0])
         require_reachable("archive", self.archive.root)
         require_apart_from_darkroom("archive", self.archive.root, self.darkroom.root)
-        archive_path = self.archive.path_for(folder)
         planner = _Planner(self.darkroom, self.archive.root)
-        relative = archive_path.relative_to(self.archive.root).parts
-        for leaf in _leaves(source):
-            planner.place(leaf, relative + leaf.relative_to(source).parts)
+        for folder in folders:
+            source = self._on_disk(folder)
+            place = self.archive.path_for(folder).relative_to(self.archive.root)
+            for leaf in _leaves(source):
+                planner.place(leaf, place.parts + leaf.relative_to(source).parts)
         return ArchivePlan(
-            folder=folder,
             path=path,
+            folders=folders,
             archive_path=archive_path,
             moves=tuple(planner.moves),
             already_there=tuple(planner.already_there),
@@ -324,7 +364,19 @@ class Archiving:
             blockers=tuple(
                 ArchiveBlocker(file, count) for file, count in planner.blocked.items()
             ),
+            left_alone=tuple(without_device(self.darkroom, path)) if is_batch else (),
         )
+
+    def _on_disk(self, folder: WorkFolder) -> Path:
+        device_folder = self.darkroom.path_for_device(folder.device_folder)
+        return self.darkroom.on_disk(DarkroomPath(device_folder / folder.subfolder))
+
+    def _nearest_above(self, path: DarkroomPath) -> DarkroomPath:
+        """The nearest folder above *path* that is still there."""
+        above = DarkroomPath(path.parent)
+        while above.parts and not self.darkroom.on_disk(above).is_dir():
+            above = DarkroomPath(above.parent)
+        return above
 
     def _report(
         self,
@@ -353,10 +405,20 @@ class Archiving:
             skipped=skipped,
             not_reached=not_reached,
             stopped=why,
+            left_alone=plan.left_alone,
             kept_folders=kept,
             log=log,
-            changed=(DarkroomPath(plan.path.parent),),
+            changed=(self._nearest_above(plan.path),),
         )
+
+
+def _holds_nothing(folder: Path) -> bool:
+    """True for an empty folder, but not for a link to one: it is not ours."""
+    try:
+        linked = folder.is_symlink() or folder.is_junction()
+        return not linked and not any(folder.iterdir())
+    except OSError:
+        return False
 
 
 def _leaves(folder: Path) -> list[Path]:

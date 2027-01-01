@@ -25,7 +25,7 @@ def contents(root: Path) -> list[str]:
 
 def row_button(page: Page, action: str):
     """An action's button on the row of the batch's only device."""
-    return page.get_by_role("button", name=re.compile(f"^{action} {NAME}"))
+    return page.get_by_role("button", name=re.compile(f"^{action} {NAME} . Camera"))
 
 
 @pytest.fixture
@@ -75,20 +75,65 @@ def test_a_publish_clash_is_replaced(
     assert contents(tmp_path) == before
 
 
-def test_a_device_is_archived_from_its_batchs_page(
+def test_a_batch_is_archived_from_its_page(
     page: Page, tmp_path: Path, darkroom: Path, camera: Path
 ) -> None:
+    (camera.parent / "Phone").mkdir()
+    (camera.parent / "Phone" / "p.jpg").write_text("a phone photo")
     before = contents(tmp_path)
+    page.get_by_role("button", name="Refresh").click()
 
     page.get_by_role("button", name=NAME, exact=True).click()
-    page.get_by_role("button", name=re.compile(f"^Archive {NAME}")).click()
+    page.get_by_role("button", name=f"Archive {NAME}", exact=True).click()
+    expect(page.get_by_text("The folders of Camera, Phone move")).to_be_visible()
+    page.get_by_role("button", name="Archive 6 files").click()
+
+    expect(page.get_by_role("region", name="Run")).to_contain_text("6 files archived")
+    expect(page.get_by_role("button", name="New batch", exact=True)).to_be_visible()
+    expect(page.get_by_text("This batch is no longer there")).to_be_hidden()
+    expect(page.get_by_role("button", name=NAME, exact=True)).to_be_hidden()
+    assert list(darkroom.iterdir()) == []
+    assert contents(tmp_path) == before
+
+
+def test_one_device_is_archived_and_the_page_stays_on_the_batch(
+    page: Page, tmp_path: Path, camera: Path
+) -> None:
+    phone = camera.parent / "Phone"
+    phone.mkdir()
+    (phone / "p.jpg").write_text("a phone photo")
+    before = contents(tmp_path)
+    page.get_by_role("button", name="Refresh").click()
+
+    page.get_by_role("button", name=NAME, exact=True).click()
+    row_button(page, "Archive").click()
     page.get_by_role("button", name="Archive 5 files").click()
 
     expect(page.get_by_role("region", name="Run")).to_contain_text("5 files archived")
     expect(page.get_by_role("heading", name=NAME)).to_be_visible()
-    expect(page.get_by_text("No device has a folder here")).to_be_visible()
-    assert not (darkroom / CAMERA).exists()
+    assert [p.name for p in camera.parent.iterdir()] == ["Phone"]
     assert contents(tmp_path) == before
+
+
+def test_a_batchs_clash_opens_from_the_device_it_is_in(
+    page: Page, camera: Path, clash: Path
+) -> None:
+    (camera.parent / "Phone" / "PUBLISH").mkdir(parents=True)
+    (camera.parent / "Phone" / "PUBLISH" / "phone.jpg").write_text("from the phone")
+    page.get_by_role("button", name="Refresh").click()
+
+    page.get_by_role("button", name=re.compile(f"^Publish {NAME},")).click()
+
+    expect(page.get_by_text("PUBLISH of Camera, Phone")).to_be_visible()
+    expect(page.get_by_text("Camera/PUBLISH/edit.jpg").first).to_be_visible()
+    page.get_by_role("button", name="Publish 2 files", exact=True).click()
+    expect(page.get_by_text("1 file left in PUBLISH")).to_be_visible()
+    assert sorted(p.name for p in clash.iterdir()) == [
+        "edit.jpg",
+        "other.jpg",
+        "phone.jpg",
+    ]
+    assert (clash / "edit.jpg").read_text() == THEIRS
 
 
 def test_an_archive_is_stopped_and_finished_later(

@@ -6,8 +6,8 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 ## Next
 
 - [ ] **The event on top**: the darkroom is `YEAR/BATCH/DEVICE` now. Left:
-      actions on a whole batch, devices in the settings, new batch for several
-      devices, and a device filter: steps 2 to 5 of
+      devices in the settings, new batch for several devices, and a device
+      filter: steps 3 to 5 of
       [event-first.md](docs/event-first.md). All are one release.
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development
@@ -47,8 +47,6 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] A folder with only empty folders left in it cannot be archived away:
       there is nothing to move, so nothing removes them. This can follow an
       archive run that could not remove a folder.
-- [ ] Archiving a batch's last device leaves an empty batch and year in the
-      darkroom: step 2 of [event-first.md](docs/event-first.md).
 - [ ] Let the user hide a folder from the app, for example with a
       `.darkroom-ignore` file in it.
 - [ ] Open the archive folder of a folder inside a batch. The old GUI offered

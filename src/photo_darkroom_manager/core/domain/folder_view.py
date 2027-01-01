@@ -67,7 +67,8 @@ _WHERE_WORK_IS = frozenset({_A.OPEN, _A.TIDY, _A.CULL, _A.EDIT, _A.ARCHIVE})
 _ALLOWS: dict[FolderKind, frozenset[Action]] = {
     FolderKind.DARKROOM: frozenset({_A.OPEN, _A.NEW_BATCH}),
     FolderKind.YEAR: frozenset({_A.OPEN}),
-    FolderKind.BATCH: frozenset({_A.OPEN, _A.RENAME}),
+    # Cull and edit are a device's only: a program opens one folder of photos.
+    FolderKind.BATCH: frozenset({_A.OPEN, _A.RENAME, _A.TIDY, _A.ARCHIVE, _A.PUBLISH}),
     FolderKind.DEVICE: _WHERE_WORK_IS | {_A.PUBLISH},
     FolderKind.PUBLISH: frozenset({_A.OPEN}),
     FolderKind.BUCKET: _WHERE_WORK_IS,

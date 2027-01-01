@@ -45,6 +45,7 @@ ARCHIVE = Path("/archive/2026/2026-10 Walk/Camera")
 def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePreview:
     return ArchivePreview(
         path=CAMERA,
+        devices=("Camera",),
         archive_path=ARCHIVE,
         files=files,
         already_there=0,
@@ -55,6 +56,7 @@ def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePrev
         blockers=tuple(
             ArchiveBlocker(ARCHIVE / "2026", holds_back=3) for _ in range(blockers)
         ),
+        left_alone=(),
         from_publish=0,
         fingerprint=FP,
         needs_confirmation=files > 0,
@@ -125,7 +127,15 @@ _PREVIEWS = [
     ),
     (
         PublishPreview(
-            CAMERA, Path("/show/x"), 2, 1, (), (), FP, needs_confirmation=True
+            CAMERA,
+            ("Camera",),
+            Path("/show/x"),
+            2,
+            1,
+            (),
+            (),
+            FP,
+            needs_confirmation=True,
         ),
         f"Publish {CAMERA}: 2 new, 1 already there, 0 clashes",
     ),
@@ -206,6 +216,7 @@ def test_an_archive_report_in_text_and_json() -> None:
         skipped=2,
         not_reached=3,
         stopped=None,
+        left_alone=(),
         kept_folders=(),
         log=Path("/logs/x.log"),
         changed=(DarkroomPath(CAMERA.parent),),

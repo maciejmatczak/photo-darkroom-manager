@@ -63,11 +63,11 @@ test("a batch's row opens both, a device's its own archive folder", () => {
   const actions = (slots: (typeof ofBatch)["showroom"]) =>
     slots.map((b) => b?.action);
 
-  expect(actions(ofBatch.showroom)).toEqual(["open_album"]);
-  expect(actions(ofBatch.archive)).toEqual(["open_archive"]);
+  expect(actions(ofBatch.showroom)).toEqual(["publish", "open_album"]);
+  expect(actions(ofBatch.archive)).toEqual(["archive", "open_archive"]);
   expect(actions(ofCamera.showroom)).toEqual(["publish"]);
   expect(actions(ofCamera.archive)).toEqual(["archive", "open_archive"]);
-  expect(ofBatch.showroom[0]).toMatchObject({
+  expect(ofBatch.showroom[1]).toMatchObject({
     tooltip: "Open album",
     name: "Open album of 2026-10-12 Walk",
   });

@@ -498,12 +498,23 @@ def test_exit_code_usage(cli: Cli) -> None:
     assert cli("new-batch", "Camera").code == 2
 
 
-def test_archive_a_batch_or_a_year(cli: Cli) -> None:
+def test_archive_a_year(cli: Cli) -> None:
     cli.folder("a.jpg")
-    for target in ("id:2026", "id:2026/2026-10 Walk"):
-        out = cli("--json", "archive", target)
-        assert out.code == 3
-        assert out.json()["error"]["kind"] == "refused"
+    out = cli("--json", "archive", "id:2026")
+    assert out.code == 3
+    assert out.json()["error"]["kind"] == "refused"
+
+
+def test_archive_a_whole_batch(cli: Cli) -> None:
+    cli.folder("a.jpg")
+    walk = cli.folder("b.jpg", node_id="2026/2026-10 Walk/Phone").parent
+    (walk / "loose.jpg").write_bytes(b"loose")
+    preview = cli("archive", "id:2026/2026-10 Walk")
+    assert "Devices: Camera, Phone" in preview.out
+    assert "Left alone: 1" in preview.out
+    out = cli("archive", "id:2026/2026-10 Walk", "--yes")
+    assert "Archived 2026/2026-10 Walk: 2 files" in out.out
+    assert [p.name for p in walk.iterdir()] == ["loose.jpg"]
 
 
 def test_unknown_id(cli: Cli) -> None:

@@ -51,8 +51,8 @@ first photo.
 ## What you can do
 
 A **batch** is the dated folder of one event. In it, each device has a folder
-of its own, where the work is done. Their rows and the batch's page have these
-actions:
+of its own, where the work is done. Tidy, publish and archive work on one
+device, or on the whole batch for all its devices. The actions are:
 
 | Action | What it does |
 | --- | --- |
@@ -62,7 +62,7 @@ actions:
 | Cull, Edit | Starts your program on the folder |
 | Tidy | Sorts photos into `PHOTOS`, videos into `VIDEOS` |
 | Publish | Moves the files in `PUBLISH` to the showroom |
-| Archive | Moves the device's folder to the archive |
+| Archive | Moves the folder to the archive |
 
 A photo is one picture, however many files it has: `A.raf`, `A.jpg` and
 `A.xmp` are one photo ([what a photo is](BIG_PICTURE.md#what-a-photo-is)).
@@ -95,14 +95,14 @@ not found, run `uv tool update-shell` and open a new terminal.
 darkroom config set darkroom D:/Photos/darkroom showroom D:/Photos/showroom archive D:/Photos/archive
 ```
 
-Then, for each event, and each device in it:
+Then, for each event (add `/Camera` to an id to work on that device alone):
 
 ```bash
 darkroom new-batch Camera Phone --date 2026-10 --title Walk
 darkroom inspect "id:2026/2026-10 Walk"
-darkroom tidy "id:2026/2026-10 Walk/Camera"
-darkroom publish "id:2026/2026-10 Walk/Camera"
-darkroom archive "id:2026/2026-10 Walk/Camera"
+darkroom tidy "id:2026/2026-10 Walk"
+darkroom publish "id:2026/2026-10 Walk"
+darkroom archive "id:2026/2026-10 Walk"
 ```
 
 A command that changes files first shows its plan and the command that carries

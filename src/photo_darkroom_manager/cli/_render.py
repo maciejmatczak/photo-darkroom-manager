@@ -216,10 +216,7 @@ def _tidy_text(p: TidyPreview) -> list[str]:
     return [
         *head,
         *_tidy_clashes(p),
-        *_list(
-            "Left alone",
-            _reasons(p.left_alone, lambda a: f"{a.file.as_posix()} ({a.reason})"),
-        ),
+        *_left_alone(p),
     ]
 
 
@@ -227,6 +224,18 @@ def _file_clashes(p: PublishPreview | ArchivePreview) -> list[str]:
     return _list(
         "Clashes",
         _reasons(p.clashes, lambda c: f"{c.file.as_posix()} (taken by {c.taken_by})"),
+    )
+
+
+def _devices(p: PublishPreview | ArchivePreview) -> list[str]:
+    """The devices it is about, when they are more than the path names."""
+    return [f"Devices: {', '.join(p.devices)}"] if len(p.devices) > 1 else []
+
+
+def _left_alone(p: TidyPreview | PublishPreview | ArchivePreview) -> list[str]:
+    return _list(
+        "Left alone",
+        _reasons(p.left_alone, lambda a: f"{a.file.as_posix()} ({a.reason})"),
     )
 
 
@@ -238,14 +247,12 @@ def _publish_text(p: PublishPreview) -> list[str]:
             f"Publish {shown(p.path)}: {p.new} new, {p.already_there} already "
             f"there, {len(p.clashes)} clashes",
             f"To:   {p.showroom_path}",
+            *_devices(p),
         ]
     return [
         *head,
         *_file_clashes(p),
-        *_list(
-            "Left alone",
-            _reasons(p.left_alone, lambda a: f"{a.file.as_posix()} ({a.reason})"),
-        ),
+        *_left_alone(p),
     ]
 
 
@@ -270,6 +277,7 @@ def _archive_text(p: ArchivePreview) -> list[str]:
             f"Archive {shown(p.path)}: {p.files} files, {p.already_there} already "
             f"there, {len(p.clashes)} clashes, {len(p.blockers)} blocked",
             f"To:   {p.archive_path}",
+            *_devices(p),
         ]
     if p.from_publish:
         head.append(
@@ -279,6 +287,7 @@ def _archive_text(p: ArchivePreview) -> list[str]:
     return [
         *head,
         *_archive_held_back(p),
+        *_left_alone(p),
     ]
 
 

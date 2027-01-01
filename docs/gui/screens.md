@@ -39,12 +39,14 @@ A batch holds the name of the event; the work is done in its devices' folders.
 | --- | --- |
 | Name | An icon for the kind of folder, and an arrow to open it |
 | Counts | Photos, videos and other files, in it and below it, `PUBLISH` left out; the photos' tooltip says how many sidecars come along. For a batch, a bar with its size next to the biggest batch |
-| Darkroom | Batch: open, rename. Device and below: open, tidy, cull, edit |
-| Showroom | Batch: open the album. Device: publish |
-| Archive | Batch: open its archive folder. Device and below: archive; a device also opens its own |
+| Darkroom | Batch: open, rename, tidy. Device and below: open, tidy, cull, edit |
+| Showroom | Batch: publish, open the album. Device: publish |
+| Archive | Batch, device and below: archive. A batch and a device also open their archive folder |
 
 - Which buttons a row has comes from `core.overview.actions`. Cull and edit
   are left out when their command is not set.
+- A batch's tidy, publish and archive work on all its devices, as one run. Cull
+  and edit are a device's only: a program opens one folder of photos.
 - **Order:** by name, A to Z. Clicking the heading reverses it.
 - **Top:** totals for the darkroom, then open all, close all, refresh,
   settings and new batch.
@@ -63,8 +65,8 @@ A batch holds the name of the event; the work is done in its devices' folders.
 ## One batch
 
 The same information and buttons as its row, larger: counts, the three
-sections with a line of text each, and its devices as tree rows, where each
-device is tidied, published and archived. The archive section says so when a
+sections with a line of text each, and its devices as tree rows, to work on one
+device alone. The archive section says so when a
 `PUBLISH` still holds files. Back (the button, Escape or the mouse's back
 button) returns to the tree as it was left.
 
@@ -115,9 +117,14 @@ there, and the other devices that the batch has in the darkroom, as they share
 the album. **Archive's preview** says above the main button when `PUBLISH` still
 holds files: they go to the archive, not to the showroom.
 
+**For a whole batch** both previews name the devices, and files are shown with
+the device they are in. Left alone are two devices' files with one name in
+`PUBLISH`, which are published from one device at a time, and for archive
+whatever is in the batch but in no device's folder.
+
 **After archiving a device** from its batch's page, you are on that page again,
-with the line at the bottom; the batch stays, also when it is empty now. A
-result leads to the folders it touched: the device's, and the album or the
+with the line at the bottom. When nothing at all is left in the batch it is
+removed, and then the year; you are in the tree instead. A result leads to the folders it touched: the device's, and the album or the
 archive folder.
 
 **During a run** you can leave its screen. A bar at the bottom shows the
@@ -209,5 +216,5 @@ setting has a problem: then there is no Back.
 
 ## What waits to be published
 
-All the files directly in the batch's `PUBLISH` folder, which the tree already
-has.
+All the files directly in a device's `PUBLISH`, and for a batch those of all its
+devices. The tree already has them.

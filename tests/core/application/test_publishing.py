@@ -11,6 +11,7 @@ from photo_darkroom_manager.core.application.publishing import Publishing
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NoSuchFolder,
+    NotABatch,
     NotADeviceFolder,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
@@ -89,11 +90,11 @@ def test_nothing_to_publish_is_an_empty_preview(
     assert not preview.needs_confirmation
 
 
-@pytest.mark.parametrize("path", ["2026/2026-10 Walk", "2026/2026-10 Walk/Camera/a"])
-def test_a_path_that_is_not_a_device_folder_is_refused(
+@pytest.mark.parametrize("path", ["2026", "2026/2026-10 Walk/Camera/a"])
+def test_a_path_that_is_neither_a_batch_nor_a_device_folder_is_refused(
     publishing: Publishing, path: str
 ) -> None:
-    with pytest.raises(NotADeviceFolder):
+    with pytest.raises((NotABatch, NotADeviceFolder)):
         publishing.prepare(darkroom_path(path))
 
 
@@ -364,3 +365,33 @@ def test_only_clashes_and_skip_moves_nothing_and_opens_no_log(
     report = _agree_and_run(publishing, watch, SKIP)
     assert (report.published, report.skipped, report.log) == (0, 1, None)
     assert fake_run_log.started == []
+
+
+WALK = darkroom_path("2026/2026-10 Walk")
+
+
+def test_a_whole_batch_is_published_as_one_run(
+    publishing: Publishing, areas: Areas, target: Path, fake_run_log, watch
+) -> None:
+    walk = areas.darkroom / WALK
+    write(walk / "Camera" / "PUBLISH" / "a.jpg", "camera")
+    write(walk / "Phone" / "PUBLISH" / "b.jpg", "phone")
+    write(walk / "Camera" / "PUBLISH" / "same.jpg", "1")
+    write(walk / "Phone" / "PUBLISH" / "same.jpg", "2")
+    write(walk / "PUBLISH" / "lost.jpg", "3")
+
+    preview = publishing.prepare(WALK)
+    report = publishing.run(WALK, preview.fingerprint, STOP, watch)
+
+    assert preview.devices == ("Camera", "Phone")
+    assert report.published == 2
+    assert [left.file.as_posix() for left in report.left_alone] == [
+        "2026/2026-10 Walk/Camera/PUBLISH/same.jpg",
+        "2026/2026-10 Walk/Phone/PUBLISH/same.jpg",
+        "2026/2026-10 Walk/PUBLISH",
+    ]
+    assert sorted(p.name for p in target.iterdir()) == ["a.jpg", "b.jpg"]
+    assert (walk / "Camera" / "PUBLISH" / "same.jpg").read_text() == "1"
+    assert (walk / "Phone" / "PUBLISH" / "same.jpg").read_text() == "2"
+    assert report.changed == (WALK,)
+    assert len(fake_run_log.started) == 1

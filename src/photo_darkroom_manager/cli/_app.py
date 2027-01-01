@@ -250,8 +250,11 @@ def build_parser() -> argparse.ArgumentParser:
             "move misplaced photos and videos, with their sidecars, into "
             "PHOTOS/ and VIDEOS/",
         ),
-        ("publish", "move a device folder's PUBLISH/ files to the showroom"),
-        ("archive", "move a device folder's or subfolder's files to the archive"),
+        ("publish", "move the PUBLISH/ files of a batch or a device to the showroom"),
+        (
+            "archive",
+            "move the files of a batch or a folder in one to the archive",
+        ),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("target", help=_TARGET_HELP)

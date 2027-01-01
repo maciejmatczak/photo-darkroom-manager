@@ -299,9 +299,13 @@ def test_a_batch_tidies_each_device_and_reports_loose_files(tmp_path: Path) -> N
 
     assert _targets(plan.photos, walk) == {"Camera/a.jpg": "Camera/PHOTOS/a.jpg"}
     assert _targets(plan.videos, walk) == {"Phone/b.mp4": "Phone/VIDEOS/b.mp4"}
-    assert {(item.file.as_posix(), item.reason) for item in plan.left_alone} >= {
+    assert [(item.file.as_posix(), item.reason) for item in plan.left_alone] == [
         (
             "2026/2026-10 Walk",
             "2 files directly in the batch: move them into a device's folder",
-        )
-    }
+        ),
+        (
+            "2026/2026-10 Walk/PHOTOS",
+            "directly in the batch: it belongs in a device's folder",
+        ),
+    ]

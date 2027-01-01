@@ -135,7 +135,13 @@ def test_actions_are_the_kinds_less_what_is_not_set(
     assert Action.CULL in overview.actions(camera)
     year = overview.folder(darkroom_path("2026"))
     assert overview.actions(year) == {Action.OPEN}
-    assert overview.actions(overview.folder(WALK)) == {Action.OPEN, Action.RENAME}
+    assert overview.actions(overview.folder(WALK)) == {
+        Action.OPEN,
+        Action.RENAME,
+        Action.TIDY,
+        Action.PUBLISH,
+        Action.ARCHIVE,
+    }
 
 
 def test_without_commands_neither_cull_nor_edit_is_offered(

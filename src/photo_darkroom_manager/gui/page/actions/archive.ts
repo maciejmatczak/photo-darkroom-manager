@@ -6,6 +6,7 @@ import type { ArchivePreview, ArchiveRunReply } from "$server/types";
 
 import {
   below,
+  leftAlone,
   errorResult,
   type ChangingAction,
   type Open,
@@ -19,13 +20,17 @@ export function previewWords(
   preview: ArchivePreview,
   name: string,
 ): PreviewWords {
-  const { path, archive_path, already_there, clashes, blockers } = preview;
+  const { path, archive_path, already_there, clashes, blockers, left_alone } =
+    preview;
   const moving = preview.files + already_there;
   const clashing = clashes.length;
   const blocked = blockers.reduce((sum, b) => sum + b.holds_back, 0);
   const start = moving ? `Archive ${files(moving)}` : null;
 
   const notes = [];
+  if (preview.devices.length > 1) {
+    notes.push(`The folders of ${preview.devices.join(", ")} move together.`);
+  }
   if (already_there) {
     notes.push(
       already_there === 1
@@ -47,7 +52,9 @@ export function previewWords(
       : held
         ? "Nothing can be archived: every file has a name that is taken, or " +
           "a file is in the way."
-        : "Nothing to archive: there are no files here.",
+        : left_alone.length
+          ? "Nothing can be archived: what is here is in no device's folder."
+          : "Nothing to archive: there are no files here.",
     notes,
     clashes: clashing
       ? {
@@ -85,7 +92,7 @@ export function previewWords(
             },
           ]
         : [],
-    leftAlone: [],
+    leftAlone: leftAlone(path, left_alone),
     warnings: preview.from_publish
       ? [
           `PUBLISH still holds ${files(preview.from_publish)}: ` +
@@ -167,10 +174,10 @@ export function resultWords(run: ArchiveRunReply): ResultWords {
           },
         ]
       : [],
-    leftAlone: [],
+    leftAlone: leftAlone(path, report.left_alone),
     log: report.log,
     // A run that left nothing behind removed the folder.
-    opens: clean ? [kept] : [kept, folder],
+    opens: clean && !report.left_alone.length ? [kept] : [kept, folder],
   };
 }
 

@@ -63,7 +63,7 @@ export function archiveLine(
   const waiting = filesToPublish(batch);
   const line = waiting
     ? `PUBLISH still holds ${files(waiting)}, not published yet`
-    : "Each device is archived from its own row";
+    : "Moves the whole batch, every device";
   const unknown = whyUnknown(where, batch.path, "archive");
   return unknown ? `${line}. ${unknown}` : line;
 }

@@ -1,13 +1,13 @@
 """The tidy recipe: what is untidy in a folder and where each file belongs.
 
-A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one:
-the bucket of the folder it is in, or the sibling bucket when it sits in
-the wrong one. Only what is in a device folder is tidied: files directly in
-a batch have no device, so they are left alone with a reason, and folders the
-darkroom does not recognise are never walked into. What a photo or video is,
-and which files are its own, is ``media``'s to say. It moves whole, with its
-sidecars, or not at all. ``PUBLISH`` is never tidied. All three names count
-in any letter case, and an existing bucket is used as it is spelled.
+A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one: the
+bucket of the folder it is in, or the sibling bucket when it sits in the wrong
+one. Only what is in a device folder is tidied: files directly in a batch have
+no device, so they are left alone with a reason (``no_device``), and folders
+the darkroom does not recognise are never walked into. What a photo or video
+is, and which files are its own, is ``media``'s to say. It moves whole, with
+its sidecars, or not at all. ``PUBLISH`` is never tidied. All three names
+count in any letter case, and an existing bucket is used as it is spelled.
 
 A photo's or video's sidecars are moved before its image or video files,
 and those files wait for them. A run can stop or fail between any two
@@ -39,12 +39,12 @@ from photo_darkroom_manager.core.domain.darkroom import (
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.media import (
-    FolderMedia,
     MediaKind,
     Medium,
     media_in,
 )
 from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.runs import LeftAlone
 from photo_darkroom_manager.core.filesystem.names import name_key, same_name
 
@@ -152,16 +152,6 @@ def _subfolders(folder: Path) -> list[Path]:
     return sorted(p for p in folder.iterdir() if p.is_dir())
 
 
-def _count_of_files(media: FolderMedia) -> int:
-    things = media.photos + media.videos
-    return sum(len(thing.files) for thing in things) + len(media.others)
-
-
-def _no_device(files: int) -> str:
-    which, them = ("1 file", "it") if files == 1 else (f"{files} files", "them")
-    return f"{which} directly in the batch: move {them} into a device's folder"
-
-
 class TidyRecipe:
     """Plans tidying folders of *darkroom*."""
 
@@ -214,6 +204,7 @@ class _Planner:
     """Collects one plan; a new one for each call of ``TidyRecipe.plan``."""
 
     def __init__(self, darkroom: Darkroom) -> None:
+        self._darkroom = darkroom
         self._id_of = darkroom.id_finder()
         self.moves: dict[MediaKind, list[tuple[Move, ...]]] = {k: [] for k in MediaKind}
         self.clashes: list[TidyClash] = []
@@ -226,15 +217,15 @@ class _Planner:
         try:
             media = media_in(folder)
             subfolders = _subfolders(folder)
+            path = self._id_of(folder)
+            kind = folder_kind(path)
+            if kind is FolderKind.BATCH:
+                self.left_alone += without_device(self._darkroom, path)
         except OSError as error:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
             return
-        kind = folder_kind(self._id_of(folder))
         if kind is FolderKind.UNRECOGNISED:
             return
-        files = _count_of_files(media)
-        if kind is FolderKind.BATCH and files:
-            self._leave(folder, _no_device(files))
         for things in (media.photos, media.videos):
             if not things or kind not in _WHERE_WORK_IS:
                 continue

@@ -110,9 +110,11 @@ missing, add it to the app; don't move the folders.
 	- photos/video cull, development
 	- if done, export to `PUBLISH/`
 - operations
+	- tidy, publish and archive work on one device, or on a whole batch
 	- tidy - put files in PHOTOS/VIDEOS
 	- publish - moves `/PUBLISH` file to the Showroom
 	- archive - moves currently selected folder into Archive
+		- a batch, and then its year, goes when nothing at all is left in it
 		- supports high granularity of folder bases archivization, depending on cull and develop progress
 
 ### Showroom

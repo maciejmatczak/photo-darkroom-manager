@@ -89,6 +89,7 @@ export const sampleArchiveRun = (
     skipped: 0,
     not_reached: 0,
     stopped: null,
+    left_alone: [],
     kept_folders: [],
     log: null,
     changed: ["2026/2026-10 Walk"],
@@ -101,6 +102,7 @@ export const samplePublishPreview = (
   more: Partial<PublishPreview> = {},
 ): PublishPreview => ({
   path: WALK,
+  devices: ["Camera"],
   showroom_path: "S:/2026/2026-10 Walk",
   new: 8,
   already_there: 0,
@@ -112,6 +114,7 @@ export const samplePublishPreview = (
 });
 
 export const sampleClash = (name = "IMG_1.jpg") => ({
+  folder: WALK,
   file: `${WALK}/PUBLISH/${name}`,
   name,
   taken_by: `S:/2026/2026-10 Walk/${name}`,
@@ -123,11 +126,13 @@ export const sampleArchivePreview = (
   more: Partial<ArchivePreview> = {},
 ): ArchivePreview => ({
   path: WALK,
+  devices: ["Camera"],
   archive_path: "A:/2026/2026-10 Walk/Camera",
   files: 150,
   already_there: 0,
   clashes: [],
   blockers: [],
+  left_alone: [],
   from_publish: 0,
   fingerprint: "abc",
   needs_confirmation: true,

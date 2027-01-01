@@ -34,14 +34,20 @@ export interface ArchiveClash {
 }
 export interface ArchivePreview {
   path: string;
+  devices: string[];
   archive_path: string;
   files: number;
   already_there: number;
   clashes: ArchiveClash[];
   blockers: ArchiveBlocker[];
+  left_alone: LeftAlone[];
   from_publish: number;
   fingerprint: string;
   needs_confirmation: boolean;
+}
+export interface LeftAlone {
+  file: string;
+  reason: string;
 }
 export interface ArchiveReport {
   path: string;
@@ -51,6 +57,7 @@ export interface ArchiveReport {
   skipped: number;
   not_reached: number;
   stopped: string | null;
+  left_alone: LeftAlone[];
   kept_folders: string[];
   log: string | null;
   changed: string[];
@@ -145,10 +152,6 @@ export interface ValidationError {
     [k: string]: unknown;
   };
 }
-export interface LeftAlone {
-  file: string;
-  reason: string;
-}
 export interface LookRequest {
   area: "showroom" | "archive";
   texts: SettingTexts;
@@ -187,6 +190,7 @@ export interface NewBatchRequest {
 }
 export interface PublishClash {
   file: string;
+  folder: string;
   name: string;
   taken_by: string;
   ours: SizeAndDate;
@@ -198,6 +202,7 @@ export interface SizeAndDate {
 }
 export interface PublishPreview {
   path: string;
+  devices: string[];
   showroom_path: string;
   new: number;
   already_there: number;

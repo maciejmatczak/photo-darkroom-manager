@@ -109,12 +109,16 @@ test("a run elsewhere turns off what changes files, and says why", () => {
   expect(cull?.state).toBe("outline");
 });
 
-test("a batch is opened and renamed; the work is its devices'", () => {
+test("a batch has what works on all devices; cull and edit are a device's", () => {
   const actions = (path: string) =>
     rowButtons(find(path)!).darkroom.map((b) => b?.action);
 
-  expect(actions("2026/2026-10-12 Walk")).toEqual(["open", "rename"]);
-  expect(actions("2026/2026-10-12 Walk/Phone")).toContain("tidy");
+  expect(actions("2026/2026-10-12 Walk")).toEqual([
+    "open",
+    "rename",
+    "tidy",
+  ]);
+  expect(actions("2026/2026-10-12 Walk/Phone")).toContain("cull");
 });
 
 test("a batch says what lies in no device's folder", () => {

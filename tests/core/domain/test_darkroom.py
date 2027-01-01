@@ -279,3 +279,17 @@ def test_batch_folders_are_those_shown_as_batches(tmp_path: Path) -> None:
         "Phone",
     ]
     assert darkroom.devices_in(darkroom_path("2026/2026-12 Gone")) == []
+
+
+def test_an_action_on_a_batch_works_on_every_device_folder(tmp_path: Path) -> None:
+    for name in ("Phone", "Camera", "PHOTOS"):
+        (tmp_path / "2026" / "2026-10 Walk" / name).mkdir(parents=True)
+    darkroom = Darkroom(tmp_path)
+    walk = darkroom_path("2026/2026-10 Walk")
+
+    assert darkroom.device_folders_at(walk) == (CAMERA, DeviceFolder(WALK, "Phone"))
+    assert darkroom.device_folders_at(darkroom_path(f"{walk}/Camera")) == (CAMERA,)
+    with pytest.raises(NotABatch):
+        darkroom.device_folders_at(darkroom_path("2026"))
+    with pytest.raises(NotADeviceFolder):
+        darkroom.device_folders_at(darkroom_path(f"{walk}/Camera/PHOTOS"))

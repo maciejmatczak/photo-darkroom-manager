@@ -138,7 +138,7 @@ The same features in the new layout. New batch takes one device on the page; the
 core and the command line take several, and add devices to a batch that exists.
 Tidy already takes a batch, as it takes a year: it was built that way.
 
-### 2. Actions on a whole batch
+### 2. Actions on a whole batch (done)
 
 Publish and archive on a batch, and tidy on its row. The publish recipe joins
 several `PUBLISH` folders, and archiving removes an emptied batch and year.
@@ -188,11 +188,7 @@ archive keeps both under one batch.
 - **One more level in the tree.** The joined row removes it again while the
   filter is on.
 
-## Open work this settles
-
-Remove from [TODO.md](../TODO.md) with the step that does it:
-
-- Empty `DEVICE/YEAR/` folders left by archiving a batch (step 2).
+## Work this makes easier
 
 [Albums in the showroom](research/showroom-albums.md) stays open. It gets
 easier: one batch is one event, so it needs one `batch.yaml`.

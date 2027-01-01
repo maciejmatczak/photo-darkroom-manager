@@ -140,8 +140,14 @@ where they would be without it.
 | `new-batch DEVICE... --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
-title when one is not given. `publish` and `archive` take a device's folder;
-`tidy` also takes a batch or a year, for every device in it.
+title when one is not given. `tidy`, `publish` and `archive` take a device's
+folder, or a batch for every device in it. `tidy` also takes a year, and `tidy`
+and `archive` a folder inside a device's.
+
+Publishing a batch leaves files alone when two devices' `PUBLISH` hold the same
+name; publish the devices one by one to settle it. Archiving also removes the
+batch, and then the year, when nothing at all is left in it. Another device's
+folder stays, even an empty one.
 
 ### Targets
 

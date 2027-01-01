@@ -10,7 +10,7 @@ from .conftest import NAME, Gate
 
 def tidy_button(page: Page):
     """The Tidy button on the row of the batch's only device."""
-    return page.get_by_role("button", name=re.compile(f"^Tidy {NAME}"))
+    return page.get_by_role("button", name=re.compile(f"^Tidy {NAME} . Camera"))
 
 
 def contents(folder: Path) -> list[str]:

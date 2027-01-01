@@ -131,8 +131,7 @@ def test_an_archive_run_of_a_whole_device_folder(client, camera, roots):
     assert not camera.exists()
     assert contents(roots) == before
     assert kept_equals_fresh(client)
-    (walk,) = client.get("/api/whereabouts").json()
-    assert (walk["archive_folder"]["there"], walk["devices"]) == (True, [])
+    assert client.get("/api/whereabouts").json() == []  # the batch went with it
 
 
 def test_an_archive_run_with_a_clash_and_a_blocker(client, camera, roots):

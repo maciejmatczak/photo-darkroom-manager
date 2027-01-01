@@ -14,7 +14,7 @@ from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NoSuchFolder,
-    NotADeviceFolder,
+    NotABatch,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.runs import (
@@ -30,6 +30,7 @@ from photo_darkroom_manager.core.domain.settings import (
 )
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
+from ..conftest import RecordingWatch
 from .conftest import Areas, FakeRunLog, FakeTransfer, write
 
 CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
@@ -77,11 +78,9 @@ def test_the_preview_counts_files_and_creates_nothing(
     assert list(areas.archive.iterdir()) == []
 
 
-@pytest.mark.parametrize("path", ["2026", "2026/2026-10 Walk"])
-def test_a_path_above_a_device_folder_is_refused(
-    archiving: Archiving, path: str
-) -> None:
-    with pytest.raises(NotADeviceFolder):
+@pytest.mark.parametrize("path", ["", "2026"])
+def test_a_path_above_a_batch_is_refused(archiving: Archiving, path: str) -> None:
+    with pytest.raises(NotABatch):
         archiving.prepare(darkroom_path(path))
 
 
@@ -115,7 +114,7 @@ def test_an_archive_that_links_into_the_darkroom_is_refused(
         archiving.prepare(CAMERA)
 
 
-def test_a_whole_batch_is_archived_and_its_folders_removed(
+def test_a_whole_device_folder_is_archived_and_its_folders_removed(
     archiving: Archiving, camera: Path, archived: Path, watch
 ) -> None:
     write(camera / "PHOTOS" / "a.jpg")
@@ -125,7 +124,7 @@ def test_a_whole_batch_is_archived_and_its_folders_removed(
     assert (archived / "b.txt").is_file()
     assert not camera.exists()
     assert (report.archived, report.skipped, report.kept_folders) == (2, 0, ())
-    assert report.changed == (darkroom_path("2026/2026-10 Walk"),)
+    assert report.changed == (darkroom_path(""),)  # nothing else was in the year
 
 
 def test_a_subfolder_keeps_its_path_below_the_batch(
@@ -322,3 +321,97 @@ def test_only_clashes_and_blockers_need_no_confirmation(
     write(archived / "PHOTOS", "a file")
     preview = archiving.prepare(CAMERA)
     assert (preview.files, preview.needs_confirmation) == (0, False)
+
+
+WALK = darkroom_path("2026/2026-10 Walk")
+
+
+def _walk(areas: Areas) -> Path:
+    """Two devices with files and one with nothing but an empty PUBLISH."""
+    walk = areas.darkroom / WALK
+    write(walk / "Camera" / "PHOTOS" / "a.jpg", "camera")
+    write(walk / "Phone" / "PUBLISH" / "a.jpg", "phone")
+    (walk / "Drone" / "PUBLISH").mkdir(parents=True)
+    return walk
+
+
+def test_a_whole_batch_is_archived_and_an_empty_year_goes_too(
+    archiving: Archiving, areas: Areas, watch
+) -> None:
+    _walk(areas)
+    preview = archiving.prepare(WALK)
+    assert preview.devices == ("Camera", "Drone", "Phone")
+    assert preview.archive_path == areas.archive / "2026" / "2026-10 Walk"
+    assert (preview.files, preview.from_publish, preview.left_alone) == (2, 1, ())
+
+    report = _agree_and_run(archiving, watch, path=WALK)
+
+    kept = areas.archive / "2026" / "2026-10 Walk"
+    assert (kept / "Camera" / "PHOTOS" / "a.jpg").read_text() == "camera"
+    assert (kept / "Phone" / "PUBLISH" / "a.jpg").read_text() == "phone"
+    assert list(areas.darkroom.iterdir()) == []
+    assert report.changed == (darkroom_path(""),)
+
+
+def test_archiving_one_device_leaves_the_others_even_empty_ones(
+    archiving: Archiving, areas: Areas, watch
+) -> None:
+    walk = _walk(areas)
+    _agree_and_run(archiving, watch)
+    report = _agree_and_run(archiving, watch, path=darkroom_path(f"{WALK}/Phone"))
+    assert [p.name for p in walk.iterdir()] == ["Drone"]
+    assert (walk / "Drone" / "PUBLISH").is_dir()
+    assert report.changed == (WALK,)
+
+
+def test_the_last_device_takes_the_batch_and_not_a_year_in_use(
+    archiving: Archiving, areas: Areas, watch
+) -> None:
+    write(areas.darkroom / CAMERA / "a.jpg")
+    (areas.darkroom / "2026" / "2026-11").mkdir()
+    report = _agree_and_run(archiving, watch)
+    assert [p.name for p in (areas.darkroom / "2026").iterdir()] == ["2026-11"]
+    assert report.changed == (darkroom_path("2026"),)
+
+
+def test_what_has_no_device_stays_with_the_batch_and_is_named(
+    archiving: Archiving, areas: Areas, watch
+) -> None:
+    walk = _walk(areas)
+    write(walk / "loose.jpg", "loose")
+    write(walk / "PHOTOS" / "b.jpg", "odd")
+
+    report = _agree_and_run(archiving, watch, path=WALK)
+
+    assert report.archived == 2
+    assert [left.file for left in report.left_alone] == [WALK, WALK / "PHOTOS"]
+    assert (walk / "loose.jpg").read_text() == "loose"
+    assert (walk / "PHOTOS" / "b.jpg").read_text() == "odd"
+    assert sorted(p.name for p in walk.iterdir()) == ["PHOTOS", "loose.jpg"]
+
+
+@pytest.mark.parametrize("then", [WALK, CAMERA])
+def test_a_stopped_archive_of_a_batch_goes_on_from_either_level(
+    archiving: Archiving, areas: Areas, then
+) -> None:
+    for n in range(4):
+        write(areas.darkroom / CAMERA / f"{n}.jpg", str(n))
+    report = _agree_and_run(archiving, RecordingWatch(cancel_after=2), path=WALK)
+    assert (report.archived, report.not_reached) == (2, 2)
+
+    _agree_and_run(archiving, RecordingWatch(), path=then)
+
+    kept = areas.archive / CAMERA
+    assert sorted(p.read_text() for p in kept.iterdir()) == ["0", "1", "2", "3"]
+    assert list(areas.darkroom.iterdir()) == []
+
+
+def test_a_linked_year_is_not_removed(
+    archiving: Archiving, areas: Areas, tmp_path: Path, watch
+) -> None:
+    elsewhere = tmp_path / "other drive"
+    write(elsewhere / "2026-10 Walk" / "Camera" / "a.jpg")
+    link_dir(areas.darkroom / "2026", elsewhere)
+    _agree_and_run(archiving, watch)
+    assert list(elsewhere.iterdir()) == []
+    assert (areas.darkroom / "2026").is_dir()
