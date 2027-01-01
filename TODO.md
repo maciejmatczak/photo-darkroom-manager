@@ -3,13 +3,7 @@
 The one list of open work. A bigger item gets its own document when it is
 taken up; link it here. Remove an item when it is done: Git keeps the history.
 
-## Now
-
-- [ ] **Make the first release**, 0.2.0 ([DEV.md](DEV.md#releases)). Until then the
-      install command in [README.md](README.md) finds nothing. The release
-      workflow has never run on GitHub, so check its run and the command.
-
-## Next, once the app is usable
+## Next
 
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development

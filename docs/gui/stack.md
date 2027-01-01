@@ -91,5 +91,5 @@ refusing requests without the key. A built package installed without Node.
   out: 0.3 to 0.4 s, without a virtual list.
 
 Closing the window during a run was tried in the real window (B3), and in an
-installed one (B7). Not tested yet: installing from a package that GitHub
-built.
+installed one (B7). The package that GitHub built for 0.2.0 was installed with
+the README's command, over the old app, and used (January 2027).

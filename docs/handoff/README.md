@@ -79,7 +79,8 @@ Limits:
 ## Before leaving the old computer
 
 - [x] The GUI is merged into `dev`, and `dev` is pushed.
-- [ ] The first release is made and installed on Windows (TODO.md).
+- [x] The first release, 0.2.0, is made.
+- [ ] It is installed on Windows and used there.
 - [ ] `git branch --no-merged dev` and `git stash list` show nothing to keep.
       `gui` and the branches of its steps are listed but can go: their commits
       became one when the pull request was merged.
@@ -89,6 +90,5 @@ Limits:
 
 - [ ] Check out `dev`, cut a branch from it for the work, and set up.
 - [ ] Run all checks in AGENTS.md. They should pass before anything changes.
-- [ ] Take the next item in TODO.md: after the first release, running on
-      Windows and Linux alike. Its first step, tests on GitHub's
-      Windows, comes before any other work.
+- [ ] Take the next item in TODO.md: running on Windows and Linux alike. Its
+      first step, tests on GitHub's Windows, comes before any other work.
