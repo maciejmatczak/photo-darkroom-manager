@@ -69,15 +69,18 @@ class Core:
     run_status: RunStatus
 
 
-def open_setup(config_dir: Path | None = None) -> SettingUp:
+def open_setup(
+    config_dir: Path | None = None, data_dir: Path | None = None
+) -> SettingUp:
     """The use case that reads, checks and stores the settings.
 
     Args:
         config_dir: The folder holding the settings file; the app's settings
             folder (``app_folders``) when not given.
+        data_dir: Where the run lock is kept, as for ``build_core``.
     """
     store = YamlSettingsStore(config_dir or settings_folder())
-    return SettingUp(store)
+    return SettingUp(store, RunLock(data_dir or data_folder()))
 
 
 def build_core(

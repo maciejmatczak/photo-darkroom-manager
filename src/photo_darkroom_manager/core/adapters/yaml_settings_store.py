@@ -12,19 +12,32 @@ Settings are read and written field by field from ``Settings`` itself, so
 a new setting of a known kind (a path, text, a number, a yes/no, a choice,
 or a value object around one of those) needs no change here. A folder is
 read as a full path: ``~`` expanded, a relative path taken from the
-current folder.
+current folder. Links are not followed and nothing is looked at, so a
+network folder that is off does not hold up reading the file.
 
 Promises: ``save`` keeps the keys of the file it does not own (such as a
 client's ``log_level``) and leaves out settings at their default, so the
 file stays the one written before this store existed; ``load`` ignores
 keys it does not know, gives a missing optional setting its default, and
 refuses the rest with ``SettingsUnreadable``, naming each key at fault.
+
+``save`` writes a temporary file beside the settings and swaps it in, so a
+crash leaves the old file or the new one. A file that is not a YAML mapping
+is first copied to ``config.broken.yaml`` (then ``-2``, ``-3``), never over
+an earlier copy. A read-only file is refused, not replaced.
 """
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import errno
+import os
+import stat
+import tempfile
+import time
 import types
+from collections.abc import Callable
 from enum import Enum
 from pathlib import Path
 from typing import Any, Union, get_args, get_origin, get_type_hints
@@ -32,8 +45,12 @@ from typing import Any, Union, get_args, get_origin, get_type_hints
 import structlog
 import yaml
 
-from photo_darkroom_manager.core.domain.settings import Settings
-from photo_darkroom_manager.core.ports.settings_store import FILE, SettingsUnreadable
+from photo_darkroom_manager.core.domain.settings import Settings, SettingTexts
+from photo_darkroom_manager.core.ports.settings_store import (
+    FILE,
+    SettingsUnreadable,
+    StoredTexts,
+)
 
 __all__ = ["FILE_NAME", "YamlSettingsStore", "read_mapping", "write_mapping"]
 
@@ -43,6 +60,11 @@ FILE_NAME = "config.yaml"
 """The settings file's name in its folder."""
 
 _SCALARS: tuple[type, ...] = (str, bool, int, float)
+
+_TRIES = 20
+_PAUSE_S = 0.05
+"""Windows refuses to swap a file that another program is reading, for as
+long as it reads it; this long is waited."""
 
 
 class YamlSettingsStore:
@@ -55,6 +77,29 @@ class YamlSettingsStore:
     def __init__(self, folder: Path) -> None:
         self.file = folder / FILE_NAME
 
+    @property
+    def location(self) -> Path:
+        return self.file
+
+    def read_texts(self) -> StoredTexts | None:
+        """Each setting as the file holds it; ``None`` when there is no file."""
+        try:
+            data = read_mapping(self.file)
+        except SettingsUnreadable as unreadable:
+            return StoredTexts(problems=dict(unreadable.problems))
+        if data is None:
+            return None
+        texts: dict[str, str] = {}
+        for field, _kind in _fields():
+            value = data.get(field.name)
+            if value is not None:
+                texts[field.name] = _as_text(value)
+        try:
+            self._settings_from(data)
+        except SettingsUnreadable as unreadable:
+            return StoredTexts(SettingTexts(**texts), dict(unreadable.problems))
+        return StoredTexts(SettingTexts(**texts))
+
     def load(self) -> Settings | None:
         """The settings in the file; ``None`` when there is no file.
 
@@ -63,8 +108,9 @@ class YamlSettingsStore:
                 lacks a required setting or holds a value of the wrong kind.
         """
         data = read_mapping(self.file)
-        if data is None:
-            return None
+        return None if data is None else self._settings_from(data)
+
+    def _settings_from(self, data: dict[str, object]) -> Settings:
         values: dict[str, Any] = {}
         problems: dict[str, str] = {}
         for field, kind in _fields():
@@ -80,16 +126,21 @@ class YamlSettingsStore:
             raise SettingsUnreadable(problems)
         return Settings(**values)
 
-    def save(self, settings: Settings) -> None:
+    def save(self, settings: Settings) -> Path | None:
         """Write *settings* to the file, keeping the keys it does not own.
+
+        Returns:
+            Where the old file was copied, when it was not a YAML mapping.
 
         Raises:
             OSError: The folder or the file cannot be written.
         """
+        kept = None
         try:
             data = read_mapping(self.file) or {}
         except SettingsUnreadable:
             data = {}  # a broken file is replaced, not merged
+            kept = _copy_aside(self.file)
         for field, _kind in _fields():
             value = getattr(settings, field.name)
             if not _required(field) and value == field.default:
@@ -98,6 +149,7 @@ class YamlSettingsStore:
                 data[field.name] = _to_yaml(value)
         write_mapping(self.file, data)
         log.info("settings_saved", file=str(self.file))
+        return kept
 
 
 def read_mapping(file: Path) -> dict[str, object] | None:
@@ -112,8 +164,9 @@ def read_mapping(file: Path) -> dict[str, object] | None:
     if not file.exists():
         return None
     try:
-        data = yaml.safe_load(file.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        text = _waiting_for_other_programs(lambda: file.read_text(encoding="utf-8"))
+        data = yaml.safe_load(text)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError) as error:
         raise SettingsUnreadable({FILE: f"cannot read {file}: {error}"}) from None
     if data is None:
         return {}
@@ -125,12 +178,84 @@ def read_mapping(file: Path) -> dict[str, object] | None:
 def write_mapping(file: Path, data: dict[str, object]) -> None:
     """Write *data* to the YAML *file*, creating its folder.
 
+    The file is replaced in one step: it is the old one or the new one,
+    whole. A link keeps pointing where it did.
+
     Raises:
         OSError: The folder or the file cannot be written.
     """
-    file.parent.mkdir(parents=True, exist_ok=True)
-    with open(file, "w", encoding="utf-8") as stream:
-        yaml.safe_dump(data, stream, default_flow_style=False)
+    target = file.resolve() if file.is_symlink() else file
+    target.parent.mkdir(parents=True, exist_ok=True)
+    mode = _mode_of(target)
+    if mode is not None and not mode & stat.S_IWRITE:
+        # A swap would replace it: on Linux even a read-only file.
+        raise PermissionError(errno.EACCES, "the file is read-only", str(target))
+    _remove_leftovers(target)
+    handle, name = tempfile.mkstemp(
+        prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    temporary = Path(name)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            yaml.safe_dump(data, stream, default_flow_style=False, allow_unicode=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(temporary, mode if mode is not None else 0o644)
+        _waiting_for_other_programs(lambda: os.replace(temporary, target))
+    finally:
+        with contextlib.suppress(OSError):
+            temporary.unlink()
+
+
+def _mode_of(file: Path) -> int | None:
+    try:
+        return stat.S_IMODE(file.stat().st_mode)
+    except FileNotFoundError:
+        return None
+
+
+def _remove_leftovers(file: Path) -> None:
+    """Remove the temporary files of writes that were cut off."""
+    for leftover in file.parent.glob(f".{file.name}.*.tmp"):
+        with contextlib.suppress(OSError):
+            leftover.unlink()
+
+
+def _copy_aside(file: Path) -> Path:
+    """Copy *file* next to itself, never over another file; return the copy."""
+    content = file.read_bytes()
+    number = 1
+    while True:
+        suffix = "" if number == 1 else f"-{number}"
+        copy = file.with_name(f"{file.stem}.broken{suffix}{file.suffix}")
+        try:
+            with open(copy, "xb") as stream:
+                stream.write(content)
+            return copy
+        except FileExistsError:
+            # The same content is kept already, by a save that then failed.
+            if copy.is_file() and copy.read_bytes() == content:
+                return copy
+            number += 1
+
+
+def _waiting_for_other_programs[T](act: Callable[[], T]) -> T:
+    for _ in range(_TRIES - 1):
+        try:
+            return act()
+        except PermissionError:
+            time.sleep(_PAUSE_S)
+    return act()
+
+
+def _as_text(value: object) -> str:
+    """A value of the file as text: text as it is, anything else as YAML."""
+    if isinstance(value, str):
+        return value
+    written = yaml.safe_dump(
+        value, default_flow_style=True, allow_unicode=True, width=10**9
+    )
+    return written.removesuffix("\n").removesuffix("\n...")
 
 
 def _fields() -> list[tuple[dataclasses.Field[Any], type]]:
@@ -167,7 +292,7 @@ def _from_yaml(kind: type, value: object) -> object:
     if kind is Path:
         if not isinstance(value, str) or not value.strip():
             raise ValueError("must be a folder path")
-        return Path(value).expanduser().resolve()
+        return Path(value).expanduser().absolute()
     if dataclasses.is_dataclass(kind):
         (inner,) = dataclasses.fields(kind)
         inner_kind = get_type_hints(kind)[inner.name]

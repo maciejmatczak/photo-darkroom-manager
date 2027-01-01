@@ -43,7 +43,10 @@ from photo_darkroom_manager.core.domain.runs import (
     StopOrSkip,
     exclusive,
 )
-from photo_darkroom_manager.core.domain.settings import require_reachable
+from photo_darkroom_manager.core.domain.settings import (
+    require_apart_from_darkroom,
+    require_reachable,
+)
 from photo_darkroom_manager.core.filesystem.content import same_content
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
@@ -302,6 +305,7 @@ class Archiving:
         folder = self.darkroom.folder_at(path)
         source = self.darkroom.require_folder(path)
         require_reachable("archive", self.archive.root)
+        require_apart_from_darkroom("archive", self.archive.root, self.darkroom.root)
         archive_path = self.archive.path_for(folder)
         planner = _Planner(self.darkroom, self.archive.root)
         relative = archive_path.relative_to(self.archive.root).parts

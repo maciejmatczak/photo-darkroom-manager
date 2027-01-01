@@ -1,16 +1,28 @@
 """The settings: the three areas, the two commands and the transfer, and
 when they are good enough to run.
 
+Also what a typed setting means (``SettingTexts``): outer spaces are
+dropped, a folder also loses the quotes around a pasted path, and a folder
+must be a full path (``~`` allowed).
+
 Promises: ``problems`` names every setting that stops the core from
 running and why: areas that are the same folder or inside one another,
 a darkroom that is not a reachable folder, and a transfer the app cannot
 carry out (``unavailable``). An unreachable showroom or
 archive is not a problem here: only the use cases that need it refuse
-(``AreaUnreachable``). ``problems`` reads the disk and changes nothing.
+(``AreaUnreachable``).
+
+Nothing here looks at the showroom or the archive unless a use case needs
+them: a network folder that is off can take most of a minute to answer.
+``overlaps`` compares them by their paths, and follows links only for the
+darkroom. A showroom or archive that is a link into the darkroom is found
+when it is used (``require_apart_from_darkroom``). ``problems`` reads the
+darkroom and changes nothing.
 """
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -24,10 +36,15 @@ __all__ = [
     "AreaUnreachable",
     "AreasOverlap",
     "NotReady",
+    "SettingTexts",
     "SettingUnavailable",
     "Settings",
     "TransferKind",
+    "folder_from_text",
+    "overlapping_areas",
+    "require_apart_from_darkroom",
     "require_reachable",
+    "text_without_spaces",
 ]
 
 AREAS = ("darkroom", "showroom", "archive")
@@ -83,6 +100,103 @@ def require_reachable(area: str, root: Path) -> None:
         raise AreaUnreachable(area, root)
 
 
+def require_apart_from_darkroom(area: str, root: Path, darkroom: Path) -> None:
+    """Refuse a use case that moves files into *area* when it is really the
+    darkroom, is inside it or holds it, links followed.
+
+    Raises:
+        AreasOverlap: It does; files moved there would stay in the darkroom.
+    """
+    found = _overlaps_of({"darkroom": darkroom.resolve(), area: root.resolve()})
+    if found:
+        problems = {name: f"really {why}" for name, why in found.items()}
+        raise AreasOverlap(problems)
+
+
+def overlapping_areas(areas: Mapping[str, Path]) -> dict[str, str]:
+    """The areas that are the same folder as, or inside, an earlier one.
+
+    Args:
+        areas: The areas known, by name, each a full path; any may be missing.
+
+    Looks at the disk only for the darkroom, when it is there: its links are
+    followed. The others are compared by their paths alone.
+    """
+    spelled = {name: Path(os.path.normpath(path)) for name, path in areas.items()}
+    found = _overlaps_of(spelled)
+    darkroom = areas.get("darkroom")
+    if darkroom is not None and _is_folder(darkroom):
+        for name, why in _overlaps_of(
+            spelled | {"darkroom": darkroom.resolve()}
+        ).items():
+            found.setdefault(name, why)
+    return found
+
+
+def _overlaps_of(areas: Mapping[str, Path]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    ordered = [(name, areas[name]) for name in AREAS if name in areas]
+    for i, (name, path) in enumerate(ordered):
+        for other, other_path in ordered[:i]:
+            if path == other_path:
+                found.setdefault(name, f"the same folder as the {other}")
+            elif path.is_relative_to(other_path):
+                found.setdefault(name, f"inside the {other}")
+            elif other_path.is_relative_to(path):
+                found.setdefault(other, f"inside the {name}")
+    return found
+
+
+def _is_folder(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except (OSError, ValueError):
+        return False
+
+
+def text_without_spaces(text: str) -> str:
+    """A setting's text as it is kept: without outer spaces."""
+    return text.strip()
+
+
+def folder_from_text(text: str) -> Path:
+    """The folder typed as *text*; ``~`` is the user's home.
+
+    Quotes around the whole path, as a file manager's "copy as path" gives,
+    and outer spaces are dropped. Nothing on the disk is read.
+
+    Raises:
+        ValueError: Nothing was typed, or it is not a full path; the message
+            says so in words for the user.
+    """
+    typed = text.strip()
+    if len(typed) > 1 and typed[0] == typed[-1] and typed[0] in "\"'":
+        typed = typed[1:-1].strip()
+    if not typed:
+        raise ValueError("Enter the folder's full path.")
+    try:
+        folder = Path(typed).expanduser()
+    except RuntimeError:  # a ~name that is nobody
+        folder = Path(typed)
+    if "\0" in typed or not folder.is_absolute():
+        raise ValueError(
+            "Write the full path, from the drive or the root, or starting with ~."
+        )
+    return folder
+
+
+@dataclass(frozen=True)
+class SettingTexts:
+    """The settings as text: as a form holds them, and as the file does."""
+
+    darkroom: str = ""
+    showroom: str = ""
+    archive: str = ""
+    cull_command: str = ""
+    edit_command: str = ""
+    transfer: str = "builtin"
+
+
 class NotReady(Refusal):
     """Settings with problems were given to build the core; nothing was built."""
 
@@ -112,18 +226,9 @@ class Settings:
     transfer: TransferKind = TransferKind.BUILTIN
 
     def overlaps(self) -> dict[str, str]:
-        """The areas that are the same folder as, or inside, an earlier one."""
-        found: dict[str, str] = {}
-        areas = [(name, getattr(self, name).resolve()) for name in AREAS]
-        for i, (name, path) in enumerate(areas):
-            for other, other_path in areas[:i]:
-                if path == other_path:
-                    found.setdefault(name, f"the same folder as the {other}")
-                elif path.is_relative_to(other_path):
-                    found.setdefault(name, f"inside the {other}")
-                elif other_path.is_relative_to(path):
-                    found.setdefault(other, f"inside the {name}")
-        return found
+        """The areas that are the same folder as, or inside, an earlier one;
+        see ``overlapping_areas``."""
+        return overlapping_areas({name: getattr(self, name) for name in AREAS})
 
     def unavailable(self) -> dict[str, str]:
         """The settings that ask for something the app cannot do yet."""
@@ -135,10 +240,12 @@ class Settings:
     def problems(self) -> dict[str, str]:
         """Every setting that stops the core from running, with why."""
         found = self.overlaps()
-        if "darkroom" not in found:
-            if not self.darkroom.exists():
-                found["darkroom"] = f"folder does not exist: {self.darkroom}"
-            elif not self.darkroom.is_dir():
-                found["darkroom"] = f"not a folder: {self.darkroom}"
+        if "darkroom" not in found and not _is_folder(self.darkroom):
+            there = os.path.exists(self.darkroom)
+            found["darkroom"] = (
+                f"not a folder: {self.darkroom}"
+                if there
+                else f"folder does not exist: {self.darkroom}"
+            )
         found |= self.unavailable()
         return {name: found[name] for name in (*AREAS, "transfer") if name in found}

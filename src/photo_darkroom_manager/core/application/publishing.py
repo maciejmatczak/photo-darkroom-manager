@@ -40,7 +40,10 @@ from photo_darkroom_manager.core.domain.runs import (
     StopSkipOrReplace,
     exclusive,
 )
-from photo_darkroom_manager.core.domain.settings import require_reachable
+from photo_darkroom_manager.core.domain.settings import (
+    require_apart_from_darkroom,
+    require_reachable,
+)
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.file_transfer import (
@@ -227,6 +230,7 @@ class Publishing:
         batch = self.darkroom.batch_at(path)
         self.darkroom.require_folder(path)
         require_reachable("showroom", self.showroom.root)
+        require_apart_from_darkroom("showroom", self.showroom.root, self.darkroom.root)
         return self.recipe.plan(batch)
 
     def _report(

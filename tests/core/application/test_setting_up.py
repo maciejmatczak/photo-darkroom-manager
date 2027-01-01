@@ -16,9 +16,11 @@ from photo_darkroom_manager.core.domain.settings import (
     SettingUnavailable,
     TransferKind,
 )
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.settings_store import (
     FILE,
     SettingsUnreadable,
+    StoredTexts,
 )
 
 from .conftest import Areas
@@ -31,6 +33,15 @@ class FakeStore:
         self.settings = settings
         self.unreadable: SettingsUnreadable | None = None
         self.saved: list[Settings] = []
+
+    @property
+    def location(self) -> Path:
+        return Path("config.yaml")
+
+    def read_texts(self) -> StoredTexts | None:
+        if self.unreadable:
+            return StoredTexts(problems=self.unreadable.problems)
+        return None if self.settings is None else StoredTexts()
 
     def load(self) -> Settings | None:
         if self.unreadable:
@@ -53,8 +64,8 @@ def store() -> FakeStore:
 
 
 @pytest.fixture
-def setting_up(store: FakeStore) -> SettingUp:
-    return SettingUp(store)
+def setting_up(store: FakeStore, tmp_path: Path) -> SettingUp:
+    return SettingUp(store, RunLock(tmp_path / "data"))
 
 
 def test_before_the_first_set_up_nothing_is_stored(setting_up: SettingUp) -> None:

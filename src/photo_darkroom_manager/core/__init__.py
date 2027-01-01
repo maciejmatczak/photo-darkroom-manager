@@ -47,9 +47,14 @@ from photo_darkroom_manager.core.application.renaming import (
 )
 from photo_darkroom_manager.core.application.setting_up import (
     NOT_SET_UP,
+    AreaLook,
+    SavedSettings,
     Setting,
+    SettingsHaveProblems,
+    SettingsToEdit,
     SettingUp,
     SetupState,
+    TextsChecked,
 )
 from photo_darkroom_manager.core.application.starting_batch import (
     NewBatchPreview,
@@ -125,8 +130,10 @@ from photo_darkroom_manager.core.domain.settings import (
     AreaUnreachable,
     NotReady,
     Settings,
+    SettingTexts,
     SettingUnavailable,
     TransferKind,
+    folder_from_text,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import (
     TakenTarget,
@@ -153,6 +160,7 @@ __all__ = [
     "ArchivePreview",
     "ArchiveReport",
     "AreaFolder",
+    "AreaLook",
     "AreaUnreachable",
     "AreasOverlap",
     "Batch",
@@ -194,10 +202,14 @@ __all__ = [
     "RunGoingOn",
     "RunInProgress",
     "RunWatch",
+    "SavedSettings",
     "Setting",
+    "SettingTexts",
     "SettingUnavailable",
     "SettingUp",
     "Settings",
+    "SettingsHaveProblems",
+    "SettingsToEdit",
     "SettingsUnreadable",
     "SetupState",
     "SizeAndDate",
@@ -205,6 +217,7 @@ __all__ = [
     "StopSkipOrReplace",
     "TakenTarget",
     "TemplateBroken",
+    "TextsChecked",
     "TidyClash",
     "TidyPreview",
     "TidyReport",
@@ -212,5 +225,6 @@ __all__ = [
     "build_core",
     "configure_logging",
     "darkroom_path",
+    "folder_from_text",
     "open_setup",
 ]
