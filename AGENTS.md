@@ -18,6 +18,39 @@ Never commit automatically. When a coherent unit of work is done and verified,
 propose a commit (scope and message) and wait for the user to approve it.
 Messages follow Conventional Commits; a hook checks them.
 
+## How we work
+
+Design and answers:
+
+- Architecture before technology. One decision at a time, each with a
+  recommendation and plain words.
+- Small tables for comparisons, a drawn diagram only for a complex flow, never
+  ASCII diagrams. Mockups and other visual work are shown as artifacts.
+- Before proposing design alternatives, say whether the code was read: it
+  pulls every idea towards what exists. Offer a fresh context without it.
+
+Building something that takes several steps:
+
+- One session coordinates: it designs, writes the brief, checks the result
+  and merges. Each build step runs in a session of its own, on a cheaper
+  model (Sonnet 5.6, medium effort), in its own worktree cut from the working
+  branch. Its brief is complete, as it knows no conversation.
+- That session commits on its own branch. The coordinator reviews, merges
+  locally (fast-forward when possible) and runs all checks. No pull request
+  for such a step.
+- The coordinator tries to break each step in the real app before calling it
+  done: stop it, kill it, lock a file, use thousands of files, and compare all
+  file contents before and after. Twice this found what the tests did not.
+
+Limits:
+
+- Never touch real photos, nor the user's real settings, logs or data.
+- Create files only in the worktree and the session's scratch folder; anywhere
+  else, ask first.
+- The user's own drives and photo programs are a private setup and not part of
+  the plan. Starting a program stays generic: a command with placeholders,
+  with nothing in the code about any particular program.
+
 ## Checks
 
 Before calling work done, run:
@@ -98,7 +131,7 @@ design disagree, say so; don't quietly change either.
   after its technology and then its port (`BuiltinTransfer`).
 - Use the domain's words: darkroom, showroom, archive, device, batch. See
   [BIG_PICTURE.md](BIG_PICTURE.md).
-- A name must make sense without the code around it.
+- A name must make sense without the code around it, private ones too.
 
 ### Modules and their tests
 
@@ -116,9 +149,6 @@ leaves them out.
 
 [TODO.md](TODO.md) is the one list of open work and its order. Put anything
 left for later there, not in another document, and remove what is done.
-
-Development moves to a Linux computer after GUI step B7. How we work, and what
-Git does not carry over, is in [docs/handoff/](docs/handoff/README.md).
 
 ## Branching
 

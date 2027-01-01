@@ -7,15 +7,11 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 - [ ] **Run on Windows and Linux alike.** The app is used on Windows and will
       be developed on Linux, so GitHub has to test what the development
-      computer cannot. Today its checks run on Ubuntu only, and tests that
-      need Windows are skipped there. Comes after GUI step B7, together with
-      the [move to the Linux computer](docs/handoff/README.md). In this order:
-  - [ ] Run the tests and the end-to-end tests on Windows too (with Edge).
+      computer cannot. It runs all tests on both, with the real window on
+      Windows ([DEV.md](DEV.md#ci)). In this order:
   - [ ] Install the built package on both, start `darkroom status` and the
         window. A missing dependency once crashed the installed app, and no
         check saw it.
-  - [ ] Test the real window on GitHub's Windows: open, close, close during a
-        run. First find out whether WebView2 runs there.
   - [ ] Make the window work on Linux: choose GTK or Qt for pywebview, and
         write down what has to be installed.
   - [ ] Look for what differs: names that differ only in letter case, files

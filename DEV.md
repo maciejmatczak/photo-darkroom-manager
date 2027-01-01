@@ -305,6 +305,9 @@ time stops the run between two files without an answer. A start that fails (an
 unwritable folder, no WebView2 Runtime) is told in a system message box, and in
 the log when there is one. `PYWEBVIEW_GUI=mshtml` imitates the missing Runtime.
 
+The window has never run on Linux: pywebview needs GTK or Qt there, and neither
+is chosen yet ([TODO.md](TODO.md)). Use the server and a browser instead.
+
 To work on the page in a normal browser, start the server without a window:
 
 ```bash
