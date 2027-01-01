@@ -13,13 +13,17 @@ never run on Linux. There is also a [command line](#command-line).
 Install [uv](https://docs.astral.sh/uv/), then run:
 
 ```powershell
-uv tool install --reinstall --python 3.13 https://github.com/maciejmatczak/photo-darkroom-manager/releases/latest/download/photo-darkroom-manager.tar.gz
+uv tool install --force --reinstall --python 3.13 https://github.com/maciejmatczak/photo-darkroom-manager/releases/latest/download/photo-darkroom-manager.tar.gz
 ```
 
 The same command **updates** to the newest release, and replaces the old
 graphical app if you have it. **Close Darkroom first**: an update or removal
-while it is open fails and leaves the app broken. Running the command again,
-with the window closed, repairs it.
+while it is open fails and leaves the app broken. To repair it, close the
+window, run this, and then the install command again; your settings stay:
+
+```powershell
+uv tool uninstall photo-darkroom-manager
+```
 
 The window uses the Microsoft Edge WebView2 Runtime, which Windows 11 and
 current Windows 10 already have. Darkroom says so if it is missing.

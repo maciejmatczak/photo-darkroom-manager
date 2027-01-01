@@ -357,8 +357,8 @@ Windows desktop that is never shown, where it renders as usual, and drives its
 page over the browser engine's debugging connection. Its tests,
 `click_through/test_window.py`, open the window, leave a batch with the mouse's
 back button, close it, also during a run, and start it so that it fails. They
-are skipped off Windows, so
-GitHub's click-through job, which runs on Ubuntu, does not run them.
+are skipped off Windows, so GitHub's click-through job, which runs on Ubuntu,
+does not run them.
 
 To look at it by hand, give it a home folder of its own (`config/`, `logs/`
 and `data/`; see [above](#development-runs-are-isolated)) on throwaway
@@ -407,7 +407,7 @@ made for this:
 ```powershell
 uv build --out-dir C:\scratch\dist
 $env:UV_TOOL_DIR = "C:\scratch\tools"; $env:UV_TOOL_BIN_DIR = "C:\scratch\bin"
-uv tool install --reinstall --python 3.13 C:\scratch\dist\photo_darkroom_manager-0.1.0-py3-none-any.whl
+uv tool install --force --reinstall --python 3.13 C:\scratch\dist\photo_darkroom_manager-0.1.0-py3-none-any.whl
 $env:PHOTO_DARKROOM_MANAGER_HOME = "C:\scratch\home"
 ```
 
@@ -424,7 +424,9 @@ each action, closing during a run, and that no process is left. End with
 `uv tool uninstall photo-darkroom-manager`, in the same shell.
 
 An update or removal while the window or a command is running fails and leaves
-the tool broken until it is installed again with `--reinstall`.
+the tool broken. Installing again is not always enough, as uv refuses an
+environment whose Python is gone: run `uv tool uninstall` first, then install
+with `--force`.
 
 ## Releases
 
@@ -436,8 +438,8 @@ version in `pyproject.toml`, builds and proves the package as CI does
 in [README.md](README.md) takes that source package from the newest release, so
 keep its name, and don't mark a release "latest" that should not be installed.
 
-1. On `main`, set the version: `uv version 0.2.0` (it updates `uv.lock` too),
-   and commit.
+1. Merge `dev` into `main`. There, set the version: `uv version 0.2.0` (it
+   updates `uv.lock` too), and commit.
 2. Tag that commit and push both:
 
    ```bash

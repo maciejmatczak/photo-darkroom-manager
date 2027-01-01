@@ -1,10 +1,9 @@
 # Handoff to another development computer
 
 Development moves from Windows to Linux now that the GUI is built (step B7).
-This is what a new
-computer and a new session need and would not find elsewhere in the
-repository. Delete this folder once the move is done and its rules have a
-better home.
+This is what a new computer and a new session need and would not find
+elsewhere in the repository. Delete this folder once the move is done and its
+rules have a better home.
 
 ## Read first
 
