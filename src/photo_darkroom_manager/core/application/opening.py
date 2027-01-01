@@ -1,11 +1,11 @@
 """Opening: handing a folder to the file manager, a cull app or an edit app.
 
 The file manager also shows a batch's album in the showroom and its folder
-in the archive. All of these hand a folder to another program and read nothing back: no
-preview, no plan, no report, nothing changes on disk. Each call gives back
-the folder's path spelled as on disk, for the client to show. The use case
-renders the user's command template for the folder; the port is given a
-command ready to run.
+in the archive. All of these hand a folder to another program and read
+nothing back: no preview, no plan, no report, nothing changes on disk. Each
+call gives back the asked folder's path in the darkroom, spelled as on disk,
+for the client to show. The use case renders the user's command template for
+the folder; the port is given a command ready to run.
 
 Promises: a folder is only handed over by its path in the darkroom,
 never a full path. Culling and editing are known to be on or off before

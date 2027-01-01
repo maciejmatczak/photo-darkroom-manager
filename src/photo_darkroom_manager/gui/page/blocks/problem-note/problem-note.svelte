@@ -34,7 +34,9 @@
     const follow = () => {
       const at = anchor.getBoundingClientRect();
       const size = node.getBoundingClientRect();
-      const left = Math.min(at.left, innerWidth - size.width - EDGE);
+      // Without the scrollbar, which would cover the note's edge.
+      const width = document.documentElement.clientWidth;
+      const left = Math.min(at.left, width - size.width - EDGE);
       const under = at.bottom + GAP;
       const over = at.top - size.height - GAP;
       const fits = under + size.height <= innerHeight || over < 0;
