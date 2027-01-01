@@ -133,7 +133,7 @@ number but never cause a wrong move.
 | Server | Python tests, with the real core on temporary folders |
 | Page | A type check on every commit |
 | Page's logic | Few tests of behaviour (Vitest) for `page/tree/` and `page/actions/` |
-| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload; new batch and rename; the settings |
+| Main flows | A few end-to-end tests in a real browser (`tests/end_to_end/`): tidy, publish and archive, with a clash, a stop and a reload; new batch and rename; the settings |
 | Look | The page of building blocks, checked by eye |
 | Window | On Windows, on a desktop that is never shown: first start, open, back, close, ask before closing |
 

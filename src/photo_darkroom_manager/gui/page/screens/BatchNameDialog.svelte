@@ -4,7 +4,7 @@
   will happen, so its button is the confirmation. It knows no rule of names.
 -->
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import { Button } from "$blocks/button";
   import { Dialog } from "$blocks/dialog";
@@ -51,11 +51,13 @@
     model.type("device", device);
   }
 
-  function chooseAnother() {
+  async function chooseAnother() {
     if (another) return;
     another = true;
     model.clear("device");
-    requestAnimationFrame(() => focusField("device"));
+    // Not a frame later: the focus would leave a field already typed in.
+    await tick();
+    focusField("device");
   }
 
   const focusField = (field: Field) =>

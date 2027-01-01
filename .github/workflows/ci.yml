@@ -84,9 +84,15 @@ jobs:
       - name: lint-imports
         run: uv run lint-imports
 
+  # The app is used on Windows and developed on Linux, so the tests run on both.
   test:
-    name: Test
-    runs-on: ubuntu-latest
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v6
 
@@ -102,11 +108,25 @@ jobs:
         run: uv sync --group dev
 
       - name: pytest
-        run: uv run pytest
+        run: uv run pytest -rs
 
-  click-through:
-    name: Click-through
-    runs-on: ubuntu-latest
+  # On Windows this includes the real window.
+  end-to-end:
+    name: End-to-end (${{ matrix.os }}, ${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: windows-latest
+            browser: msedge
+    defaults:
+      run:
+        # PowerShell would go on after a command that failed.
+        shell: bash
     steps:
       - uses: actions/checkout@v6
 
@@ -134,10 +154,12 @@ jobs:
       - name: Sync dev dependencies
         run: uv sync --group dev
 
-      - name: Click through in the runner's Chrome
+      - name: End-to-end tests in the runner's browser
         env:
-          DARKROOM_BROWSER: chrome
-        run: uv run pytest click_through
+          DARKROOM_BROWSER: ${{ matrix.browser }}
+          # Never set it on a computer in use: the window would take the focus.
+          DARKROOM_SHOW_WINDOW: "1"
+        run: uv run pytest tests/end_to_end -rs
 
   package:
     name: Package
