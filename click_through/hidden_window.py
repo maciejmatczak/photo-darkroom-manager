@@ -5,6 +5,9 @@ its own that is never switched to, the app started on it, its page reached over
 the browser engine's debugging connection, and a close message to the real
 window. Windows only.
 
+It starts the app from this checkout, or any program given to it, such as an
+installed one.
+
 Promises: nothing appears on the user's screen, takes the focus or opens a
 console. The app gets its own home folder (settings, logs, data) and keeps its
 temporary files there. Leaving ``hidden_window`` ends the program and
@@ -14,11 +17,14 @@ also ends them if this process dies.
 Run it by hand from the repository root to look at the window::
 
     uv run python -m click_through.hidden_window --home DIR --shots DIR
+
+``--program PATH`` starts an installed ``darkroom-gui.exe`` instead.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import ctypes
 import json
 import os
@@ -131,6 +137,11 @@ _user32.EnumDesktopWindows.argtypes = [
     _EnumWindowsProc,
     wintypes.LPARAM,
 ]
+_user32.EnumChildWindows.argtypes = [
+    wintypes.HWND,
+    _EnumWindowsProc,
+    wintypes.LPARAM,
+]
 _user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 _user32.IsWindowVisible.argtypes = [wintypes.HWND]
 _user32.PostMessageW.argtypes = [
@@ -201,6 +212,20 @@ class HiddenWindow:
     def window_is_there(self) -> bool:
         return self._window() is not None
 
+    def texts(self) -> list[str]:
+        """The texts of the window's own controls, as a message box has them."""
+        found: list[str] = []
+
+        def look(handle: int, _: int) -> bool:
+            text = ctypes.create_unicode_buffer(4096)
+            _user32.GetWindowTextW(handle, text, len(text))
+            if text.value:
+                found.append(text.value)
+            return True
+
+        _user32.EnumChildWindows(_checked(self._window()), _EnumWindowsProc(look), 0)
+        return found
+
     def close_window(self) -> None:
         """Send the window what its close button sends."""
         window = _checked(self._window())
@@ -238,40 +263,72 @@ class HiddenWindow:
 
 @contextmanager
 def hidden_window(
-    playwright: Playwright, home: Path, arguments: list[str] | None = None
+    playwright: Playwright,
+    home: Path,
+    arguments: list[str] | None = None,
+    *,
+    program: Path | None = None,
+    folder: Path | None = None,
 ) -> Iterator[HiddenWindow]:
-    """The app on a desktop nobody sees, on the home folder *home*.
+    """The app on a desktop nobody sees, on the home folder *home*, with its
+    page ready to drive.
 
     Args:
         playwright: The one Playwright of this process.
         home: Holds the app's settings, logs and data.
         arguments: What to run with this Python; the app's window when not
             given.
+        program: A program to start instead of this Python.
+        folder: The current folder to start in; the repository when not given.
     """
     port = _free_port()
-    temporary = home / "temp"
-    temporary.mkdir(parents=True, exist_ok=True)
     environment = {
-        **os.environ,
-        HOME_VARIABLE: str(home),
-        "TEMP": str(temporary),
-        "TMP": str(temporary),
-        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={port}",
+        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={port}"
     }
-    command = [sys.executable, *(arguments or ["-m", _APP_MODULE])]
+    with hidden_program(
+        home, arguments, program=program, folder=folder, environment=environment
+    ) as window:
+        browser = _attach(playwright, window, port, home)
+        try:
+            window.page = _page_of(browser)
+            yield window
+        finally:
+            browser.close()
+
+
+@contextmanager
+def hidden_program(
+    home: Path,
+    arguments: list[str] | None = None,
+    *,
+    program: Path | None = None,
+    folder: Path | None = None,
+    environment: dict[str, str] | None = None,
+) -> Iterator[HiddenWindow]:
+    """Like ``hidden_window``, but only started: for a start that shows no page,
+    such as one that fails.
+
+    Args:
+        environment: Variables to set besides the ones ``hidden_window`` sets.
+    """
+    temporary = home / "temp"
+    # A home that cannot be written is a case to try, so this may fail.
+    with contextlib.suppress(OSError):
+        temporary.mkdir(parents=True, exist_ok=True)
+    variables = {**os.environ, HOME_VARIABLE: str(home), **(environment or {})}
+    if temporary.is_dir():
+        variables |= {"TEMP": str(temporary), "TMP": str(temporary)}
+    if program:
+        command = [str(program), *(arguments or [])]
+    else:
+        command = [sys.executable, *(arguments or ["-m", _APP_MODULE])]
     name = f"darkroom-hidden-{uuid.uuid4().hex}"
     desktop = _checked(_user32.CreateDesktopW(name, None, None, 0, _GENERIC_ALL, None))
     try:
         with _job() as job:
-            process = _start(command, environment, name, job)
+            process = _start(command, variables, name, job, folder or _REPOSITORY)
             try:
-                window = HiddenWindow(desktop, process)
-                browser = _attach(playwright, window, port, home)
-                try:
-                    window.page = _page_of(browser)
-                    yield window
-                finally:
-                    browser.close()
+                yield HiddenWindow(desktop, process)
             finally:
                 _kernel32.TerminateJobObject(job, 1)
                 _kernel32.WaitForSingleObject(process, 10_000)
@@ -301,7 +358,11 @@ def _job() -> Iterator[int]:
 
 
 def _start(
-    command: list[str], environment: dict[str, str], desktop: str, job: int
+    command: list[str],
+    environment: dict[str, str],
+    desktop: str,
+    job: int,
+    folder: Path,
 ) -> int:
     """Start *command* on *desktop* inside *job*; returns the process handle."""
     startup = _StartupInfo()
@@ -322,7 +383,7 @@ def _start(
             # Without a console: one would be shown on the user's desktop.
             _CREATE_SUSPENDED | _CREATE_NO_WINDOW | _CREATE_UNICODE_ENVIRONMENT,
             block,
-            str(_REPOSITORY),
+            str(folder),
             ctypes.byref(startup),
             ctypes.byref(started),
         )
@@ -379,10 +440,14 @@ def main() -> None:
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--shots", type=Path, required=True)
     parser.add_argument("--width", type=int, help="as narrow as this, in pixels")
+    parser.add_argument("--program", type=Path, help="an installed darkroom-gui.exe")
     args = parser.parse_args()
     args.shots.mkdir(parents=True, exist_ok=True)
 
-    with sync_playwright() as playwright, hidden_window(playwright, args.home) as app:
+    with (
+        sync_playwright() as playwright,
+        hidden_window(playwright, args.home, program=args.program) as app,
+    ):
         if args.width:
             app.page.set_viewport_size({"width": args.width, "height": 800})
         app.page.wait_for_load_state("networkidle", timeout=PAGE_WITHIN_MS)

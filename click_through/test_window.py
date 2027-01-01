@@ -1,6 +1,6 @@
 """The real window, on a desktop nobody sees: it shows the tree, the mouse's
 back button leaves a batch, and closing it ends the program, asking first
-during a run. Windows only."""
+during a run; a start that fails says so. Windows only."""
 
 import sys
 
@@ -13,6 +13,7 @@ if sys.platform != "win32":
     )
 
 import re
+import time
 from pathlib import Path
 
 from playwright.sync_api import Page, Playwright, expect
@@ -20,7 +21,7 @@ from playwright.sync_api import Page, Playwright, expect
 from photo_darkroom_manager.core import Settings, open_setup
 
 from .conftest import NAME
-from .hidden_window import hidden_window
+from .hidden_window import HiddenWindow, hidden_program, hidden_window
 
 ENDS_WITHIN_S = 30
 
@@ -32,6 +33,16 @@ def home(tmp_path: Path, darkroom: Path, batch: Path) -> Path:
     settings = Settings(darkroom, tmp_path / "showroom", tmp_path / "archive")
     open_setup(home / "config").store(settings)
     return home
+
+
+def wait_for_message(app: HiddenWindow) -> str:
+    """The text of the message box the app shows instead of its window."""
+    deadline = time.monotonic() + ENDS_WITHIN_S
+    while time.monotonic() < deadline:
+        if app.window_is_there() and (texts := app.texts()):
+            return "\n".join(texts)
+        time.sleep(0.1)
+    raise AssertionError("no message appeared")
 
 
 def contents(root: Path) -> list[str]:
@@ -128,3 +139,14 @@ def test_a_first_start_shows_the_settings_and_then_the_tree(
         app.close_window()
         assert app.exit_code(within_s=ENDS_WITHIN_S) == 0
     assert (tmp_path / "new-home" / "config" / "config.yaml").is_file()
+
+
+def test_a_start_without_webview2_says_so_in_a_message(tmp_path: Path) -> None:
+    # Forced onto the old engine, as pywebview falls back to it by itself.
+    old_engine = {"PYWEBVIEW_GUI": "mshtml"}
+    with hidden_program(tmp_path / "home", environment=old_engine) as app:
+        message = wait_for_message(app)
+
+        assert "WebView2" in message
+        app.close_window()
+        assert app.exit_code(within_s=ENDS_WITHIN_S) == 1
