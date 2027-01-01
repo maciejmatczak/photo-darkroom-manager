@@ -114,7 +114,7 @@ def test_folders_that_are_not_batches(areas: Areas, whereabouts: Whereabouts) ->
         "Camera/2026/holiday pics",
         "Camera/misc/x",
         "Camera/2025/2026-10 Walk",  # filed under another year
-        "Camera/2026/2026-10 Łąka",
+        "Camera/2026/2026-10 Trip & Co",
     )
 
     found = _by_path(whereabouts)
@@ -122,7 +122,7 @@ def test_folders_that_are_not_batches(areas: Areas, whereabouts: Whereabouts) ->
     # Shown as batches, but with names the areas have no place for.
     assert sorted(found) == [
         "Camera/2025/2026-10 Walk",
-        "Camera/2026/2026-10 Łąka",
+        "Camera/2026/2026-10 Trip & Co",
     ]
     for batch in found.values():
         assert batch.album.there is None

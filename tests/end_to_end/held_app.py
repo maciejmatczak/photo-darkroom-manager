@@ -3,7 +3,7 @@
 A start script of the window tests, not part of the app: the first FILES
 files move, and the next waits until RELEASE_FILE exists.
 
-    python -m click_through.held_app FILES RELEASE_FILE
+    python -m tests.end_to_end.held_app FILES RELEASE_FILE
 """
 
 from __future__ import annotations

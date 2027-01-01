@@ -305,6 +305,9 @@ time stops the run between two files without an answer. A start that fails (an
 unwritable folder, no WebView2 Runtime) is told in a system message box, and in
 the log when there is one. `PYWEBVIEW_GUI=mshtml` imitates the missing Runtime.
 
+The window has never run on Linux: pywebview needs GTK or Qt there, and neither
+is chosen yet ([TODO.md](TODO.md)). Use the server and a browser instead.
+
 To work on the page in a normal browser, start the server without a window:
 
 ```bash
@@ -336,36 +339,39 @@ pre-commit hooks run `types:check` on changes to `core/` or `server/`, and
 New shadcn-svelte blocks are added with `npx shadcn-svelte@latest add NAME`;
 they land in `blocks/`.
 
-### Click-through tests
+### End-to-end tests
 
 They drive the built page in a real browser, against a real server and core on
 temporary folders. Build the page first, then from the repository root:
 
 ```bash
-uv run pytest click_through
+uv run pytest tests/end_to_end
 ```
 
-They use an installed Edge or Chrome, so nothing is downloaded; set
+They use an installed Edge, Chrome or Chromium, so nothing is downloaded; set
 `DARKROOM_BROWSER` to another Playwright channel. Plain `uv run pytest` leaves
 them out and needs no browser.
 
 #### The real window, unseen
 
 Never open the app's window to check it: it would take the focus of whoever is
-working on the computer. `click_through/hidden_window.py` starts it on a
+working on the computer. `tests/end_to_end/hidden_window.py` starts it on a
 Windows desktop that is never shown, where it renders as usual, and drives its
 page over the browser engine's debugging connection. Its tests,
-`click_through/test_window.py`, open the window, leave a batch with the mouse's
-back button, close it, also during a run, and start it so that it fails. They
-are skipped off Windows, so GitHub's click-through job, which runs on Ubuntu,
-does not run them.
+`tests/end_to_end/test_window.py`, open the window, leave a batch with the
+mouse's back button, close it, also during a run, and start it so that it fails.
+They are skipped off Windows; GitHub's end-to-end job runs them on its Windows.
+There the window is shown (`DARKROOM_SHOW_WINDOW=1`), where nobody is looking:
+GitHub runs everything as administrator, and then WebView2
+[does not work on a hidden desktop](https://github.com/MicrosoftEdge/WebView2Feedback/issues/2005).
+Never set that yourself, nor run these tests as administrator.
 
 To look at it by hand, give it a home folder of its own (`config/`, `logs/`
 and `data/`; see [above](#development-runs-are-isolated)) on throwaway
 folders. It writes a light and a dark screenshot and closes the window:
 
 ```bash
-uv run python -m click_through.hidden_window --home DIR --shots SHOTS
+uv run python -m tests.end_to_end.hidden_window --home DIR --shots SHOTS
 ```
 
 Set that home up with `PHOTO_DARKROOM_MANAGER_HOME=DIR uv run darkroom config
@@ -378,7 +384,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from click_through.hidden_window import hidden_window
+from tests.end_to_end.hidden_window import hidden_window
 
 with sync_playwright() as playwright:
     with hidden_window(playwright, Path("DIR")) as app:
@@ -416,7 +422,7 @@ as in [Running the CLI](#running-the-cli): settings, new batch, tidy, publish,
 archive. From the checkout, drive the installed window on the hidden desktop:
 
 ```powershell
-uv run python -m click_through.hidden_window --home C:\scratch\home --shots C:\scratch\shots --program C:\scratch\bin\darkroom-gui.exe
+uv run python -m tests.end_to_end.hidden_window --home C:\scratch\home --shots C:\scratch\shots --program C:\scratch\bin\darkroom-gui.exe
 ```
 
 Worth doing by hand with `hidden_window` too: a first start with no settings,
@@ -468,11 +474,16 @@ contracts under `[tool.importlinter]` in `pyproject.toml`; a new folder in
 On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
 **Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
-**Test** (`pytest`), **Click-through** (the browser tests, in the runner's
-Chrome) and **Package**, shared with the release: **Page** (types up to date,
-`svelte-check`, page tests, page and package build) and **Install without
-Node** (installs the wheel and the source package and gets the page from each).
-That mirrors the local checks even if someone skips hooks (`--no-verify`).
+**Test** (`pytest`), **End-to-end** (the browser tests) and **Package**,
+shared with the release: **Page** (types up to date, `svelte-check`, page tests,
+page and package build) and **Install without Node** (installs the wheel and the
+source package and gets the page from each). That mirrors the local checks even
+if someone skips hooks (`--no-verify`).
+
+Test and End-to-end run on both Ubuntu and Windows, the latter in Chrome on
+Ubuntu and in Edge on Windows. On Linux this is the only proof that a change to
+files, locks, paths or the window works on Windows: open a pull request, a draft
+will do, and read the Windows jobs. Each ends with the tests it skipped.
 
 ## Branches
 

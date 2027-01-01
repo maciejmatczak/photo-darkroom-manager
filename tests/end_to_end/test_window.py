@@ -94,7 +94,7 @@ def test_closing_during_a_run_asks_and_then_stops_between_files(
 ) -> None:
     before = contents(tmp_path)
     release = tmp_path / "release"
-    start = ["-m", "click_through.held_app", "2", str(release)]
+    start = ["tests.end_to_end.held_app", "2", str(release)]
     with hidden_window(playwright, home, start) as app:
         page = app.page
         page.get_by_role("button", name=re.compile(f"^Tidy {NAME}")).click()
