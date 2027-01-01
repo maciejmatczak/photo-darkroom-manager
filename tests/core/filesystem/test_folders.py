@@ -1,5 +1,6 @@
 """Tests for creating and renaming folders, on real temporary folders."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -135,3 +136,19 @@ def test_a_finder_cannot_search_a_folder_it_cannot_list(tmp_path: Path) -> None:
     for _ in range(2):  # remembered, and raised again
         with pytest.raises(FileNotFoundError):
             finder.find(tmp_path / "gone" / "2026")
+
+
+def test_a_failed_rename_leaves_no_new_parent_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "2026" / "batch").mkdir(parents=True)
+
+    def refuse(old, new):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(os, "rename", refuse)
+    with pytest.raises(PermissionError):
+        folders.rename(tmp_path / "2026" / "batch", tmp_path / "2027" / "batch")
+
+    assert (tmp_path / "2026" / "batch").is_dir()
+    assert not (tmp_path / "2027").exists()

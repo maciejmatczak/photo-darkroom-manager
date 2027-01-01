@@ -13,6 +13,7 @@ from photo_darkroom_manager.core import (
     ArchiveClash,
     ArchivePreview,
     ArchiveReport,
+    Batch,
     BatchDate,
     Counts,
     DarkroomPath,
@@ -33,7 +34,6 @@ from photo_darkroom_manager.core import (
     TidyPreview,
     TidyReport,
 )
-from photo_darkroom_manager.core.domain.batch import Batch
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 
 BATCH = DarkroomPath(PurePosixPath("Camera/2026/2026-10 Walk"))
@@ -107,6 +107,7 @@ def test_nothing_to_do_says_so_and_prints_no_run_command() -> None:
 
 
 _BATCH_NEW = Batch("Drone", BatchDate(2027, 1), "Fly")
+_BATCH_NOW = Batch("Camera", BatchDate(2026, 10), "Walk")
 _PREVIEWS = [
     (
         TidyPreview(
@@ -135,6 +136,7 @@ _PREVIEWS = [
         RenamePreview(
             BATCH,
             DarkroomPath(BATCH.parent / "2026-10 Hike"),
+            _BATCH_NOW,
             NameChange(title="Hike"),
             FP,
             True,
@@ -142,7 +144,7 @@ _PREVIEWS = [
         "Rename 2026-10 Walk to 2026-10 Hike",
     ),
     (
-        RenamePreview(BATCH, BATCH, NameChange(), FP, False),
+        RenamePreview(BATCH, BATCH, _BATCH_NOW, NameChange(), FP, False),
         "No change: 2026-10 Walk",
     ),
     (

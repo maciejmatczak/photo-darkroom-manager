@@ -89,7 +89,7 @@ def test_new_strips_names_and_drops_an_empty_title() -> None:
 
 @pytest.mark.parametrize("device", ["", "a/b", "..", "CON", "dot."])
 def test_an_unsafe_device_is_refused(device: str) -> None:
-    with pytest.raises(InvalidName, match="Device"):
+    with pytest.raises(InvalidName, match="device"):
         Batch.new(device, BatchDate(2026, 10))
 
 
@@ -109,3 +109,22 @@ def test_a_rename_keeps_what_it_does_not_change() -> None:
 def test_a_title_cannot_be_given_and_dropped() -> None:
     with pytest.raises(ValueError, match="dropped"):
         NameChange(title="x", drop_title=True)
+
+
+@pytest.mark.parametrize(
+    ("device", "date", "title", "part"),
+    [
+        ("Camera", "2026-13", "", "date"),
+        ("Camera", "2026-10", "Zoé", "title"),
+        ("Camera", "2026-10", "x" * 260, "title"),
+        ("", "2026-10", "", "device"),
+        ("a/b", "2026-10", "", "device"),
+    ],
+)
+def test_a_refused_name_says_which_part_is_wrong(
+    device: str, date: str, title: str, part: str
+) -> None:
+    with pytest.raises(InvalidName) as refusal:
+        Batch.new(device, BatchDate.parse(date), title)
+
+    assert refusal.value.part == part

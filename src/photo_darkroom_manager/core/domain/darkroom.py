@@ -25,7 +25,11 @@ from dataclasses import dataclass
 from functools import cache
 from pathlib import Path, PurePosixPath
 
-from photo_darkroom_manager.core.domain.batch import Batch, InvalidName
+from photo_darkroom_manager.core.domain.batch import (
+    DEVICE_NAME_RULE,
+    Batch,
+    InvalidName,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.refusal import Refusal
@@ -74,10 +78,20 @@ class NotABatch(Refusal):
 
 
 class NameTaken(Refusal):
-    """A folder or file already has the name a batch needs; nothing changed."""
+    """A folder or file already has the name a batch needs; nothing changed.
+
+    Args:
+        path: Where the batch, or a folder above it, would be.
+        taken_by: What is there already.
+    """
 
     def __init__(self, path: DarkroomPath, taken_by: DarkroomPath) -> None:
-        super().__init__(f"{path.as_posix()}: the name is taken by {taken_by}")
+        # Above a batch (device or year) only a file is in the way.
+        super().__init__(
+            f"the name is taken: {taken_by.as_posix()} is already there"
+            if len(path.parts) >= 3
+            else f"{taken_by.as_posix()} is a file, and a folder must go there"
+        )
         self.path = path
         self.taken_by = taken_by
 
@@ -325,9 +339,7 @@ class Darkroom:
             InvalidName: The device has the name of a darkroom folder.
         """
         if is_reserved_name(batch.device):
-            raise InvalidName(
-                "Device must be a valid folder name, not a path or reserved name"
-            )
+            raise InvalidName("device", DEVICE_NAME_RULE)
         return DarkroomPath(PurePosixPath(batch.device, batch.year, batch.name))
 
     def publish_folder(self, batch: Batch) -> Path:

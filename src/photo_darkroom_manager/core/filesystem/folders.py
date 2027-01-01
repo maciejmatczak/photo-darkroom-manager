@@ -6,13 +6,15 @@ replaces or merges into a folder or file already at the new path (a
 ``FileExistsError`` instead); a rename that changes only the letter case
 of a name works on every system, through a temporary name; a folder
 rename is one atomic step on one drive and never copies data. Any other
-failure is the OS's ``OSError``, with the folder left where it was.
+failure is the OS's ``OSError``, with the folder left where it was and the
+parent folder made for it removed again.
 A ``FolderFinder`` changes nothing: it finds a folder by the same-name rule
 and lists each folder on the way only once, however often it is asked.
 """
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import os
 import uuid
@@ -115,9 +117,16 @@ def rename(old: Path, new: Path) -> None:
         return
     if _exists(new):
         raise FileExistsError(errno.EEXIST, "already exists", str(new))
+    made_parent = not new.parent.exists()
     new.parent.mkdir(parents=True, exist_ok=True)
-    # On POSIX os.rename would replace an empty folder at *new*; checked above.
-    os.rename(old, new)
+    try:
+        # On POSIX os.rename would replace an empty folder at *new*; checked above.
+        os.rename(old, new)
+    except OSError:
+        if made_parent:
+            with contextlib.suppress(OSError):  # something else is in it now
+                new.parent.rmdir()
+        raise
 
 
 def _rename_case_only(old: Path, new: Path) -> None:

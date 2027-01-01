@@ -5,7 +5,8 @@ name, writing one, and what a rename keeps.
 
 Promises: every ``Batch`` and ``BatchDate`` that exists is valid, so its
 ``name`` can be created as a folder; anything else is refused with
-``InvalidName``, whose message says which part is wrong. A title holds
+``InvalidName``, which says which part is wrong (``part``) and why, in
+words fit to be read next to where that part was typed. A title holds
 ASCII letters, digits, spaces, hyphens and underscores only. Nothing here
 reads the disk.
 """
@@ -14,18 +15,41 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.filesystem.names import is_safe_name
 
-__all__ = ["Batch", "BatchDate", "InvalidName", "NameChange"]
+__all__ = [
+    "DEVICE_NAME_RULE",
+    "Batch",
+    "BatchDate",
+    "InvalidName",
+    "NameChange",
+    "NamePart",
+]
+
+NamePart = Literal["device", "date", "title"]
+"""What a batch's path is made of; one of these is wrong."""
+
+DEVICE_NAME_RULE = (
+    "a device's name must work as a folder's name: none of "
+    '\\ / : * ? " < > |, no dot at the end, and not PUBLISH, PHOTOS, VIDEOS '
+    "or a name Windows keeps, like CON"
+)
 
 
 class InvalidName(Refusal):
     """A device name, date or title cannot be part of a batch's path.
 
-    The message names the part and the value given.
+    Args:
+        part: Which of the three is wrong.
+        message: Why, in words a user can read.
     """
+
+    def __init__(self, part: NamePart, message: str) -> None:
+        super().__init__(message)
+        self.part: NamePart = part
 
 
 _DATE = re.compile(r"^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$")
@@ -50,11 +74,11 @@ class BatchDate:
 
     def __post_init__(self) -> None:
         if not 0 <= self.year <= 9999:
-            raise InvalidName(f"year must be exactly 4 digits, got: {self.year!r}")
+            raise InvalidName("date", f"the year must have 4 digits, not {self.year}")
         if not 1 <= self.month <= 12:
-            raise InvalidName(f"month must be 01–12, got: {self.month:02d}")
+            raise InvalidName("date", f"the month must be 01 to 12, not {self.month}")
         if self.day is not None and not 1 <= self.day <= 31:
-            raise InvalidName(f"day must be 01–31, got: {self.day:02d}")
+            raise InvalidName("date", f"the day must be 01 to 31, not {self.day}")
 
     @classmethod
     def parse(cls, text: str) -> BatchDate:
@@ -62,7 +86,9 @@ class BatchDate:
         raw = text.strip()
         match = _DATE.match(raw)
         if not match:
-            raise InvalidName(f"date must be YYYY-MM[-DD], got: {raw!r}")
+            raise InvalidName(
+                "date", "write the date as YYYY-MM-DD, or YYYY-MM for a month"
+            )
         year, month, day = match.groups()
         return cls(int(year), int(month), int(day) if day else None)
 
@@ -78,8 +104,9 @@ def _title(title: str | None) -> str | None:
     title = title.strip()
     if not _TITLE.fullmatch(title):
         raise InvalidName(
-            "title may only contain ASCII letters, digits, spaces, hyphens, "
-            "and underscores"
+            "title",
+            "a title can hold only the letters a to z, digits, spaces, "
+            "hyphens and underscores",
         )
     return title
 
@@ -121,12 +148,17 @@ class Batch:
     title: str | None = None
 
     def __post_init__(self) -> None:
+        if not self.device.strip():
+            raise InvalidName("device", "give the device a name")
         if not is_safe_name(self.device) or self.device != self.device.strip():
-            raise InvalidName(
-                "Device must be a valid folder name, not a path or reserved name"
-            )
+            raise InvalidName("device", DEVICE_NAME_RULE)
         if self.title is not None and _title(self.title) != self.title:
-            raise InvalidName(f"title must not be empty or padded: {self.title!r}")
+            raise InvalidName(
+                "title", f"a title must not be empty or padded: {self.title!r}"
+            )
+        # The parts are fine, so only the length can be wrong.
+        if not is_safe_name(self.name):
+            raise InvalidName("title", "the title is too long for a folder's name")
 
     @classmethod
     def new(cls, device: str, date: BatchDate, title: str | None = None) -> Batch:
@@ -150,7 +182,8 @@ class Batch:
         match = _FOLDER_NAME.match(raw)
         if not match:
             raise InvalidName(
-                f"Batch folder name does not match YYYY-MM[-DD][ title]: {raw!r}"
+                "date",
+                f"Batch folder name does not match YYYY-MM[-DD][ title]: {raw!r}",
             )
         year, month, day, title = match.groups()
         date = BatchDate(int(year), int(month), int(day) if day else None)

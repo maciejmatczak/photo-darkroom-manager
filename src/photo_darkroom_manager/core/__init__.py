@@ -72,9 +72,11 @@ from photo_darkroom_manager.core.compose.logging import (
     configure_logging,
 )
 from photo_darkroom_manager.core.domain.batch import (
+    Batch,
     BatchDate,
     InvalidName,
     NameChange,
+    NamePart,
 )
 from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
@@ -153,6 +155,7 @@ __all__ = [
     "AreaFolder",
     "AreaUnreachable",
     "AreasOverlap",
+    "Batch",
     "BatchDate",
     "BatchWhereabouts",
     "CommandTemplate",
@@ -169,6 +172,7 @@ __all__ = [
     "MediaKind",
     "NOT_SET_UP",
     "NameChange",
+    "NamePart",
     "LinkedOutside",
     "NameTaken",
     "NoAreaFolder",
