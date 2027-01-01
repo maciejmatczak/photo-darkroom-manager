@@ -65,6 +65,9 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] CLI: a darkroom set in the window as a link is not recognised from the
       folder it points to: `tidy .` there says it is outside the darkroom.
       `darkroom config set` stores the folder itself; the window, the link.
+- [ ] When WebView2 is installed but fails to start, the window stays empty and
+      says nothing; only the log has the reason. It should tell the user, as
+      other failed starts do (`gui/window.py`).
 - [ ] The page's focus colour is the colour of errors, so a focused field
       looks wrong. The dialogs of new batch and rename use a neutral one; the
       design should decide for the whole page.

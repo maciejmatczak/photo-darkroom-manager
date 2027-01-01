@@ -50,6 +50,7 @@ WINDOW_TITLE = "Darkroom"
 """What ``gui/window.py`` calls its window."""
 
 _APP_MODULE = "photo_darkroom_manager.gui.window"
+_DRIVEN_APP = "tests.end_to_end.driven_app"
 _REPOSITORY = Path(__file__).parents[2]
 """Where the app is started, so it can run a module of ``tests.end_to_end``."""
 
@@ -276,15 +277,19 @@ def hidden_window(
     Args:
         playwright: The one Playwright of this process.
         home: Holds the app's settings, logs and data.
-        arguments: What to run with this Python; the app's window when not
-            given.
-        program: A program to start instead of this Python.
+        arguments: The module to run with this Python and its arguments, or
+            those of *program*; the app's window when not given.
+        program: A program to start instead of this Python. It must not run as
+            administrator (see ``driven_app``).
         folder: The current folder to start in; the repository when not given.
     """
     port = _free_port()
-    environment = {
-        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={port}"
-    }
+    environment = {}
+    if program:
+        option = f"--remote-debugging-port={port}"
+        environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = option
+    else:
+        arguments = ["-m", _DRIVEN_APP, str(port), *(arguments or [_APP_MODULE])]
     with hidden_program(
         home, arguments, program=program, folder=folder, environment=environment
     ) as window:
