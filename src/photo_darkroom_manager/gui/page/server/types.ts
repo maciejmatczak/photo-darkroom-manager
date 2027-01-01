@@ -9,12 +9,34 @@ export type Action = "open" | "new_batch" | "rename" | "tidy" | "cull" | "edit" 
  */
 export type FolderKind = "darkroom" | "device" | "year" | "batch" | "publish" | "bucket" | "subfolder" | "unrecognised";
 
+export interface AppFailedReply {
+  message: string;
+  detail: string | null;
+  program: string | null;
+  exit_code: number | null;
+}
+export interface AreaFolder {
+  there: boolean | null;
+  problem: string | null;
+}
+export interface BatchWhereabouts {
+  path: string;
+  album: AreaFolder;
+  archive_folder: AreaFolder;
+  album_shared_with: string[];
+}
 export interface Counts {
   photos: number;
   videos: number;
   sidecars: number;
   other: number;
   files: number;
+}
+export interface FolderReply {
+  path: string;
+}
+export interface FolderRequest {
+  path: string;
 }
 export interface FolderWithActions {
   path: string;
@@ -26,6 +48,18 @@ export interface FolderWithActions {
   children: FolderWithActions[];
   name: string;
   actions: Action[];
+}
+export interface HTTPValidationError {
+  detail: ValidationError[];
+}
+export interface ValidationError {
+  loc: (string | number)[];
+  msg: string;
+  type: string;
+  input: unknown;
+  ctx: {
+    [k: string]: unknown;
+  };
 }
 export interface RefusalReply {
   kind: string;

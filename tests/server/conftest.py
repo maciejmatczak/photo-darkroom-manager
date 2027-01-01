@@ -4,14 +4,20 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
-from photo_darkroom_manager.core import Settings, open_setup
+from photo_darkroom_manager.core import (
+    AppFailed,
+    CommandTemplate,
+    Settings,
+    open_setup,
+)
+from photo_darkroom_manager.core.adapters.os_external_apps import OsExternalApps
 from photo_darkroom_manager.server import RunningServer, start_server
 
 
@@ -32,14 +38,21 @@ class Client:
     server: RunningServer
     cookie: str | None = None
 
-    def get(self, path: str, headers: dict[str, str] | None = None) -> Answer:
+    def get(
+        self,
+        path: str,
+        headers: dict[str, str] | None = None,
+        *,
+        method: str = "GET",
+        body: bytes | None = None,
+    ) -> Answer:
         headers = dict(headers or {})
         if self.cookie:
             headers.setdefault("Cookie", self.cookie)
         address = urlsplit(self.server.address)
         connection = HTTPConnection(address.netloc, timeout=10)
         try:
-            connection.request("GET", path, headers=headers)
+            connection.request(method, path, body=body, headers=headers)
             response = connection.getresponse()
             return Answer(
                 response.status,
@@ -49,12 +62,47 @@ class Client:
         finally:
             connection.close()
 
+    def post(
+        self, path: str, body: object, headers: dict[str, str] | None = None
+    ) -> Answer:
+        headers = {"Content-Type": "application/json"} | (headers or {})
+        content = body if isinstance(body, str) else json.dumps(body)
+        return self.get(path, headers, method="POST", body=content.encode())
+
     def open_with_key(self) -> Answer:
         """Open the opening address, as the window does, and keep the cookie."""
         opening = urlsplit(self.server.opening_address)
         answer = self.get(f"{opening.path}?{opening.query}")
         self.cookie = answer.headers["set-cookie"].split(";")[0]
         return answer
+
+
+@dataclass
+class FakePrograms:
+    """Stands in for starting programs: tests never open a real window."""
+
+    started: list[str] = field(default_factory=list)
+    shown: list[Path] = field(default_factory=list)
+    fail: AppFailed | None = None
+
+
+@pytest.fixture(autouse=True)
+def programs(monkeypatch: pytest.MonkeyPatch) -> FakePrograms:
+    fake = FakePrograms()
+
+    def start(_self: OsExternalApps, command: str) -> None:
+        if fake.fail:
+            raise fake.fail
+        fake.started.append(command)
+
+    def show_folder(_self: OsExternalApps, path: Path) -> None:
+        if fake.fail:
+            raise fake.fail
+        fake.shown.append(path)
+
+    monkeypatch.setattr(OsExternalApps, "start", start)
+    monkeypatch.setattr(OsExternalApps, "show_folder", show_folder)
+    return fake
 
 
 @pytest.fixture
@@ -66,7 +114,13 @@ def config_dir(tmp_path: Path) -> Path:
 def set_up(config_dir: Path, roots) -> None:
     """Store settings for the temporary folders."""
     open_setup(config_dir).store(
-        Settings(roots.darkroom, roots.showroom, roots.archive)
+        Settings(
+            roots.darkroom,
+            roots.showroom,
+            roots.archive,
+            CommandTemplate('cull "{folder}"'),
+            CommandTemplate('edit "{folder}"'),
+        )
     )
 
 
