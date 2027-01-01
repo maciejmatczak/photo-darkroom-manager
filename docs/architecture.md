@@ -162,6 +162,7 @@ other, so they may happen in two processes (`--confirm`).
   and for publishing also replace. Renaming and starting a batch have none.
 - **`Refusal`** is the base of every "no" the core says before changing
   anything; its message says why. Catch it once to show any of them.
+  `InvalidName` also says which part of a batch's name is wrong (`part`).
   `AppFailed` and `SettingsUnreadable` are failures, not refusals.
 - **Moving runs** (tidy, publish, archive) also take a `RunWatch` for
   progress and stopping between files, and leave a run log, named by the

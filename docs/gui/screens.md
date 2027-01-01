@@ -137,10 +137,33 @@ no row moves, and stays until dismissed or the next action on that folder.
 
 ## New batch and rename
 
-A dialog with the date and an optional title, and the resulting path as you
-type; a new batch also has the device, known or new. A name that cannot be used
-shows the reason next to its field. The dialog shows what will happen, so its
-button is the confirmation.
+Two small dialogs over the tree or a batch's page. Each is one step, so there
+is no preview, progress or result screen: the dialog shows what will happen,
+and its button is the confirmation.
+
+- **New batch** opens from the top bar and from a device's row, which chooses
+  that device. The device is a button for each known one, or "Another" with a
+  text field; from the top bar none is chosen unless there is only one. The
+  date is today's (`YYYY-MM-DD`, or `YYYY-MM` for a month) and the title is
+  optional. Under the fields is the path that will be made, and a note when it
+  makes a new device, so that a typing mistake is seen.
+- **Rename** opens from a batch's row and from its page, filled in with the
+  name as the core reads it. The device cannot change. Emptying the title
+  removes it. It shows the old and the new path, and while the name is the one
+  the batch has, the button does nothing and says so.
+- **As you type**, after a short pause, the core is asked what the fields would
+  do. A name that cannot be used shows the core's reason at its field (a taken
+  name at the path), except for a field not yet touched and still empty.
+- **Pressing the button** acts on the fields as they are. If the answer brings
+  a new-device note that was not shown yet, nothing happens until it is pressed
+  again. A change on the disk, a run under way or a folder another program
+  holds is said in the dialog, and what was typed stays.
+- **Afterwards**, a new batch's page opens; going back finds its row. A rename
+  from the tree shows the renamed row, its folders open; from the batch's page
+  you stay on it. The line at the bottom says what was done. A filter or search
+  that hides the row is cleared, and the line says so.
+- Escape, Cancel and the mouse's back button close the dialog, not the screen
+  under it.
 
 ## Settings
 

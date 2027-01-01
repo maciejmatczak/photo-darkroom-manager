@@ -222,7 +222,11 @@
   $effect.pre(() => {
     const view = session.view;
     untrack(() => {
-      if (view !== "home") away ??= { scroll: scrollY, focused: document.activeElement };
+      if (view !== "home") {
+        away ??= { scroll: scrollY, focused: document.activeElement };
+        // Something else is being done: the last line is old news.
+        made = "";
+      }
     });
   });
 

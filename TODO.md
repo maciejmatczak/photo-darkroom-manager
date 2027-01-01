@@ -65,6 +65,10 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
       photo of its own by its extension. Should such files be other files?
 
+- [ ] The page's focus colour is the colour of errors, so a focused field
+      looks wrong. The dialogs of new batch and rename use a neutral one; the
+      design should decide for the whole page.
+
 ## To decide
 
 - [ ] Is `dr` a good short name for the `darkroom` command?

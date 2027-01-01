@@ -41,7 +41,7 @@ the later ones repeat it. Part 1 may change the details.
       export or another device's photo, so show both files side by side with
       date and size, let the user open them, and never preselect "replace".
       First add to the core: those dates and sizes, and opening either photo.
-- [ ] **B5. New batch and rename.** Forms with the reason next to a bad date
+- [x] **B5. New batch and rename.** Forms with the reason next to a bad date
       or title. After this step the goal is reached for an app that is
       already set up.
 - [ ] **B6. Settings.** First-time setup and later changes. One bad value

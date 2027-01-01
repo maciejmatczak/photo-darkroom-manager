@@ -17,6 +17,9 @@ will enforce both.
 
 ## Rules
 
+- **A one-step change is not followed.** New batch and rename are answered
+  when done, with the changed folders read again; they do not go through
+  `CurrentRun`.
 - **A run does not belong to the page.** If the page reloads, the run goes on
   and the page picks it up again.
 - **The page asks and never guesses.** Which actions a folder has comes from
@@ -80,7 +83,9 @@ program it is, and asking never gets a run refused.
 
 A changing action is made once: `page/actions/` gives each one its words and
 requests (`tidy.ts`, `publish.ts`, `archive.ts`), and the session, the screens
-and `CurrentRun` know none of them.
+and `CurrentRun` know none of them. New batch and rename are the same:
+`new-batch.ts` and `rename.ts` hold their words and requests, and
+`name-dialog.svelte.ts` what they share, which asks the server as you type.
 
 ## Why the server is a folder of its own
 
@@ -124,7 +129,7 @@ number but never cause a wrong move.
 | Server | Python tests, with the real core on temporary folders |
 | Page | A type check on every commit |
 | Page's logic | Few tests of behaviour (Vitest) for `page/tree/` and `page/actions/` |
-| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload |
+| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload; new batch and rename |
 | Look | The page of building blocks, checked by eye |
 | Window | On Windows, on a desktop that is never shown: open, back, close, ask before closing |
 
