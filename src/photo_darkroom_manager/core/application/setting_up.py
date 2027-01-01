@@ -297,7 +297,9 @@ class SettingUp:
             if not folder.is_dir():
                 return AreaLook(warning=_NOT_THERE_NOW)
             darkroom = folder_from_text(texts.darkroom)
-            if darkroom.is_dir():
+            # An overlap the paths show already is check_texts's to report.
+            plain = overlapping_areas({"darkroom": darkroom, area: folder})
+            if darkroom.is_dir() and not plain:
                 require_apart_from_darkroom(area, folder, darkroom)
         except AreasOverlap as overlap:
             why = overlap.problems.get(area)

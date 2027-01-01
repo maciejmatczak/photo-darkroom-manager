@@ -3,6 +3,7 @@
 from pathlib import Path
 
 import pytest
+from conftest import link_dir
 
 from photo_darkroom_manager.core.application.archiving import (
     ArchiveBlocker,
@@ -23,7 +24,10 @@ from photo_darkroom_manager.core.domain.runs import (
     RunInProgress,
     StopOrSkip,
 )
-from photo_darkroom_manager.core.domain.settings import AreaUnreachable
+from photo_darkroom_manager.core.domain.settings import (
+    AreasOverlap,
+    AreaUnreachable,
+)
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 from .conftest import Areas, FakeRunLog, FakeTransfer, write
@@ -89,6 +93,22 @@ def test_an_unreachable_archive_is_refused(
     offline = Archive(areas.archive / "offline")
     archiving = Archiving(darkroom, offline, transfer, fake_run_log, run_lock)
     with pytest.raises(AreaUnreachable, match="archive"):
+        archiving.prepare(BATCH)
+
+
+def test_an_archive_that_links_into_the_darkroom_is_refused(
+    darkroom: Darkroom,
+    areas: Areas,
+    transfer: FakeTransfer,
+    fake_run_log: FakeRunLog,
+    run_lock: RunLock,
+    batch: Path,
+    tmp_path: Path,
+) -> None:
+    link_dir(tmp_path / "linked", areas.darkroom)
+    linked = Archive(tmp_path / "linked")
+    archiving = Archiving(darkroom, linked, transfer, fake_run_log, run_lock)
+    with pytest.raises(AreasOverlap, match="archive"):
         archiving.prepare(BATCH)
 
 

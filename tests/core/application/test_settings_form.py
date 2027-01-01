@@ -322,6 +322,15 @@ def test_looking_finds_a_link_into_the_darkroom(
     assert "through a link" in (setting_up.look("showroom", linked).problem or "")
 
 
+def test_looking_leaves_a_plain_overlap_to_the_check(
+    setting_up: SettingUp, texts: SettingTexts, areas: Areas
+) -> None:
+    holding = SettingTexts(texts.darkroom, str(areas.darkroom.parent), texts.archive)
+
+    assert setting_up.check_texts(holding).problems
+    assert setting_up.look("showroom", holding).problem is None
+
+
 def test_a_darkroom_that_is_a_link_to_another_area_is_a_problem(
     setting_up: SettingUp, texts: SettingTexts, areas: Areas, tmp_path: Path
 ) -> None:

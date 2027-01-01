@@ -167,12 +167,21 @@ def read_mapping(file: Path) -> dict[str, object] | None:
         text = _waiting_for_other_programs(lambda: file.read_text(encoding="utf-8"))
         data = yaml.safe_load(text)
     except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError) as error:
-        raise SettingsUnreadable({FILE: f"cannot read {file}: {error}"}) from None
+        why = _why_not_yaml(error)
+        raise SettingsUnreadable({FILE: f"cannot read {file}: {why}"}) from None
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise SettingsUnreadable({FILE: "file must contain a mapping of keys"})
     return {str(key): value for key, value in data.items()}
+
+
+def _why_not_yaml(error: Exception) -> str:
+    """Where and why, without the parser's own report of its input."""
+    if isinstance(error, yaml.MarkedYAMLError) and error.problem_mark:
+        mark = error.problem_mark
+        return f"line {mark.line + 1}, column {mark.column + 1}: {error.problem}"
+    return str(error)
 
 
 def write_mapping(file: Path, data: dict[str, object]) -> None:
