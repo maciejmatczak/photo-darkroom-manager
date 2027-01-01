@@ -411,18 +411,32 @@ def _attach(
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     address = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + START_WITHIN_S
+    engine = "not asked yet"
     while time.monotonic() < deadline:
         if (code := window.exit_code()) is not None:
-            raise RuntimeError(f"the app ended with {code}; see {home / 'logs'}")
+            raise RuntimeError(f"the app ended with {code}\n{_app_log(home)}")
         try:
             with opener.open(f"{address}/json/list", timeout=1) as reply:
                 targets = json.load(reply)
-        except OSError:
+            engine = f"it shows {[t.get('url') for t in targets]}"
+        except OSError as error:
             targets = []
+            engine = f"no answer: {error}"
         if any(t.get("url", "").startswith("http://127.0.0.1") for t in targets):
             return playwright.chromium.connect_over_cdp(address)
         time.sleep(0.1)
-    raise RuntimeError(f"the window did not show the page; see {home / 'logs'}")
+    texts = window.texts() if window.window_is_there() else "no window"
+    raise RuntimeError(
+        f"the window did not show the page within {START_WITHIN_S:.0f} s\n"
+        f"browser engine: {engine}\nwindow: {texts}\n{_app_log(home)}"
+    )
+
+
+def _app_log(home: Path) -> str:
+    """What the app logged: on GitHub nobody can open the file afterwards."""
+    logs = sorted((home / "logs").glob("*.log"))
+    text = "\n".join(log.read_text("utf-8", errors="replace") for log in logs)
+    return f"app log:\n{text or 'nothing'}"
 
 
 def _page_of(browser: Browser) -> Page:
