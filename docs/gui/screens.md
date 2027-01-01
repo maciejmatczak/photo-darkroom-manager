@@ -1,0 +1,202 @@
+# The screens
+
+Agreed in December 2026. [mockup.html](mockup.html) shows them with made-up
+data: download it and open it in a browser. It is a drawing, not source code.
+Where the two differ, this page wins.
+
+## The idea
+
+**The tree is home.** It shows the whole darkroom, with every action on its
+row, so you see the situation at a glance and act without selecting first.
+Clicking a batch's name opens that batch alone, for working on one shoot.
+
+Two other ideas were drawn and rejected: a list of batches beside the selected
+one. The list stayed on screen where it made no sense (settings, a run), and
+every action needed a selection first.
+
+## Rules for every screen
+
+- **One thing at a time.** Settings, preview, run and result each fill the
+  window. Only the tree shows the tree. New batch and rename are small
+  dialogs.
+- **Three sections, always in this order:** darkroom, showroom, archive. Each
+  has its own colour and icon, on every screen.
+- **A button's look says its state.** Filled: something waits, with the number
+  that waits. Outlined: available. Faded: nothing to do, with the reason in
+  its tooltip. Tidy counts photos and videos, publish counts files; the
+  tooltip says which.
+- **No invented workflow.** The app shows counts from the disk. It never says
+  what stage a batch is in, and never sorts by it.
+- **Icons with words.** A narrow window may drop the words, never the tooltip.
+- Light or dark follows Windows.
+
+## The tree
+
+One row per folder: device, year, batch, and the folders in a batch.
+
+| Part of the row | Shows |
+| --- | --- |
+| Name | An icon for the kind of folder, and an arrow to open it |
+| Counts | Photos, videos and other files, in it and below it, `PUBLISH` left out; the photos' tooltip says how many sidecars come along. For a batch, a bar with its size next to the biggest batch |
+| Darkroom | Open; rename, tidy, cull, edit; new batch on a device |
+| Showroom | Publish; open the album |
+| Archive | Archive; open the folder in the archive |
+
+- Which buttons a row has comes from `core.overview.actions`. Cull and edit
+  are left out when their command is not set.
+- **Order:** by name, A to Z. Clicking the heading reverses it.
+- **Top:** totals for the darkroom, then open all, close all, refresh,
+  settings and new batch.
+- **Filters:** untidy, to publish, not a batch, each with its number of
+  batches, and a search by name. A filter hides rows; it never moves them.
+- Devices and years start open, batches closed. A folder stays open or closed
+  when a part of the tree is read again. This is not kept between starts.
+- **A folder that is not a batch** stays in its place, marked, with what is
+  wrong and only the open button. It has no counts: the core does not look
+  inside it.
+
+## One batch
+
+The same information and buttons as its row, larger: counts, the three
+sections with a line of text each, and its folders as tree rows. It adds the
+name of another device that shares the album. The archive section says so when
+`PUBLISH` still holds files. Back (the button, Escape or the mouse's back
+button) returns to the tree as it was left.
+
+## Opening the album and the archive folder
+
+A batch has a button for each. It is faded, with the reason in its tooltip,
+when the folder is not there or its area cannot be reached. The app asks about
+this beside reading the darkroom, so a slow drive never holds up the tree.
+
+## A changing action
+
+Tidy, publish and archive share one flow:
+
+1. **Preview.** From where to where, how many files, and the files left alone
+   with the reason. Clashes are listed. The main button names the number:
+   "Publish 8 files". Tidy also says how many photos and videos those files
+   are, like "12 photos (31 files)", and its clashes are whole photos or
+   videos: all their files, and which target is taken by what.
+2. **Run.** The count, the file being moved, one tile per file (a bar when
+   there are too many), and "Stop after this file".
+3. **End.** If every file moved, back to where you started, with a line at the
+   bottom: "12 files tidied", and a button for the report. If a file was
+   skipped, failed or not reached, the result screen opens instead.
+
+**Clashes.** Leaving our file where it is comes preselected; Cancel is the
+core's "stop". One choice covers all clashes of a run.
+
+- Publish also offers "replace", never preselected. Each clash shows both
+  files side by side with date and size, says which is newer and which is
+  bigger, and opens either one, because it can be an older export or another
+  device's photo. Choosing replace says that the showroom's files are gone for
+  good; the main button then names both numbers, like "Publish 8 files,
+  replace 2", and looks different. With only clashes there is no main button
+  until replace is chosen.
+- Archive also lists what blocks it: a file where a folder must go, with how
+  many files it holds back. It never offers to replace.
+
+**Opening a file of a clash** shows a photo or video in the system's viewer.
+Any other file is only shown in its folder, because opening it could run it.
+
+**What you agree to** includes the date and size of both files of a publish
+clash: if either changes, the run is refused with the new preview. A file
+rewritten with the same size and its old date put back is not noticed.
+
+**Publish's preview** names the album with its full path, the files already
+there, and the other devices that share the album. **Archive's preview** says
+above the main button when `PUBLISH` still holds files: they go to the
+archive, not to the showroom.
+
+**After archiving a whole batch** from its page, you are back in the tree, as
+you left it, with the line at the bottom. A result leads to the folders it
+touched: the batch's, and the album or the archive folder.
+
+**During a run** you can leave its screen. A bar at the bottom shows the
+progress on every other screen. Open, cull and edit still work; anything that
+changes files waits. When the run ends while you are elsewhere, the bar says so
+and nothing jumps.
+
+**A run by someone else**, like the CLI, is told in the same bar before
+anything is clicked: "The CLI or another window is tidying since 14:02".
+Changing buttons wait until it ends. The app looks again when its window gets
+the focus, on refresh and on "Check again", never in a loop.
+
+**Closing the window during a run** asks first: "Archive is at 157 of 600. Stop
+after this file and close?", with "Keep running" and "Stop and close". The
+window says "Stopping after this file…" until that file is done, then closes.
+If a file failed, it stays open and shows the result instead. If the page does
+not answer, closing the window a second time, a second or more later, means
+"Stop and close".
+
+**A "no" from the core** (`Refusal`) shows its message where you clicked, and
+changes nothing. `PlanChanged` shows the new preview. A program that fails is
+told the same way, with the program named. The message floats at the button, so
+no row moves, and stays until dismissed or the next action on that folder.
+
+## New batch and rename
+
+Two small dialogs over the tree or a batch's page. Each is one step, so there
+is no preview, progress or result screen: the dialog shows what will happen,
+and its button is the confirmation.
+
+- **New batch** opens from the top bar and from a device's row, which chooses
+  that device. The device is a button for each known one, or "Another" with a
+  text field; from the top bar none is chosen unless there is only one. The
+  date is today's (`YYYY-MM-DD`, or `YYYY-MM` for a month) and the title is
+  optional. Under the fields is the path that will be made, and a note when it
+  makes a new device, so that a typing mistake is seen.
+- **Rename** opens from a batch's row and from its page, filled in with the
+  name as the core reads it. The device cannot change. Emptying the title
+  removes it. It shows the old and the new path, and while the name is the one
+  the batch has, the button does nothing and says so.
+- **As you type**, after a short pause, the core is asked what the fields would
+  do. A name that cannot be used shows the core's reason at its field (a taken
+  name at the path), except for a field not yet touched and still empty.
+- **Pressing the button** acts on the fields as they are. If the answer brings
+  a new-device note that was not shown yet, nothing happens until it is pressed
+  again. A change on the disk, a run under way or a folder another program
+  holds is said in the dialog, and what was typed stays.
+- **Afterwards**, a new batch's page opens; going back finds its row. A rename
+  from the tree shows the renamed row, its folders open; from the batch's page
+  you stay on it. The line at the bottom says what was done. A filter or search
+  that hides the row is cleared, and the line says so.
+- Escape, Cancel and the mouse's back button close the dialog, not the screen
+  under it.
+
+## Settings
+
+Darkroom, showroom and archive under "Folders", then "Cull with" and "Edit
+with" under "Programs". Each field has a hint, and its reason right under it. A
+wrong value keeps its text; the other values stay. It opens from the bar's
+Settings, and is the first screen when the app is not set up or a required
+setting has a problem: then there is no Back.
+
+- **As you type**, after a short pause, the core is asked what is wrong. At the
+  first setup, a field not yet touched and still empty shows nothing until Save
+  is pressed.
+- **Problems block Save** (missing, overlapping, the darkroom is not a folder):
+  pressing it shows them all and focuses the first. **Warnings do not**: a
+  showroom or archive that is not there now, or a broken command.
+- **Folders are full paths** (`~` allowed). Quotes around a pasted path and
+  outer spaces are dropped.
+- **Looking for the showroom and archive** can take long on a network, so it is
+  asked apart and holds up nothing.
+- **Choose…** opens the system's folder dialog. Without a window (a browser) the
+  button is not there.
+- **Transfer** has no field. A file that says `rclone` gets a button to use the
+  built-in one.
+- **A file that cannot be read** gives empty fields and says so. Saving keeps
+  the old file beside it, as `config.broken.yaml`.
+- **Saving waits for a run**, this app's or another program's.
+- **Afterwards** you are where you were. With another darkroom, everything about
+  the old one is forgotten. The line at the bottom says "Settings saved", with
+  any warning that remains.
+- **Leaving with unsaved text** (Back, Escape, the mouse's back button) asks
+  first. Closing the window does not.
+
+## What waits to be published
+
+All the files directly in the batch's `PUBLISH` folder, which the tree already
+has.

@@ -11,19 +11,26 @@ requires-python = "~=3.13.0"
 dependencies = [
     # structlog's coloured console output needs it on Windows.
     "colorama~=0.4.6; sys_platform == 'win32'",
+    "fastapi~=0.170.8",
     "platformdirs~=4.9.4",
     "pydantic~=2.12.5",
+    "pywebview~=6.2.1",
     "pyyaml~=6.0.3",
     "structlog>=26.1.0",
+    "uvicorn~=0.58.0",
 ]
 
 [project.scripts]
 darkroom = "photo_darkroom_manager.cli:main"
 dr = "photo_darkroom_manager.cli:main"
 
+[project.gui-scripts]
+darkroom-gui = "photo_darkroom_manager.gui.window:main"
+
 [dependency-groups]
 dev = [
     "import-linter~=2.15",
+    "playwright~=1.66",
     "pre-commit~=4.5.1",
     "pytest~=8.4.0",
     "ruff~=0.15.8",
@@ -32,13 +39,27 @@ dev = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/photo_darkroom_manager"]
+# The page's source stays out; what Vite built from it goes in, though Git
+# ignores it.
+exclude = ["src/photo_darkroom_manager/gui/page"]
+
+# The release's source package, which installs without Node because it holds
+# the built page: only what building the wheel from it needs.
+[tool.hatch.build.targets.sdist]
+only-include = ["src/photo_darkroom_manager", "hatch_build.py"]
+exclude = ["src/photo_darkroom_manager/gui/page"]
+
+[tool.hatch.build]
+artifacts = ["src/photo_darkroom_manager/gui/built"]
+
+[tool.hatch.build.targets.wheel.hooks.custom]
+path = "hatch_build.py"
 
 [tool.ruff]
 target-version = "py313"
 line-length = 88
 src = ["src"]
-# Parked GUI: reference material only, not source code.
-extend-exclude = ["docs/legacy-gui"]
+extend-exclude = ["**/node_modules"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -60,16 +81,22 @@ root_package = "photo_darkroom_manager"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Frontends sit on the core; the core knows no frontend"
+name = "Frontends sit on the core; the GUI reaches it through its server"
 type = "layers"
-layers = ["cli | gui", "core"]
+layers = ["cli | gui", "server", "core"]
 containers = ["photo_darkroom_manager"]
 
 [[tool.importlinter.contracts]]
-name = "The core imports no UI library"
+name = "The CLI stays directly on the core"
+type = "forbidden"
+source_modules = ["photo_darkroom_manager.cli"]
+forbidden_modules = ["photo_darkroom_manager.gui", "photo_darkroom_manager.server"]
+
+[[tool.importlinter.contracts]]
+name = "The core imports no UI or web library"
 type = "forbidden"
 source_modules = ["photo_darkroom_manager.core"]
-forbidden_modules = ["nicegui", "webview"]
+forbidden_modules = ["webview", "fastapi", "starlette", "uvicorn"]
 
 [[tool.importlinter.contracts]]
 name = "Only the core reaches inside the core"
@@ -109,4 +136,4 @@ markers = [
 ]
 
 [tool.ty.src]
-exclude = ["docs/legacy-gui"]
+exclude = ["**/node_modules"]

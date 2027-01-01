@@ -3,7 +3,8 @@ and running one at a time.
 
 Promises: the values here read and change nothing; ``exclusive`` holds the
 run lock for its block, and a run that finds it taken is refused with
-``RunInProgress`` before anything changes.
+``RunInProgress`` before anything changes. ``run_going_on`` only asks the
+lock who holds it, and never gets a run refused.
 """
 
 from __future__ import annotations
@@ -24,10 +25,12 @@ __all__ = [
     "Failure",
     "LeftAlone",
     "PlanChanged",
+    "RunGoingOn",
     "RunInProgress",
     "StopOrSkip",
     "StopSkipOrReplace",
     "exclusive",
+    "run_going_on",
 ]
 
 
@@ -69,6 +72,25 @@ class LeftAlone:
 
     file: DarkroomPath
     reason: str
+
+
+@dataclass(frozen=True)
+class RunGoingOn:
+    """A changing run under way, in this process or another.
+
+    Args:
+        action: What it is doing, e.g. ``"archive"``.
+        since: When it started.
+    """
+
+    action: str
+    since: datetime
+
+
+def run_going_on(lock: RunLock) -> RunGoingOn | None:
+    """The run that holds *lock*, or ``None``; see ``RunLock.holder``."""
+    holder = lock.holder()
+    return RunGoingOn(*holder) if holder else None
 
 
 class PlanChanged(Refusal):

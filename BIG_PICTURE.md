@@ -2,6 +2,33 @@
 
 How does the photo darkroom manager fit into the big picture?
 
+## What a photo is
+
+The whole app, its counts and tidy alike, means the same by these words.
+
+| Word | Meaning |
+| --- | --- |
+| **Image file** | A file that holds a picture, in any format: raw, JPEG, HEIC, TIFF... All formats are equal. Only an image file makes a photo |
+| **Photo** | One picture: the image files with the same name in one folder. `A.raf` and `A.jpg` are one photo |
+| **Video** | The same with video files |
+| **Sidecar** | A file that is neither image nor video and is named after a photo or video in the same folder: `A.xmp`, `A.raf.dop`. It makes no photo and decides nothing; it moves along with its photo or video |
+| **Other file** | Everything else, also an `A.xmp` with no photo or video `A` beside it. Tidy leaves it where it is |
+
+- A file's **name** is everything before its last dot; letter case does not
+  matter. `IMG_1.jpg` and `IMG_1.edit.jpg` are two photos.
+- A file is a sidecar when its name starts with a photo's or video's name
+  plus a dot. When several fit, the longest name wins.
+- A photo and a video with one name are two things. A sidecar named after a
+  whole file (`A.mov.xmp`) goes with that file; a plain `A.xmp` goes with
+  the photo.
+- A photo or video moves whole, with its sidecars, or not at all.
+- `PUBLISH` holds exports of photos already counted, so its contents add
+  nothing to the counts of the folders above it.
+- Publish, archive and rename take every file, whatever it is.
+
+The extension lists are in
+[`core/domain/media.py`](src/photo_darkroom_manager/core/domain/media.py).
+
 ## Structure
 
 ### Drop off
@@ -82,15 +109,18 @@ The golden catalog of all of photos in videos in a known structure.
 ```
 /.../<SHOWROOM>/
 	<YEAR>/
-		<BATCH>/
-			<DEVICE>/
+		<ALBUM>/
 ```
 
 - input
-	- moved files from Darkroom `PUBLISH` into the `BATCH`'s `DEVICE` folder
+	- moved files from Darkroom `PUBLISH` into the `BATCH`'s `ALBUM`
 - location: NAS
 - definitions
 	- `SHOWROOM` - Showroom directory
+	- `ALBUM` - the published photos and videos of one event, from all devices
+		- named after its batch for now: batches with the same name share it
+		- no folder per device, so it can be browsed by date as one folder
+		- the same file name from two devices is a clash; the user decides
 - backup
 	- remote: **yes**
 	- local: **yes**

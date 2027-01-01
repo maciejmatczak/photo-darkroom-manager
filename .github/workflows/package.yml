@@ -1,0 +1,111 @@
+# Builds the package and proves it installs without Node. Called by CI and by
+# the release, so that both do the same.
+name: Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: Page
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/photo_darkroom_manager/gui/page
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/photo_darkroom_manager/gui/page/package-lock.json
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install 3.13
+
+      - name: Install page dependencies
+        run: npm ci
+
+      - name: Types are up to date
+        run: npm run types:check
+
+      - name: svelte-check
+        run: npm run check
+
+      - name: Page tests
+        run: npm test
+
+      - name: Build page
+        run: npm run build
+
+      # The wheel is built from the source package, and both are released.
+      # The source package gets a name without a version, so that its
+      # "latest release" address stays the same.
+      - name: Build package
+        run: |
+          uv build
+          mv dist/*.tar.gz dist/photo-darkroom-manager.tar.gz
+        working-directory: .
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  install:
+    name: Install without Node
+    needs: page
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch the package
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Remove Node
+        run: |
+          while command -v node > /dev/null; do
+            sudo rm "$(command -v node)"
+          done
+
+      - name: Install the wheel and the source package
+        run: |
+          uv venv --python 3.13 from-wheel
+          uv pip install --python from-wheel dist/*.whl
+          uv venv --python 3.13 from-source
+          uv pip install --python from-source dist/photo-darkroom-manager.tar.gz
+
+      - name: Get the page from each installed server
+        env:
+          PHOTO_DARKROOM_MANAGER_HOME: ${{ runner.temp }}/home
+        run: |
+          for installed in from-wheel from-source; do
+            "$installed/bin/python" - <<'PYTHON'
+          from urllib.request import urlopen
+
+          from photo_darkroom_manager.server import start_server
+
+          server = start_server()
+          page = urlopen(server.address + "/").read().decode()
+          server.stop()
+          assert '<div id="app">' in page, page
+          PYTHON
+          done

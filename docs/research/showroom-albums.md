@@ -22,9 +22,10 @@ server and reads the showroom as an external library.
 
 - The old layout (`YEAR/ALBUM/DEVICE`) merged all three from the start: a
   perfect album name was needed before work began, so starting was hard.
-- The current layout decouples the batch from early naming, but the showroom
-  path is still `YEAR/BATCH/DEVICE`. Showroom folders end up neither albums
-  nor a rigid methodology: just clumsy, provisional names.
+- The current layout decouples the batch from early naming, but an album is
+  still named after its batch (`YEAR/BATCH`, all devices together). Showroom
+  folders end up neither albums nor a rigid methodology: just clumsy,
+  provisional names.
 - Immich treats a moved or renamed file in an external library as a new
   asset. A showroom path is an identifier, not a label: renaming it later
   loses what Immich knows about the photo.
@@ -73,8 +74,6 @@ could seed a draft Immich album.
 ## Open questions
 
 - Is folder-as-album the destination, or a bridge towards approach 4?
-- Album content: device subfolders (`Camera/`, `Phone/`) or flat files?
-  Flat files risk name collisions across devices.
 - Album folders are permanent once Immich scans them; how does the picker
   make that clear, and what does a missing album folder mean in practice?
 - Existing batches: a missing or unreadable `batch.yaml` should read as

@@ -41,3 +41,23 @@ repos:
         language: system
         pass_filenames: false
         types: [python]
+      # The three page checks need Node and `npm ci` in the page's folder.
+      - id: page-types
+        name: page types are up to date
+        entry: npm --prefix src/photo_darkroom_manager/gui/page run types:check
+        language: system
+        pass_filenames: false
+        files: ^src/photo_darkroom_manager/((core|server)/.*\.py|gui/page/(server/types\.ts|scripts/.*))$
+      - id: page-check
+        name: page type check
+        entry: npm --prefix src/photo_darkroom_manager/gui/page run check
+        language: system
+        pass_filenames: false
+        files: ^src/photo_darkroom_manager/gui/page/
+
+      - id: page-tests
+        name: page tests
+        entry: npm --prefix src/photo_darkroom_manager/gui/page test
+        language: system
+        pass_filenames: false
+        files: ^src/photo_darkroom_manager/gui/page/

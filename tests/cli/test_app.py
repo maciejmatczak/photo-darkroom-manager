@@ -217,13 +217,19 @@ def test_batch_with_depth_one(cli: Cli) -> None:
     result = _ok(cli("--json", "inspect", "--depth", "1", cwd=batch))["result"]
     assert result["id"] == BATCH
     assert result["total"]["photos"] == 3
-    assert result["untidy"] is True
+    assert (result["untidy_here"], result["untidy_total"]) == (1, 2)
     (photos,) = result["children"]
     assert photos["name"] == "PHOTOS"
     assert photos["child_count"] == 1
     assert "children" not in photos
 
     text = cli("inspect", "--depth", "1", cwd=batch).out
+    assert (
+        "  untidy: 1 photo or video to tidy directly here, 2 with those below" in text
+    )
+    assert (
+        "0 videos, 0 other (2 files)  needs attention: 1 photo or video below" in text
+    )
     assert "PHOTOS  [bucket]  2 photos" in text
     assert "deep" not in text
     assert "… 1 more below" in text
@@ -362,7 +368,7 @@ def test_apply_tidy(cli: Cli) -> None:
     batch = cli.batch("a.jpg", "b.mp4")
     out = cli("tidy", ".", "--yes", cwd=batch)
     assert out.code == 0, out
-    assert "1 photos, 1 videos moved" in out.out
+    assert "1 photo, 1 video moved (2 files)" in out.out
     assert (batch / "PHOTOS/a.jpg").is_file()
     assert (batch / "VIDEOS/b.mp4").is_file()
 
@@ -605,7 +611,7 @@ def test_replace_on_archive_is_a_usage_error(cli: Cli) -> None:
 
 def test_republish_needs_a_choice(cli: Cli) -> None:
     batch = cli.batch("PUBLISH/a.jpg", "PUBLISH/b.jpg")
-    showroom = cli.roots.showroom / ARCHIVED
+    showroom = cli.roots.showroom / "2026/2026-10 Walk"
     showroom.mkdir(parents=True)
     (showroom / "a.jpg").write_bytes(b"old")
     assert cli("publish", ".", "--yes", cwd=batch).code == 3
@@ -646,8 +652,9 @@ def test_progress_on_a_terminal_shows_the_current_file(cli: Cli) -> None:
     code = _run_with_stderr(cli, stderr, "archive", ".", "--yes", cwd=batch)
     assert code == 0
     drawn = stderr.getvalue()
-    assert f"\rarchive {BATCH}: 1/2  a.jpg" in drawn
-    assert f"archive {BATCH}: 2/2  b.jpg" in drawn
+    assert f"\rarchive {BATCH}: 0/2  a.jpg" in drawn
+    assert f"archive {BATCH}: 1/2  b.jpg" in drawn
+    assert f"archive {BATCH}: 2/2" in drawn
     assert drawn.endswith("\r")
 
 
@@ -716,8 +723,8 @@ def test_another_letter_case_is_spelled_as_on_disk(cli: Cli) -> None:
     opened = cli("publish", typed, "--yes")
     assert opened.code == 0, opened
     assert "Phone/2026/2026-12" in opened.out
-    devices = [p.name for p in (cli.roots.showroom / "2026/2026-12").iterdir()]
-    assert devices == ["Phone"]
+    album = cli.roots.showroom / "2026/2026-12"
+    assert [p.name for p in album.iterdir()] == ["a.jpg"]
 
 
 def test_a_new_batch_names_the_device_as_spelled_on_disk(cli: Cli) -> None:
@@ -753,7 +760,7 @@ def test_an_archive_with_only_blocked_files_names_what_blocks(cli: Cli) -> None:
     ("command", "files", "taken"),
     [
         ("tidy", ("a.jpg", "PHOTOS/a.jpg"), None),
-        ("publish", ("PUBLISH/a.jpg",), "2026/2026-10 Walk/Camera/a.jpg"),
+        ("publish", ("PUBLISH/a.jpg",), "2026/2026-10 Walk/a.jpg"),
     ],
 )
 def test_a_run_refused_for_clashes_names_them(

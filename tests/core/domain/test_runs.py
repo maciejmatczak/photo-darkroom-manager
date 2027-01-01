@@ -70,7 +70,7 @@ def test_an_error_inside_the_run_passes_through_and_frees_the_lock(
     [
         NotABatch(DARKROOM, "x"),
         NameTaken(DARKROOM, DARKROOM),
-        InvalidName("x"),
+        InvalidName("date", "x"),
         PlanChanged(DARKROOM),
         AreasOverlap({}),
         AreaUnreachable("archive", Path("x")),

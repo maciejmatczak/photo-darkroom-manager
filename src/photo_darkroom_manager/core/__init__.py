@@ -32,7 +32,9 @@ from photo_darkroom_manager.core.application.archiving import (
     ArchiveReport,
 )
 from photo_darkroom_manager.core.application.opening import (
+    NoAreaFolder,
     NoImageFound,
+    NoSuchFile,
     NotConfigured,
 )
 from photo_darkroom_manager.core.application.publishing import (
@@ -45,9 +47,14 @@ from photo_darkroom_manager.core.application.renaming import (
 )
 from photo_darkroom_manager.core.application.setting_up import (
     NOT_SET_UP,
+    AreaLook,
+    SavedSettings,
     Setting,
+    SettingsHaveProblems,
+    SettingsToEdit,
     SettingUp,
     SetupState,
+    TextsChecked,
 )
 from photo_darkroom_manager.core.application.starting_batch import (
     NewBatchPreview,
@@ -56,6 +63,10 @@ from photo_darkroom_manager.core.application.starting_batch import (
 from photo_darkroom_manager.core.application.tidying import (
     TidyPreview,
     TidyReport,
+)
+from photo_darkroom_manager.core.application.whereabouts import (
+    AreaFolder,
+    BatchWhereabouts,
 )
 from photo_darkroom_manager.core.compose import (
     Core,
@@ -66,9 +77,11 @@ from photo_darkroom_manager.core.compose.logging import (
     configure_logging,
 )
 from photo_darkroom_manager.core.domain.batch import (
+    Batch,
     BatchDate,
     InvalidName,
     NameChange,
+    NamePart,
 )
 from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
@@ -94,6 +107,9 @@ from photo_darkroom_manager.core.domain.folder_view import (
     FolderKind,
     FolderView,
 )
+from photo_darkroom_manager.core.domain.media import (
+    MediaKind,
+)
 from photo_darkroom_manager.core.domain.publish_recipe import (
     PublishClash,
 )
@@ -104,6 +120,7 @@ from photo_darkroom_manager.core.domain.runs import (
     Failure,
     LeftAlone,
     PlanChanged,
+    RunGoingOn,
     RunInProgress,
     StopOrSkip,
     StopSkipOrReplace,
@@ -113,11 +130,17 @@ from photo_darkroom_manager.core.domain.settings import (
     AreaUnreachable,
     NotReady,
     Settings,
+    SettingTexts,
     SettingUnavailable,
     TransferKind,
+    folder_from_text,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import (
+    TakenTarget,
     TidyClash,
+)
+from photo_darkroom_manager.core.filesystem.content import (
+    SizeAndDate,
 )
 from photo_darkroom_manager.core.ports.external_apps import (
     AppFailed,
@@ -136,9 +159,13 @@ __all__ = [
     "ArchiveClash",
     "ArchivePreview",
     "ArchiveReport",
+    "AreaFolder",
+    "AreaLook",
     "AreaUnreachable",
     "AreasOverlap",
+    "Batch",
     "BatchDate",
+    "BatchWhereabouts",
     "CommandTemplate",
     "Core",
     "Counts",
@@ -150,13 +177,17 @@ __all__ = [
     "FolderView",
     "InvalidName",
     "LeftAlone",
+    "MediaKind",
     "NOT_SET_UP",
     "NameChange",
+    "NamePart",
     "LinkedOutside",
     "NameTaken",
+    "NoAreaFolder",
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",
+    "NoSuchFile",
     "NoSuchFolder",
     "NotABatch",
     "NotConfigured",
@@ -168,17 +199,25 @@ __all__ = [
     "Refusal",
     "RenamePreview",
     "RenameReport",
+    "RunGoingOn",
     "RunInProgress",
     "RunWatch",
+    "SavedSettings",
     "Setting",
+    "SettingTexts",
     "SettingUnavailable",
     "SettingUp",
     "Settings",
+    "SettingsHaveProblems",
+    "SettingsToEdit",
     "SettingsUnreadable",
     "SetupState",
+    "SizeAndDate",
     "StopOrSkip",
     "StopSkipOrReplace",
+    "TakenTarget",
     "TemplateBroken",
+    "TextsChecked",
     "TidyClash",
     "TidyPreview",
     "TidyReport",
@@ -186,5 +225,6 @@ __all__ = [
     "build_core",
     "configure_logging",
     "darkroom_path",
+    "folder_from_text",
     "open_setup",
 ]

@@ -1,10 +1,14 @@
 """The publish recipe: which of a batch's files go to the showroom, and how.
 
 The files directly in the batch's ``PUBLISH`` folder go to the batch's
-showroom folder. Each is compared with the showroom by the same-name rule:
-a free name is new; the same name with the same content is already there
-(an earlier run was interrupted after copying); the same name with other
-content is a clash, replaced only if the user chooses.
+album in the showroom, which other devices' batches may share. Each is
+compared with the showroom by the same-name rule: a free name is new; the
+same name with the same content is already there (an earlier run was
+interrupted after copying); the same name with other content is a clash,
+replaced only if the user chooses: it is an older version of the photo, or
+another device's photo. A clash holds the size and date of both files, so
+the plan, and with it the agreement to replace, is about those two files as
+they were: one that changes gives another plan.
 
 Promises: ``plan`` never changes the disk; a subfolder of ``PUBLISH``, or
 two files in it with the same name, is left alone with a reason, never
@@ -23,7 +27,11 @@ from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.runs import LeftAlone
 from photo_darkroom_manager.core.domain.showroom import Showroom
-from photo_darkroom_manager.core.filesystem.content import same_content
+from photo_darkroom_manager.core.filesystem.content import (
+    SizeAndDate,
+    same_content,
+    size_and_date,
+)
 from photo_darkroom_manager.core.filesystem.names import name_key
 
 __all__ = ["PublishClash", "PublishPlan", "PublishRecipe"]
@@ -35,16 +43,28 @@ class PublishClash:
 
     Args:
         file: Ours, in ``PUBLISH``.
+        name: Our file's name; with the batch it is how a client asks to
+            open either side.
         taken_by: The file in the showroom, a full path.
+        ours: Our file's size and date.
+        theirs: The size and date of the file in the showroom.
     """
 
     file: DarkroomPath
+    name: str
     taken_by: Path
+    ours: SizeAndDate
+    theirs: SizeAndDate
 
     def replacing(self, darkroom: Darkroom) -> Move:
         """The move that replaces ``taken_by`` with our file, writing over the
         showroom's own spelling of the name."""
-        return Move(darkroom.on_disk(self.file), self.taken_by, replace=True)
+        return Move(
+            darkroom.on_disk(self.file),
+            self.taken_by,
+            replace=True,
+            replacing=self.theirs,
+        )
 
 
 @dataclass(frozen=True)
@@ -53,7 +73,7 @@ class PublishPlan:
 
     Args:
         batch: The batch published.
-        showroom_path: Its folder in the showroom, a full path.
+        showroom_path: Its album in the showroom, a full path.
         new: Files whose name is free in the showroom.
         already_there: Files the showroom holds with the same content: an
             interrupted earlier run, finished by removing our copy.
@@ -97,12 +117,13 @@ class PublishRecipe:
         for entry in entries:
             names[name_key(entry.name)] = names.get(name_key(entry.name), 0) + 1
 
+        id_of = self.darkroom.id_finder()
         new: list[Move] = []
         already_there: list[Move] = []
         clashes: list[PublishClash] = []
         left_alone: list[LeftAlone] = []
         for entry in entries:
-            file = self.darkroom.id_of(entry)
+            file = id_of(entry)
             if entry.is_dir():
                 left_alone.append(LeftAlone(file, "a folder; only files are published"))
             elif names[name_key(entry.name)] > 1:
@@ -114,7 +135,15 @@ class PublishRecipe:
             elif there.is_file() and same_content(entry, there):
                 already_there.append(Move(entry, there))
             else:
-                clashes.append(PublishClash(file, there))
+                clashes.append(
+                    PublishClash(
+                        file,
+                        entry.name,
+                        there,
+                        size_and_date(entry),
+                        size_and_date(there),
+                    )
+                )
         return PublishPlan(
             batch,
             showroom_path,

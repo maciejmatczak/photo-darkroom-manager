@@ -50,7 +50,6 @@ def main() -> None:
         / "showroom"
         / "2026"
         / "2026-03 publish will overwrite conflicts"
-        / "Camera"
         / "same_name_0001.jpg"
     )
 

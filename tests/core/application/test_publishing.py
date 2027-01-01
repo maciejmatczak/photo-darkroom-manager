@@ -1,8 +1,11 @@
 """Tests for publishing: the preview, the three choices, and the report."""
 
+import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from conftest import link_dir
 
 from photo_darkroom_manager.core.application.publishing import Publishing
 from photo_darkroom_manager.core.domain.darkroom import (
@@ -19,7 +22,10 @@ from photo_darkroom_manager.core.domain.runs import (
     RunInProgress,
     StopSkipOrReplace,
 )
-from photo_darkroom_manager.core.domain.settings import AreaUnreachable
+from photo_darkroom_manager.core.domain.settings import (
+    AreasOverlap,
+    AreaUnreachable,
+)
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
@@ -55,7 +61,7 @@ def publish(areas: Areas) -> Path:
 
 @pytest.fixture
 def target(areas: Areas) -> Path:
-    return areas.showroom / "2026" / "2026-10 Walk" / "Camera"
+    return areas.showroom / "2026" / "2026-10 Walk"
 
 
 def _agree_and_run(publishing: Publishing, watch, choice=STOP):
@@ -100,6 +106,23 @@ def test_an_unreachable_showroom_is_refused(
     recipe = PublishRecipe(darkroom, offline)
     publishing = Publishing(darkroom, offline, recipe, transfer, fake_run_log, run_lock)
     with pytest.raises(AreaUnreachable, match="showroom"):
+        publishing.prepare(BATCH)
+
+
+def test_a_showroom_that_links_into_the_darkroom_is_refused(
+    darkroom: Darkroom,
+    areas: Areas,
+    transfer: FakeTransfer,
+    fake_run_log: FakeRunLog,
+    run_lock: RunLock,
+    publish: Path,
+    tmp_path: Path,
+) -> None:
+    link_dir(tmp_path / "linked", areas.darkroom)
+    linked = Showroom(tmp_path / "linked")
+    recipe = PublishRecipe(darkroom, linked)
+    publishing = Publishing(darkroom, linked, recipe, transfer, fake_run_log, run_lock)
+    with pytest.raises(AreasOverlap, match="showroom"):
         publishing.prepare(BATCH)
 
 
@@ -249,3 +272,92 @@ def test_the_run_log_is_named_by_the_batch_and_records_the_target(
     assert fake_run_log.started == [("publish", BATCH)]
     (started,) = fake_run_log.lines.events("publish_started")
     assert started["showroom"] == str(target)
+
+
+# -- a clash that changes after the preview ------------------------------------
+
+
+def _rewrite(file: Path) -> None:
+    """Other content of the same size, written a moment later."""
+    written = file.stat().st_mtime_ns
+    file.write_bytes(file.read_bytes()[::-1])
+    os.utime(file, ns=(written, written + 1_000_000_000))
+
+
+def _touch(file: Path) -> None:
+    written = file.stat().st_mtime_ns
+    os.utime(file, ns=(written, written + 1_000_000_000))
+
+
+def _contents(*folders: Path) -> list[bytes]:
+    return sorted(
+        f.read_bytes() for folder in folders for f in folder.rglob("*") if f.is_file()
+    )
+
+
+@pytest.mark.parametrize("side", ["ours", "theirs"])
+@pytest.mark.parametrize("change", [_rewrite, _touch], ids=["content", "date alone"])
+@pytest.mark.parametrize("choice", [SKIP, REPLACE])
+def test_a_clashing_file_that_changed_since_the_preview_is_refused(
+    publishing: Publishing,
+    publish: Path,
+    target: Path,
+    watch,
+    transfer: FakeTransfer,
+    side: str,
+    change,
+    choice: StopSkipOrReplace,
+) -> None:
+    _with_a_clash(publish, target)
+    preview = publishing.prepare(BATCH)
+    change(publish / "a.jpg" if side == "ours" else target / "A.JPG")
+    before = _contents(publish, target)
+    with pytest.raises(PlanChanged):
+        publishing.run(BATCH, preview.fingerprint, choice, watch)
+    assert transfer.runs == []
+    assert _contents(publish, target) == before
+
+
+def test_a_clash_says_how_big_and_how_old_both_files_are(
+    publishing: Publishing, publish: Path, target: Path
+) -> None:
+    write(publish / "a.jpg", "a longer new one")
+    write(target / "a.jpg", "old")
+    os.utime(target / "a.jpg", (1_000_000_000, 1_000_000_000))
+    (clash,) = publishing.prepare(BATCH).clashes
+    assert clash.name == "a.jpg"
+    assert (clash.ours.size, clash.theirs.size) == (16, 3)
+    assert clash.theirs.modified == datetime(2001, 9, 9, 1, 46, 40, tzinfo=UTC)
+    assert clash.ours.modified > clash.theirs.modified
+
+
+def test_two_devices_publishing_one_name_to_one_album(
+    publishing: Publishing, areas: Areas, publish: Path, target: Path, watch
+) -> None:
+    phone = darkroom_path("Phone/2026/2026-10 Walk")
+    write(publish / "a.jpg", "from the camera")
+    write(areas.darkroom / phone / "PUBLISH" / "a.jpg", "from the phone")
+    _agree_and_run(publishing, watch)
+
+    preview = publishing.prepare(phone)
+    (clash,) = preview.clashes
+    assert clash.taken_by == target / "a.jpg"
+    report = publishing.run(phone, preview.fingerprint, SKIP, watch)
+
+    assert (report.published, report.skipped) == (0, 1)
+    assert (target / "a.jpg").read_text(encoding="utf-8") == "from the camera"
+    assert (areas.darkroom / phone / "PUBLISH" / "a.jpg").is_file()
+
+
+def test_only_clashes_and_skip_moves_nothing_and_opens_no_log(
+    publishing: Publishing,
+    publish: Path,
+    target: Path,
+    watch,
+    fake_run_log: FakeRunLog,
+) -> None:
+    write(publish / "a.jpg", "new")
+    write(target / "a.jpg", "old!")
+    report = _agree_and_run(publishing, watch, SKIP)
+    assert (report.published, report.skipped, report.log) == (0, 1, None)
+    assert fake_run_log.started == []

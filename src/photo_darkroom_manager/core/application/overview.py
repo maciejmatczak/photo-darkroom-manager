@@ -7,8 +7,9 @@ the sums out again (``FolderView.replaced``).
 
 Promises: nothing is changed, and no run lock is taken. A folder that is
 not part of the layout is shown by name and kind only: it is never
-walked into, and has no counts. Files are counted by what they are
-(photo, video, other), directly in a folder and, in ``total``, below it.
+walked into, and has no counts. Photos, videos, sidecars, other files and
+all files are counted directly in a folder and, in ``total``, below it;
+so are the untidy photos and videos of a batch and the folders in it.
 A folder that cannot be read counts as empty. ``actions`` answers from
 the kind and the settings only, never from the disk, so it is cheap to
 ask when drawing menus; whether the showroom or archive is reachable is
@@ -31,7 +32,7 @@ from photo_darkroom_manager.core.domain.folder_view import (
     FolderKind,
     FolderView,
 )
-from photo_darkroom_manager.core.domain.media import MediaKind, kind_of
+from photo_darkroom_manager.core.domain.media import media_in
 from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
 
 __all__ = ["Overview"]
@@ -42,7 +43,7 @@ class Overview:
 
     Args:
         darkroom: The darkroom: where each folder is on disk.
-        recipe: Says which folders are untidy.
+        recipe: Counts each folder's untidy photos and videos.
         culling: True when a command for culling is set.
         editing: True when a command for editing is set.
     """
@@ -100,13 +101,13 @@ class Overview:
             path,
             kind,
             _count(folder),
-            untidy=self._untidy(path, kind),
+            untidy_here=self._untidy_here(path, kind),
             children=children,
         )
 
-    def _untidy(self, path: DarkroomPath, kind: FolderKind) -> bool:
+    def _untidy_here(self, path: DarkroomPath, kind: FolderKind) -> int:
         in_a_batch = kind in (FolderKind.BATCH, FolderKind.BUCKET, FolderKind.SUBFOLDER)
-        return in_a_batch and self.recipe.is_untidy(path)
+        return self.recipe.untidy_media_in(path) if in_a_batch else 0
 
 
 def _subfolder_names(folder: Path) -> list[str]:
@@ -117,18 +118,16 @@ def _subfolder_names(folder: Path) -> list[str]:
 
 
 def _count(folder: Path) -> Counts:
-    photos = videos = other = 0
     try:
-        for item in folder.iterdir():
-            if not item.is_file():
-                continue
-            kind = kind_of(item)
-            if kind is MediaKind.PHOTO:
-                photos += 1
-            elif kind is MediaKind.VIDEO:
-                videos += 1
-            else:
-                other += 1
+        media = media_in(folder)
     except OSError:
-        pass
-    return Counts(photos, videos, other)
+        return Counts()
+    things = media.photos + media.videos
+    sidecars = sum(len(t.sidecars) for t in things)
+    return Counts(
+        photos=len(media.photos),
+        videos=len(media.videos),
+        sidecars=sidecars,
+        other=len(media.others),
+        files=sum(len(t.files) for t in things) + len(media.others),
+    )

@@ -25,11 +25,11 @@ def darkroom_path(text: str) -> DarkroomPath:
 
     Raises:
         ValueError: *text* is absolute, holds a drive or a backslash, or has
-            an empty, ``.`` or ``..`` part.
+            an empty, ``.`` or ``..`` part, or a null character.
     """
     if not text:
         return DARKROOM
     parts = text.split("/")
-    if any(p in ("", ".", "..") or "\\" in p or ":" in p for p in parts):
+    if any(p in ("", ".", "..") or "\\" in p or ":" in p or "\0" in p for p in parts):
         raise ValueError(f"not a path inside the darkroom: {text!r}")
     return DarkroomPath(PurePosixPath(*parts))

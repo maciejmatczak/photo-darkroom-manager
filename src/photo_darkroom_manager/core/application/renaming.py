@@ -22,7 +22,7 @@ from pathlib import Path
 
 import structlog
 
-from photo_darkroom_manager.core.domain.batch import NameChange
+from photo_darkroom_manager.core.domain.batch import Batch, NameChange
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NameTaken,
@@ -50,6 +50,7 @@ class RenamePreview:
     Args:
         path: The batch now.
         new_path: The batch after the rename.
+        batch: The batch as its name reads now.
         change: What was asked.
         fingerprint: Of the two paths; ``run`` needs it back.
         needs_confirmation: True when the name changes.
@@ -57,6 +58,7 @@ class RenamePreview:
 
     path: DarkroomPath
     new_path: DarkroomPath
+    batch: Batch
     change: NameChange
     fingerprint: Fingerprint
     needs_confirmation: bool
@@ -113,6 +115,7 @@ class Renaming:
         return RenamePreview(
             path=path,
             new_path=new_path,
+            batch=batch,
             change=change,
             fingerprint=fingerprint(path, new_path),
             needs_confirmation=new_path != path,

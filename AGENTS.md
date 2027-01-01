@@ -29,12 +29,39 @@ uv run pre-commit run --all-files
 
 The second runs Ruff, ty and the import contracts (`lint-imports`).
 
+For a change to the page, also run its build (the hooks run its checks):
+
+```bash
+npm --prefix src/photo_darkroom_manager/gui/page run build
+```
+
+After a change to the page, the server or the window, then run the browser
+tests in `click_through/` (they need the built page and Edge or Chrome):
+
+```bash
+uv run pytest click_through
+```
+
+Check the real window only hidden, never visibly: it takes the user's focus
+([DEV.md](DEV.md#the-real-window-unseen)).
+
 The app never uses the real user folders during development: runs from the
 repo use `.dev/` ([DEV.md](DEV.md)).
 
 ## Architecture
 
-`cli` and `gui` are frontends over `core`; `gui` is an empty placeholder.
+`cli` and `gui` are frontends over `core`; the GUI reaches it through
+`server`. Imports point down: `gui` > `server` > `core`, and `cli` > `core`.
+
+| Folder | Holds |
+|---|---|
+| `gui/` | The window, and the page's Svelte source in `gui/page/` |
+| `server/` | The local API the page talks to |
+
+The GUI's design is in [docs/gui/](docs/gui/README.md). The page's types are
+generated from the API (`npm run types`, see [DEV.md](DEV.md)); never edit
+them.
+
 Inside `core`, from top to bottom:
 
 | Folder | Holds |
@@ -52,10 +79,10 @@ Inside `core`, from top to bottom:
   adapter.
 - Use cases never import each other, and neither do adapters. What two use
   cases share goes down into `domain/` or `filesystem/`.
-- `core` imports no frontend and no UI or CLI library.
+- `core` imports no frontend and no UI, web or CLI library.
 - Every expected "no" is a `Refusal`, raised before anything changes.
 
-Six contracts in `pyproject.toml` enforce the import rules. Fix a broken
+Seven contracts in `pyproject.toml` enforce the import rules. Fix a broken
 contract by moving the code, not by changing the contract.
 
 Read [docs/architecture.md](docs/architecture.md) before changing the core:
@@ -83,12 +110,13 @@ Tests mirror the source: `core/domain/tidy_recipe.py` is tested in
 `Core` stay at the top of `tests/core/`. Every adapter of a port must pass
 that port's shared tests in `tests/core/ports/`.
 
-`docs/legacy-gui` is the old GUI, kept for reference only.
-
 ## Open work
 
 [TODO.md](TODO.md) is the one list of open work and its order. Put anything
 left for later there, not in another document, and remove what is done.
+
+Development moves to a Linux computer after GUI step B7. How we work, and what
+Git does not carry over, is in [docs/handoff/](docs/handoff/README.md).
 
 ## Branching
 

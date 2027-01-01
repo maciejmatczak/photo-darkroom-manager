@@ -5,6 +5,9 @@
 - [uv](https://docs.astral.sh/uv/) (installs and manages Python)
 - Python **3.13** (see `requires-python` in `pyproject.toml`; uv can
   install it for you)
+- [Node](https://nodejs.org/) **22** (22.12 or later), only to work on the
+  GUI's page or to build the package. The core, the CLI and the tests need
+  no Node; `uv sync` neither.
 
 ## One-time setup
 
@@ -17,7 +20,15 @@ From the repository root:
    uv sync --group dev
    ```
 
-2. **Install Git hooks** (lint/format on commit, conventional commit
+2. **Install the page's packages** (needs Node):
+
+   ```bash
+   cd src/photo_darkroom_manager/gui/page
+   npm ci
+   npm run build
+   ```
+
+3. **Install Git hooks** (lint/format on commit, conventional commit
    message on `commit-msg`):
 
    ```bash
@@ -25,7 +36,7 @@ From the repository root:
    uv run pre-commit install --hook-type commit-msg
    ```
 
-3. **Optional — validate the whole tree** before your first push (close
+4. **Optional — validate the whole tree** before your first push (close
    to what CI runs):
 
    ```bash
@@ -66,8 +77,7 @@ subject, or use merge strategies that satisfy the hook).
 `darkroom` (short name `dr`) drives the core from a shell or an agent. It
 is installed with the project by `uv sync`; run it as `uv run darkroom`
 from the repository, or as `.venv/Scripts/darkroom` (Windows) or
-`.venv/bin/darkroom` from anywhere, for example inside the darkroom. There
-is no GUI yet.
+`.venv/bin/darkroom` from anywhere, for example inside the darkroom.
 
 ```bash
 uv run darkroom --help
@@ -83,7 +93,9 @@ change any setting alone. `config list` shows every setting and
 `config get KEY` one value. The settings are `darkroom`, `showroom`,
 `archive`, `cull_command`, `edit_command` and `transfer`. Only `builtin`
 works until the rclone adapter exists: `config set` refuses `rclone`, and
-`status` reports a settings file that already has it.
+`status` reports a settings file that already has it. `config set` is refused
+while a run goes on. It replaces the file in one step, and keeps a copy of a
+file it could not read as `config.broken.yaml`.
 
 Global options go before the command:
 
@@ -178,6 +190,25 @@ run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
 - No command ever waits for input, so all are safe to run without a
   terminal.
 
+### What is counted
+
+`inspect` counts what a folder holds, and `tidy` what it moves. Photos,
+videos and sidecars are counted as things, `files` counts every file:
+
+```text
+  files total: 84 photos, 3 videos, 90 sidecars, 2 other (261 files)
+```
+
+A tidy preview reads `Tidy X: 12 photos, 3 videos (31 files)`. Its report
+says `skipped` in photos and videos, and `failed` and `not reached` in files.
+An image or video file whose sidecar could not be moved is not moved either,
+and is reported as failed; the next tidy takes them together.
+
+In `--json`, counts are `{photos, videos, sidecars, other, files}`. A tidy
+plan has `photos`, `videos`, `files` and `clashes`, each clash
+`{kind, files, taken: [{file, target, taken_by, reason}]}`. A tidy result
+has `photos_moved`, `videos_moved` and `files_moved`.
+
 ### Clashes
 
 A clash is a file whose target name is taken by different content. An
@@ -187,10 +218,15 @@ and running only removes the source, which finishes an interrupted move.
 With clashes, a run is refused (exit 3) and nothing moves, unless
 `--on-conflict` says what to do:
 
-- `skip` (tidy, publish, archive) moves the other files and leaves each
-  clashing file where it is.
+- `skip` (tidy, publish, archive) moves the rest and leaves each clashing
+  file where it is. Tidy works on whole photos and videos
+  ([what a photo is](BIG_PICTURE.md#what-a-photo-is)): if one of its files
+  has a clash, all of its files stay, and that is one clash.
 - `replace` (publish only) puts the new file in place of the one in the
-  showroom.
+  showroom. Look first: an album is shared by all devices, so that file may
+  be another device's photo, not an older export of yours. The size and date
+  of both files are part of what you agree to (`--json` shows them): if either
+  changes, `--confirm` is refused. A read-only file is not replaced.
 
 Any other combination is a usage error (exit 2). Add `--on-conflict` to
 the preview, and the printed `run it` line carries it. Nothing is ever
@@ -254,25 +290,187 @@ returns its current plan with the error.
 | 5 | No such folder, or a path outside the darkroom |
 | 130 | Stopped with Ctrl+C |
 
+## Running the GUI
+
+```bash
+uv run darkroom-gui
+```
+
+It opens a window on the built page, so build the page first (below). Set the
+app up on its settings screen, or with `darkroom config set`. The folder dialog
+needs the window; a browser has no "Choose…" button. The
+window keeps no browser profile: WebView2 gets a temporary folder, deleted on
+closing. Closing it during a run asks first, in the page; closing it a second
+time stops the run between two files without an answer. A start that fails (an
+unwritable folder, no WebView2 Runtime) is told in a system message box, and in
+the log when there is one. `PYWEBVIEW_GUI=mshtml` imitates the missing Runtime.
+
+To work on the page in a normal browser, start the server without a window:
+
+```bash
+uv run python -m photo_darkroom_manager.server
+```
+
+It prints the address to open, which holds this start's key, and runs until
+Ctrl+C. `#blocks` after the address shows every building block.
+
+### The page
+
+Its source is `src/photo_darkroom_manager/gui/page`. Run these there:
+
+| Command | What it does |
+| --- | --- |
+| `npm ci` | Install the packages |
+| `npm run build` | Build into `../built/`, which the server serves |
+| `npm run build -- --watch` | Build again on each change; then reload |
+| `npm run check` | Type check (`svelte-check`) |
+| `npm test` | Tests of the plain TypeScript (Vitest) |
+| `npm run types` | Write `server/types.ts` from the API's description |
+| `npm run types:check` | Fail when that file is out of date |
+
+Python is the source of the data shapes: after changing what `server/api.py`
+sends, or a core value it sends, run `npm run types` and commit the file. The
+pre-commit hooks run `types:check` on changes to `core/` or `server/`, and
+`check` and `test` on changes to the page; all need `npm ci` done.
+
+New shadcn-svelte blocks are added with `npx shadcn-svelte@latest add NAME`;
+they land in `blocks/`.
+
+### Click-through tests
+
+They drive the built page in a real browser, against a real server and core on
+temporary folders. Build the page first, then from the repository root:
+
+```bash
+uv run pytest click_through
+```
+
+They use an installed Edge or Chrome, so nothing is downloaded; set
+`DARKROOM_BROWSER` to another Playwright channel. Plain `uv run pytest` leaves
+them out and needs no browser.
+
+#### The real window, unseen
+
+Never open the app's window to check it: it would take the focus of whoever is
+working on the computer. `click_through/hidden_window.py` starts it on a
+Windows desktop that is never shown, where it renders as usual, and drives its
+page over the browser engine's debugging connection. Its tests,
+`click_through/test_window.py`, open the window, leave a batch with the mouse's
+back button, close it, also during a run, and start it so that it fails. They
+are skipped off Windows, so GitHub's click-through job, which runs on Ubuntu,
+does not run them.
+
+To look at it by hand, give it a home folder of its own (`config/`, `logs/`
+and `data/`; see [above](#development-runs-are-isolated)) on throwaway
+folders. It writes a light and a dark screenshot and closes the window:
+
+```bash
+uv run python -m click_through.hidden_window --home DIR --shots SHOTS
+```
+
+Set that home up with `PHOTO_DARKROOM_MANAGER_HOME=DIR uv run darkroom config
+set …`; `--width 640` takes the narrow window, and `--program PATH` starts an
+installed `darkroom-gui.exe` instead of the checkout's. To click around, write a
+few lines of Python that use `hidden_window`, whose `page` is a Playwright page:
+
+```python
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+from click_through.hidden_window import hidden_window
+
+with sync_playwright() as playwright:
+    with hidden_window(playwright, Path("DIR")) as app:
+        app.page.get_by_role("button", name="Refresh").click()
+        app.page.screenshot(path="tree.png")
+        app.close_window()  # as the window's close button would
+```
+
+Run it from the repository root, with `python -m` or with the root on
+`PYTHONPATH`.
+
+### The package
+
+`uv build` needs the built page and fails without it. It makes a wheel and a
+source package; installing either needs no Node, as both hold the built page.
+`uv sync` installs from the source and needs neither.
+
+#### Checking an installed package
+
+On Windows, before a release that changed what is packaged or how the window
+starts. Install into scratch folders, never over your own tools, and give every
+run of the installed programs a home folder: without one they use your real
+settings and logs. In PowerShell, with `C:\scratch` standing for any folder
+made for this:
+
+```powershell
+uv build --out-dir C:\scratch\dist
+$env:UV_TOOL_DIR = "C:\scratch\tools"; $env:UV_TOOL_BIN_DIR = "C:\scratch\bin"
+uv tool install --force --reinstall --python 3.13 C:\scratch\dist\photo_darkroom_manager-0.1.0-py3-none-any.whl
+$env:PHOTO_DARKROOM_MANAGER_HOME = "C:\scratch\home"
+```
+
+Then, from a folder outside the checkout, use `C:\scratch\bin\darkroom.exe`
+as in [Running the CLI](#running-the-cli): settings, new batch, tidy, publish,
+archive. From the checkout, drive the installed window on the hidden desktop:
+
+```powershell
+uv run python -m click_through.hidden_window --home C:\scratch\home --shots C:\scratch\shots --program C:\scratch\bin\darkroom-gui.exe
+```
+
+Worth doing by hand with `hidden_window` too: a first start with no settings,
+each action, closing during a run, and that no process is left. End with
+`uv tool uninstall photo-darkroom-manager`, in the same shell.
+
+An update or removal while the window or a command is running fails and leaves
+the tool broken. Installing again is not always enough, as uv refuses an
+environment whose Python is gone: run `uv tool uninstall` first, then install
+with `--force`.
+
+## Releases
+
+A release is made by GitHub when a version tag is pushed
+(`.github/workflows/release.yml`). It refuses a tag that is not `v` and the
+version in `pyproject.toml`, builds and proves the package as CI does
+(`package.yml`), and attaches the wheel and the source package,
+`photo-darkroom-manager.tar.gz`, to a new GitHub release. The install command
+in [README.md](README.md) takes that source package from the newest release, so
+keep its name, and don't mark a release "latest" that should not be installed.
+
+1. Merge `dev` into `main`. There, set the version: `uv version 0.2.0` (it
+   updates `uv.lock` too), and commit.
+2. Tag that commit and push both:
+
+   ```bash
+   git tag v0.2.0
+   git push origin main v0.2.0
+   ```
+
+3. When the run is green, run the install command of the README once, into
+   scratch folders as above.
+
 ## Package layout and import contracts
 
-`photo_darkroom_manager` has three subpackages: `core`, `cli` and `gui` (an
-empty placeholder). Frontends use the core only through its front door,
+`photo_darkroom_manager` has four subpackages: `core`, `cli`, `server` and
+`gui`. Frontends use the core only through its front door,
 `core/__init__.py`. [docs/architecture.md](docs/architecture.md) describes the
-folders inside the core and the rules between them. `uv run lint-imports`
-checks the six contracts under `[tool.importlinter]` in `pyproject.toml`; a
-new folder in `core` must be added to the layers contract.
+folders and the rules between them. `uv run lint-imports` checks the seven
+contracts under `[tool.importlinter]` in `pyproject.toml`; a new folder in
+`core` must be added to the layers contract.
 
 ## CI
 
 On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
-**Typecheck** (`ty check`), **Import contracts** (`lint-imports`) and
-**Test** (`pytest`). That mirrors the local checks even if someone skips
-hooks (`--no-verify`).
+**Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
+**Test** (`pytest`), **Click-through** (the browser tests, in the runner's
+Chrome) and **Package**, shared with the release: **Page** (types up to date,
+`svelte-check`, page tests, page and package build) and **Install without
+Node** (installs the wheel and the source package and gets the page from each).
+That mirrors the local checks even if someone skips hooks (`--no-verify`).
 
 ## Branches
 
 - `main`: releases.
-- `dev`: the base for all work, and what the install command in
-  [README.md](README.md) installs; must stay shippable.
+- `dev`: the base for all work; must stay shippable.

@@ -10,6 +10,8 @@ from __future__ import annotations
 import errno
 import os
 import shutil
+import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -21,6 +23,7 @@ from photo_darkroom_manager.core.adapters.builtin_transfer import (
     partial_path,
 )
 from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.filesystem.content import size_and_date
 from photo_darkroom_manager.core.ports.file_transfer import TransferResult
 from photo_darkroom_manager.core.ports.run_log import RunLogger
 
@@ -49,11 +52,11 @@ def other_drive(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
     real = builtin_transfer._rename
     seen: list[Path] = []
 
-    def rename(source: Path, target: Path, *, replace: bool) -> None:
+    def rename(source: Path, target: Path, **options) -> None:
         if PARTIAL_MARK not in source.name:
             raise OSError(errno.EXDEV, "Invalid cross-device link")
         seen.append(source)
-        real(source, target, replace=replace)
+        real(source, target, **options)
 
     monkeypatch.setattr(builtin_transfer, "_rename", rename)
     return seen
@@ -291,3 +294,66 @@ def test_an_empty_folder_held_open_is_kept_and_returned(
     assert kept == [held]
     assert held.is_dir()
     assert lines.events("folder_kept")[0]["folder"] == str(held)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows locks open files")
+def test_a_file_open_elsewhere_is_explained_in_words(
+    tmp_path: Path, watch, run_log: RunLogger
+) -> None:
+    source = _file(tmp_path / "a.jpg", "photo")
+
+    with source.open(encoding="utf-8"):
+        result = _run([Move(source, tmp_path / "out" / "a.jpg")], watch, run_log)
+
+    (failure,) = result.failed
+    assert failure.reason == "another program is using the file"
+
+
+def test_a_system_error_is_given_without_the_paths(
+    tmp_path: Path, watch, run_log: RunLogger
+) -> None:
+    missing = tmp_path / "gone.jpg"
+
+    result = _run([Move(missing, tmp_path / "out" / "gone.jpg")], watch, run_log)
+
+    (failure,) = result.failed
+    assert failure.reason
+    assert str(tmp_path) not in failure.reason
+
+
+# -- the file to replace changes while its successor is copied -----------------
+
+
+@pytest.mark.parametrize("read_only_source", [False, True])
+def test_a_target_changed_during_a_long_copy_is_not_replaced(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    other_drive: list[Path],
+    watch,
+    run_log: RunLogger,
+    read_only_source: bool,
+) -> None:
+    source = _file(tmp_path / "src" / "a.jpg", "ours")
+    target = _file(tmp_path / "dst" / "a.jpg", "theirs")
+    move = Move(source, target, replace=True, replacing=size_and_date(target))
+    copy = shutil.copyfile
+
+    def someone_writes_during_the_copy(a: Path, b: Path) -> None:
+        copy(a, b)
+        target.write_text("theirs, edited meanwhile", encoding="utf-8")
+
+    monkeypatch.setattr(
+        builtin_transfer.shutil, "copyfile", someone_writes_during_the_copy
+    )
+    if read_only_source:
+        source.chmod(stat.S_IREAD)
+    try:
+        result = _run([move], watch, run_log)
+    finally:
+        source.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    (failure,) = result.failed
+    assert "changed" in failure.reason
+    assert source.read_text(encoding="utf-8") == "ours"
+    assert target.read_text(encoding="utf-8") == "theirs, edited meanwhile"
+    assert [p.name for p in target.parent.iterdir()] == ["a.jpg"]

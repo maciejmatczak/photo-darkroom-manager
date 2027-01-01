@@ -29,9 +29,11 @@ from photo_darkroom_manager.core.application.opening import Opening
 from photo_darkroom_manager.core.application.overview import Overview
 from photo_darkroom_manager.core.application.publishing import Publishing
 from photo_darkroom_manager.core.application.renaming import Renaming
+from photo_darkroom_manager.core.application.run_status import RunStatus
 from photo_darkroom_manager.core.application.setting_up import SettingUp
 from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.application.tidying import Tidying
+from photo_darkroom_manager.core.application.whereabouts import Whereabouts
 from photo_darkroom_manager.core.compose.app_folders import (
     data_folder,
     logs_folder,
@@ -63,17 +65,22 @@ class Core:
     starting_batch: StartingBatch
     overview: Overview
     opening: Opening
+    whereabouts: Whereabouts
+    run_status: RunStatus
 
 
-def open_setup(config_dir: Path | None = None) -> SettingUp:
+def open_setup(
+    config_dir: Path | None = None, data_dir: Path | None = None
+) -> SettingUp:
     """The use case that reads, checks and stores the settings.
 
     Args:
         config_dir: The folder holding the settings file; the app's settings
             folder (``app_folders``) when not given.
+        data_dir: Where the run lock is kept, as for ``build_core``.
     """
     store = YamlSettingsStore(config_dir or settings_folder())
-    return SettingUp(store)
+    return SettingUp(store, RunLock(data_dir or data_folder()))
 
 
 def build_core(
@@ -120,7 +127,16 @@ def build_core(
             culling=settings.cull_command is not None,
             editing=settings.edit_command is not None,
         ),
-        opening=Opening(darkroom, apps, settings.cull_command, settings.edit_command),
+        opening=Opening(
+            darkroom,
+            apps,
+            settings.cull_command,
+            settings.edit_command,
+            showroom,
+            archive,
+        ),
+        whereabouts=Whereabouts(darkroom, showroom, archive),
+        run_status=RunStatus(run_lock),
     )
 
 

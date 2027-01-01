@@ -13,6 +13,7 @@ from photo_darkroom_manager.core.domain.publish_recipe import (
     PublishRecipe,
 )
 from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.filesystem.content import size_and_date
 
 WALK = Batch("Camera", BatchDate(2026, 10), "Walk")
 PUBLISH = "Camera/2026/2026-10 Walk/PUBLISH"
@@ -49,7 +50,13 @@ def test_files_are_sorted_by_what_the_showroom_holds(
     assert plan.new == (Move(fresh, target / "new.jpg"),)
     assert plan.already_there == (Move(same, target / "SAME.JPG"),)
     assert plan.clashes == (
-        PublishClash(darkroom_path(f"{PUBLISH}/other.jpg"), target / "other.jpg"),
+        PublishClash(
+            darkroom_path(f"{PUBLISH}/other.jpg"),
+            "other.jpg",
+            target / "other.jpg",
+            size_and_date(other),
+            size_and_date(target / "other.jpg"),
+        ),
     )
     assert other.read_bytes() == b"ours"
 
@@ -57,9 +64,19 @@ def test_files_are_sorted_by_what_the_showroom_holds(
 def test_a_replacing_move_writes_over_the_showroom_file(
     tmp_path: Path, recipe: PublishRecipe
 ) -> None:
-    clash = PublishClash(darkroom_path(f"{PUBLISH}/a.jpg"), tmp_path / "sr" / "A.jpg")
+    theirs = size_and_date(_write(tmp_path / "sr", "A.jpg"))
+    clash = PublishClash(
+        darkroom_path(f"{PUBLISH}/a.jpg"),
+        "a.jpg",
+        tmp_path / "sr" / "A.jpg",
+        theirs,
+        theirs,
+    )
     assert clash.replacing(recipe.darkroom) == Move(
-        tmp_path / "dr" / PUBLISH / "a.jpg", tmp_path / "sr" / "A.jpg", replace=True
+        tmp_path / "dr" / PUBLISH / "a.jpg",
+        tmp_path / "sr" / "A.jpg",
+        replace=True,
+        replacing=theirs,
     )
 
 

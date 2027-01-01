@@ -40,13 +40,16 @@ class FakeTransfer:
     ) -> TransferResult:
         self.runs.append(list(moves))
         result = TransferResult()
-        watch.progress(0, len(moves), None)
         for index, move in enumerate(moves):
             if watch.cancelled():
+                watch.progress(index, len(moves), None)
                 result.not_reached.extend(moves[index:])
                 return replace(result, cancelled=True)
-            if move.source.name in self.fail:
-                failure = TransferFailure(move, self.fail[move.source.name])
+            watch.progress(index, len(moves), move.source)
+            waited = {f.move.source for f in result.failed} & set(move.needs)
+            if waited or move.source.name in self.fail:
+                reason = self.fail.get(move.source.name, "kept with a failed file")
+                failure = TransferFailure(move, reason)
                 result.failed.append(failure)
             else:
                 move.target.parent.mkdir(parents=True, exist_ok=True)
@@ -55,7 +58,7 @@ class FakeTransfer:
                 else:
                     move.source.replace(move.target)
                 (result.replaced if move.replace else result.moved).append(move)
-            watch.progress(index + 1, len(moves), move.source)
+        watch.progress(len(moves), len(moves), None)
         return result
 
     def remove_empty_folders(self, under: Path, run_log: RunLogger) -> list[Path]:

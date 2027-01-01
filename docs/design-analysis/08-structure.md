@@ -667,3 +667,28 @@ fixing them.
 | 4 | A run refused for clashes did not say which files clash (8l #5) | The CLI lists them, and what blocks an archive |
 | 5 | `transfer: rclone` was accepted before its adapter exists | `Settings.unavailable()` is part of `problems()`, and `SettingUp.store` refuses it with a new refusal, `SettingUnavailable`. M8 removes the check, and the refusal if nothing else uses it |
 | 6 | A folder stored as `publish` was published from on Windows, but tidied as an ordinary subfolder | `PUBLISH`, `PHOTOS` and `VIDEOS` count in any letter case (the user's decision), and an existing one is used as it is spelled |
+
+## 8o. Corrections from the GUI build (B1)
+
+The GUI's Tidy button shows how many files wait, so a yes or no is no longer
+enough. `TidyRecipe.is_untidy(path)` is now `untidy_files_in(path)`, a number,
+and `FolderView` holds `untidy_here` and `untidy_total` in place of `untidy`
+and `needs_attention`. These replace the sketches in 7 and above.
+
+## 8p. One meaning of "photo"
+
+The core told files apart one by one: raw files counted as other files and
+tidy ignored them, and an extension began at the first dot, so a name with
+dots was counted but never tidied. The user set one definition for the whole
+app ([BIG_PICTURE.md](../../BIG_PICTURE.md)). These replace the sketches
+above.
+
+| # | Was | Now |
+|---|---|---|
+| 1 | Extensions checked where needed | `domain/media` alone groups a folder's files into photos, videos and other files; counts and tidy ask it |
+| 2 | `Counts(photos, videos, other)`, all files | `photos`, `videos` and `sidecars` name things, `other` the rest, `files` every file |
+| 3 | `PUBLISH` added to the totals | It adds nothing above itself |
+| 4 | `untidy_files_in`, files | `untidy_media_in`, photos and videos |
+| 5 | Tidy planned, clashed and reported by file | By photo and video; `TidyClash` holds all its files and the taken targets (`TakenTarget`) |
+| 6 | A photo and a video with one name were left alone | Each goes to its bucket |
+| 7 | A failed file never stopped the others (port) | Except a move that `needs` it (`Move.needs`): tidy's image files wait for their sidecars, so a sidecar is never left behind alone |

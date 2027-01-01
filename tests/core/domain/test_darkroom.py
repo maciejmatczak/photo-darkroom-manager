@@ -108,6 +108,26 @@ def test_id_of_spells_folders_as_on_disk(tmp_path: Path) -> None:
     assert darkroom.id_of(tmp_path) == DARKROOM
 
 
+def test_an_id_finder_answers_like_id_of_from_one_reading(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    batch = tmp_path / "Camera" / "2026" / "2026-10 Walk"
+    (batch / "PHOTOS").mkdir(parents=True)
+    darkroom = Darkroom(tmp_path)
+    paths = [batch / "photos" / f"{n}.jpg" for n in range(50)] + [batch / "a.jpg"]
+    expected = [darkroom.id_of(path) for path in paths]
+    listed: list[Path] = []
+    listing = Path.iterdir
+    monkeypatch.setattr(
+        Path, "iterdir", lambda folder: (listed.append(folder), listing(folder))[1]
+    )
+
+    id_of = darkroom.id_finder()
+
+    assert [id_of(path) for path in paths] == expected
+    assert len(listed) == len(set(listed))
+
+
 def test_id_of_refuses_a_path_outside(tmp_path: Path) -> None:
     with pytest.raises(OutsideDarkroom, match="outside the darkroom"):
         Darkroom(tmp_path / "dr").id_of(tmp_path / "other")
@@ -186,3 +206,21 @@ def test_the_publish_folder_is_spelled_as_on_disk(tmp_path: Path) -> None:
     folder.mkdir(parents=True)
     batch = Batch.named("Camera", "2026-10 Walk")
     assert str(Darkroom(tmp_path).publish_folder(batch)) == str(folder)
+
+
+def test_batch_folders_are_those_shown_as_batches(tmp_path: Path) -> None:
+    for folder in (
+        "Phone/2026/2026-10 Walk",
+        "Camera/2026/2026-10-12 Walk/PHOTOS",
+        "Camera/2026/2026-10 Łąka",
+        "Camera/2026/holiday pics",
+        "Camera/misc/2026-10 Not in a year",
+    ):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / "Camera" / "2026" / "2026-11 a file").write_text("x")
+
+    assert [p.as_posix() for p in Darkroom(tmp_path).batch_folders()] == [
+        "Camera/2026/2026-10 Łąka",
+        "Camera/2026/2026-10-12 Walk",
+        "Phone/2026/2026-10 Walk",
+    ]

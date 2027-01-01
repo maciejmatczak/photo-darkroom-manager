@@ -9,7 +9,11 @@ batch (``NotABatch``) or a showroom that is not reachable
 (``AreaUnreachable``). ``run`` holds the run lock, plans again under it,
 and refuses with ``PlanChanged`` before changing anything when the plan
 is not the one agreed; with clashes and ``STOP`` it moves nothing and
-opens no run log. Files already in the showroom with the same content
+opens no run log. A clash is agreed to with the size and date of both its
+files: a run whose clashing file changed on either side since is refused
+with ``PlanChanged``; one that changes while the run goes on is not
+replaced, and fails (see ``ports/file_transfer.py`` for how far that
+reaches). Files already in the showroom with the same content
 are finished by removing our copy. A report's counts add up to the
 preview's files.
 """
@@ -36,7 +40,10 @@ from photo_darkroom_manager.core.domain.runs import (
     StopSkipOrReplace,
     exclusive,
 )
-from photo_darkroom_manager.core.domain.settings import require_reachable
+from photo_darkroom_manager.core.domain.settings import (
+    require_apart_from_darkroom,
+    require_reachable,
+)
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.file_transfer import (
@@ -223,6 +230,7 @@ class Publishing:
         batch = self.darkroom.batch_at(path)
         self.darkroom.require_folder(path)
         require_reachable("showroom", self.showroom.root)
+        require_apart_from_darkroom("showroom", self.showroom.root, self.darkroom.root)
         return self.recipe.plan(batch)
 
     def _report(
@@ -241,14 +249,14 @@ class Publishing:
         else:
             not_reached = len(result.not_reached)
             why = STOPPED_BY_USER if result.cancelled else None
+        id_of = self.darkroom.id_finder()
         return PublishReport(
             path=path,
             showroom_path=plan.showroom_path,
             published=len(result.moved),
             replaced=len(result.replaced),
             failed=tuple(
-                Failure(self.darkroom.id_of(f.move.source), f.reason)
-                for f in result.failed
+                Failure(id_of(f.move.source), f.reason) for f in result.failed
             ),
             skipped=skipped,
             not_reached=not_reached,

@@ -20,10 +20,16 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path, PurePosixPath
 
-from photo_darkroom_manager.core.domain.batch import Batch, InvalidName
+from photo_darkroom_manager.core.domain.batch import (
+    DEVICE_NAME_RULE,
+    Batch,
+    InvalidName,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.refusal import Refusal
@@ -72,10 +78,20 @@ class NotABatch(Refusal):
 
 
 class NameTaken(Refusal):
-    """A folder or file already has the name a batch needs; nothing changed."""
+    """A folder or file already has the name a batch needs; nothing changed.
+
+    Args:
+        path: Where the batch, or a folder above it, would be.
+        taken_by: What is there already.
+    """
 
     def __init__(self, path: DarkroomPath, taken_by: DarkroomPath) -> None:
-        super().__init__(f"{path.as_posix()}: the name is taken by {taken_by}")
+        # Above a batch (device or year) only a file is in the way.
+        super().__init__(
+            f"the name is taken: {taken_by.as_posix()} is already there"
+            if len(path.parts) >= 3
+            else f"{taken_by.as_posix()} is a file, and a folder must go there"
+        )
         self.path = path
         self.taken_by = taken_by
 
@@ -204,11 +220,16 @@ class Darkroom:
         Raises:
             OutsideDarkroom: As ``on_disk``.
         """
+        return self._spelled(path, _folder_names)
+
+    def _spelled(
+        self, path: DarkroomPath, names_in: Callable[[Path], list[str]]
+    ) -> DarkroomPath:
         self.on_disk(path)
         folder = self.root
         spelled: list[str] = []
         for part in path.parts:
-            name = find_same_name(_folder_names(folder), part) or part
+            name = find_same_name(names_in(folder), part) or part
             spelled.append(name)
             folder = folder / name
         return DarkroomPath(PurePosixPath(*spelled))
@@ -224,6 +245,19 @@ class Darkroom:
             raise NoSuchFolder(path)
         return folder
 
+    def batch_folders(self) -> list[DarkroomPath]:
+        """Every folder shown as a batch (``DEVICE/YEAR/BATCH``), by path;
+        ``batch_at`` says whether its name is a batch's."""
+        found: list[DarkroomPath] = []
+        for device in sorted(_folder_names(self.root)):
+            for year in sorted(_folder_names(self.root / device)):
+                if kind_of_child(FolderKind.DEVICE, year) is not FolderKind.YEAR:
+                    continue
+                for name in sorted(_folder_names(self.root / device / year)):
+                    if kind_of_child(FolderKind.YEAR, name) is FolderKind.BATCH:
+                        found.append(DarkroomPath(PurePosixPath(device, year, name)))
+        return found
+
     def require_inside(self, path: DarkroomPath) -> None:
         """Refuse *path* when a folder on the way is a link leading out of
         the darkroom, so nothing is ever made outside it.
@@ -238,6 +272,8 @@ class Darkroom:
     def id_of(self, path: Path) -> DarkroomPath:
         """The darkroom path of the full *path*, spelled as on disk.
 
+        It lists every folder on the way; for many paths use ``id_finder``.
+
         *path* is made absolute and normalised (``.`` and ``..`` collapsed)
         without following links, and compared with the root ignoring case
         where the system does. Each part that names a folder on disk takes
@@ -246,6 +282,16 @@ class Darkroom:
         Raises:
             OutsideDarkroom: *path* is not the darkroom or inside it.
         """
+        return self._id_of(path, _folder_names)
+
+    def id_finder(self) -> Callable[[Path], DarkroomPath]:
+        """``id_of`` for many paths: it lists each folder only once, so its
+        answers are from one reading. Get a new one for each plan or report.
+        """
+        names_in = cache(_folder_names)
+        return lambda path: self._id_of(path, names_in)
+
+    def _id_of(self, path: Path, names_in: Callable[[Path], list[str]]) -> DarkroomPath:
         root_parts = Path(os.path.normpath(os.path.abspath(self.root))).parts
         path_parts = Path(os.path.normpath(os.path.abspath(path))).parts
         head = path_parts[: len(root_parts)]
@@ -254,7 +300,7 @@ class Darkroom:
         ]:
             raise OutsideDarkroom(path, self.root)
         below = PurePosixPath(*path_parts[len(root_parts) :])
-        return self.spelled_as_on_disk(DarkroomPath(below))
+        return self._spelled(DarkroomPath(below), names_in)
 
     def folder_at(self, path: DarkroomPath) -> BatchFolder:
         """The batch folder at *path*: a batch, or a folder in one.
@@ -293,9 +339,7 @@ class Darkroom:
             InvalidName: The device has the name of a darkroom folder.
         """
         if is_reserved_name(batch.device):
-            raise InvalidName(
-                "Device must be a valid folder name, not a path or reserved name"
-            )
+            raise InvalidName("device", DEVICE_NAME_RULE)
         return DarkroomPath(PurePosixPath(batch.device, batch.year, batch.name))
 
     def publish_folder(self, batch: Batch) -> Path:

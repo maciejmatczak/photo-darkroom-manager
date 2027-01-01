@@ -5,7 +5,10 @@ archive path, merging into folders already there. The archive holds
 source material and only grows: a name it already holds, ignoring
 letter case, is a clash and is never replaced; a file in the archive
 where one of our folders must go is a blocker, holding back every file
-below it. A name it holds with the same content is already there (an
+below it. A clash is never replaced, so the agreement to archive the rest
+holds no size or date of the two files: nothing that happens to them can
+lose one (a clash that turns into the same content changes the plan). A
+name it holds with the same content is already there (an
 earlier run was interrupted) and the run removes our copy. After the
 move, the folders left empty in the darkroom are removed.
 
@@ -21,10 +24,14 @@ add up to the preview's files.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from photo_darkroom_manager.core.domain.archive import Archive
-from photo_darkroom_manager.core.domain.darkroom import BatchFolder, Darkroom
+from photo_darkroom_manager.core.domain.darkroom import (
+    BatchFolder,
+    Darkroom,
+    is_publish_name,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.move import Move
@@ -36,9 +43,12 @@ from photo_darkroom_manager.core.domain.runs import (
     StopOrSkip,
     exclusive,
 )
-from photo_darkroom_manager.core.domain.settings import require_reachable
+from photo_darkroom_manager.core.domain.settings import (
+    require_apart_from_darkroom,
+    require_reachable,
+)
 from photo_darkroom_manager.core.filesystem.content import same_content
-from photo_darkroom_manager.core.filesystem.names import find_same_name
+from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.file_transfer import (
     FileTransfer,
@@ -123,6 +133,9 @@ class ArchivePreview:
         clashes: Files whose name the archive holds; they stay.
         blockers: Files in the archive where our folders must go, each with
             how many files it holds back; those stay too.
+        from_publish: How many of ``files`` and ``already_there`` are in the
+            batch's ``PUBLISH``: exports that go to the archive, not to the
+            showroom.
         fingerprint: The plan's; ``run`` needs it back.
         needs_confirmation: True when anything would move.
     """
@@ -133,6 +146,7 @@ class ArchivePreview:
     already_there: int
     clashes: tuple[ArchiveClash, ...]
     blockers: tuple[ArchiveBlocker, ...]
+    from_publish: int
     fingerprint: Fingerprint
     needs_confirmation: bool
 
@@ -208,6 +222,7 @@ class Archiving:
             already_there=len(plan.already_there),
             clashes=plan.clashes,
             blockers=plan.blockers,
+            from_publish=self._count_from_publish(plan),
             fingerprint=fingerprint(plan),
             needs_confirmation=bool(plan.moves or plan.already_there),
         )
@@ -275,11 +290,22 @@ class Archiving:
                 )
             return self._report(plan, result, kept=tuple(kept), log=run_log.path)
 
+    def _count_from_publish(self, plan: ArchivePlan) -> int:
+        batch_folder = self.darkroom.on_disk(
+            DarkroomPath(PurePosixPath(*plan.path.parts[:3]))
+        )
+        count = 0
+        for move in plan.moves + plan.already_there:
+            parts = move.source.relative_to(batch_folder).parts
+            count += len(parts) > 1 and is_publish_name(parts[0])
+        return count
+
     def _plan(self, path: DarkroomPath) -> ArchivePlan:
         path = self.darkroom.spelled_as_on_disk(path)
         folder = self.darkroom.folder_at(path)
         source = self.darkroom.require_folder(path)
         require_reachable("archive", self.archive.root)
+        require_apart_from_darkroom("archive", self.archive.root, self.darkroom.root)
         archive_path = self.archive.path_for(folder)
         planner = _Planner(self.darkroom, self.archive.root)
         relative = archive_path.relative_to(self.archive.root).parts
@@ -313,13 +339,13 @@ class Archiving:
         else:
             not_reached, skipped = len(result.not_reached), held_back
             why = STOPPED_BY_USER if result.cancelled else None
+        id_of = self.darkroom.id_finder()
         return ArchiveReport(
             path=plan.path,
             archive_path=plan.archive_path,
             archived=len(result.moved),
             failed=tuple(
-                Failure(self.darkroom.id_of(f.move.source), f.reason)
-                for f in result.failed
+                Failure(id_of(f.move.source), f.reason) for f in result.failed
             ),
             skipped=skipped,
             not_reached=not_reached,
@@ -349,13 +375,13 @@ class _Planner:
     """Places files in the archive; one for each plan."""
 
     def __init__(self, darkroom: Darkroom, root: Path) -> None:
-        self.darkroom = darkroom
+        self._id_of = darkroom.id_finder()
         self.root = root
         self.moves: list[Move] = []
         self.already_there: list[Move] = []
         self.clashes: list[ArchiveClash] = []
         self.blocked: dict[Path, int] = {}
-        self._listings: dict[Path, list[str]] = {}
+        self._listings: dict[Path, dict[str, list[str]]] = {}
 
     def place(self, leaf: Path, parts: tuple[str, ...]) -> None:
         """Plan *leaf*, going to *parts* below the archive's root."""
@@ -373,14 +399,18 @@ class _Planner:
         if folder.is_file() and same_content(leaf, folder):
             self.already_there.append(Move(leaf, folder))
         else:
-            self.clashes.append(ArchiveClash(self.darkroom.id_of(leaf), folder))
+            self.clashes.append(ArchiveClash(self._id_of(leaf), folder))
 
     def _find(self, folder: Path, name: str) -> Path | None:
         """The entry of *folder* with the same name as *name*, as on disk."""
         if folder not in self._listings:
+            by_key: dict[str, list[str]] = {}
             try:
-                self._listings[folder] = [p.name for p in folder.iterdir()]
+                for entry in folder.iterdir():
+                    by_key.setdefault(name_key(entry.name), []).append(entry.name)
             except FileNotFoundError:
-                self._listings[folder] = []
-        found = find_same_name(self._listings[folder], name)
+                by_key = {}
+            self._listings[folder] = by_key
+        candidates = self._listings[folder].get(name_key(name), [])
+        found = find_same_name(candidates, name)
         return folder / found if found is not None else None
