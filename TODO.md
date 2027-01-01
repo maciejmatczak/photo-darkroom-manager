@@ -5,12 +5,11 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 
 ## Now
 
-- [ ] **Build the new GUI**, a frontend over the core. The steps and their
-      order are in the [GUI roadmap](docs/gui/roadmap.md).
-- [ ] **Before `gui` is merged into `dev`:** the install command in
-      [README.md](README.md) builds from source, which now needs the built
-      page and so fails. GitHub has to build the package
-      ([stack.md](docs/gui/stack.md#installing)).
+- [ ] **Merge `gui` into `dev`.** The new window is complete
+      ([roadmap](docs/gui/roadmap.md)).
+- [ ] **Make the first release** ([DEV.md](DEV.md#releases)). Until then the
+      install command in [README.md](README.md) finds nothing. The release
+      workflow has never run on GitHub, so check its run and the command.
 
 ## Next, once the app is usable
 
@@ -55,7 +54,9 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] Archiving a whole batch leaves its empty `DEVICE/YEAR/` folders in the
       darkroom. Remove them, or hide empty ones in the overview?
 - [ ] Let the user hide a folder from the app, for example with a
-      `dr-mng-ignore` file in it.
+      `.darkroom-ignore` file in it.
+- [ ] Open the archive folder of a folder inside a batch. The old GUI offered
+      it (and one in the showroom); the window does for a batch only.
 - [ ] Tidy: a video in a subfolder of `PHOTOS`, or a photo in one of `VIDEOS`,
       is left alone. How can it move without losing its folders?
 - [ ] Tidy: do files in a subfolder of a batch belong in that subfolder's

@@ -35,8 +35,22 @@ Vite turns the page into plain HTML, CSS and JavaScript. These files go inside
 the Python package, so installing a built package needs no Node. Only
 developing the page, and building the package, does.
 
-The source on GitHub does not hold the built files. So GitHub should build the
-package, and the app is installed from that, not from the source.
+The source on GitHub does not hold the built files. So GitHub builds the
+package when a version tag is pushed ([DEV.md](../../DEV.md#releases)), and the
+app is installed from that, not from the source.
+
+The install command names a file with a fixed name in the newest release, a
+source package that holds the built page (built on the user's computer, without
+Node). A wheel cannot have a fixed name, as its name holds the version. Two
+other ways were tried against a server imitating GitHub's download addresses:
+
+| Way | Result |
+| --- | --- |
+| The wheel's own address | Installs, but an update needs the new address |
+| `--find-links` to a list of wheels | Updates, but PyPI is searched too |
+
+With the second, anyone who registers the app's name on PyPI with a higher
+version would have theirs installed.
 
 ## Considered and not chosen
 
@@ -76,5 +90,6 @@ refusing requests without the key. A built package installed without Node.
   icons are now drawn once and pointed at, and rows out of sight are not laid
   out: 0.3 to 0.4 s, without a virtual list.
 
-Closing the window during a run was tried in the real window (B3). Not tested
-yet: installing from a package that GitHub built.
+Closing the window during a run was tried in the real window (B3), and in an
+installed one (B7). Not tested yet: installing from a package that GitHub
+built.

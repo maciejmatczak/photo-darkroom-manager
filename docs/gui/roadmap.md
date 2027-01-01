@@ -46,6 +46,6 @@ the later ones repeat it. Part 1 may change the details.
       already set up.
 - [x] **B6. Settings.** First-time setup and later changes. One bad value
       never hides the others.
-- [ ] **B7. Replace the old GUI.** Start command, install steps in the README,
-      a check of the installed package on Windows, then delete
-      the old GUI's reference copy.
+- [x] **B7. Replace the old GUI.** Start command, install steps in the README,
+      a release built by GitHub, a check of the installed package on Windows,
+      then deleting the old GUI's reference copy.

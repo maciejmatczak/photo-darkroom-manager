@@ -301,7 +301,9 @@ app up on its settings screen, or with `darkroom config set`. The folder dialog
 needs the window; a browser has no "Choose…" button. The
 window keeps no browser profile: WebView2 gets a temporary folder, deleted on
 closing. Closing it during a run asks first, in the page; closing it a second
-time stops the run between two files without an answer.
+time stops the run between two files without an answer. A start that fails (an
+unwritable folder, no WebView2 Runtime) is told in a system message box, and in
+the log when there is one. `PYWEBVIEW_GUI=mshtml` imitates the missing Runtime.
 
 To work on the page in a normal browser, start the server without a window:
 
@@ -354,7 +356,8 @@ working on the computer. `click_through/hidden_window.py` starts it on a
 Windows desktop that is never shown, where it renders as usual, and drives its
 page over the browser engine's debugging connection. Its tests,
 `click_through/test_window.py`, open the window, leave a batch with the mouse's
-back button and close it, also during a run. They are skipped off Windows, so
+back button, close it, also during a run, and start it so that it fails. They
+are skipped off Windows, so
 GitHub's click-through job, which runs on Ubuntu, does not run them.
 
 To look at it by hand, give it a home folder of its own (`config/`, `logs/`
@@ -366,8 +369,9 @@ uv run python -m click_through.hidden_window --home DIR --shots SHOTS
 ```
 
 Set that home up with `PHOTO_DARKROOM_MANAGER_HOME=DIR uv run darkroom config
-set …`; `--width 640` takes the narrow window. To click around, write a few
-lines of Python that use `hidden_window`, whose `page` is a Playwright page:
+set …`; `--width 640` takes the narrow window, and `--program PATH` starts an
+installed `darkroom-gui.exe` instead of the checkout's. To click around, write a
+few lines of Python that use `hidden_window`, whose `page` is a Playwright page:
 
 ```python
 from pathlib import Path
@@ -388,8 +392,61 @@ Run it from the repository root, with `python -m` or with the root on
 
 ### The package
 
-`uv build` needs the built page and fails without it; an installed wheel
-needs no Node. `uv sync` installs from the source and needs neither.
+`uv build` needs the built page and fails without it. It makes a wheel and a
+source package; installing either needs no Node, as both hold the built page.
+`uv sync` installs from the source and needs neither.
+
+#### Checking an installed package
+
+On Windows, before a release that changed what is packaged or how the window
+starts. Install into scratch folders, never over your own tools, and give every
+run of the installed programs a home folder: without one they use your real
+settings and logs. In PowerShell, with `C:\scratch` standing for any folder
+made for this:
+
+```powershell
+uv build --out-dir C:\scratch\dist
+$env:UV_TOOL_DIR = "C:\scratch\tools"; $env:UV_TOOL_BIN_DIR = "C:\scratch\bin"
+uv tool install --reinstall --python 3.13 C:\scratch\dist\photo_darkroom_manager-0.1.0-py3-none-any.whl
+$env:PHOTO_DARKROOM_MANAGER_HOME = "C:\scratch\home"
+```
+
+Then, from a folder outside the checkout, use `C:\scratch\bin\darkroom.exe`
+as in [Running the CLI](#running-the-cli): settings, new batch, tidy, publish,
+archive. From the checkout, drive the installed window on the hidden desktop:
+
+```powershell
+uv run python -m click_through.hidden_window --home C:\scratch\home --shots C:\scratch\shots --program C:\scratch\bin\darkroom-gui.exe
+```
+
+Worth doing by hand with `hidden_window` too: a first start with no settings,
+each action, closing during a run, and that no process is left. End with
+`uv tool uninstall photo-darkroom-manager`, in the same shell.
+
+An update or removal while the window or a command is running fails and leaves
+the tool broken until it is installed again with `--reinstall`.
+
+## Releases
+
+A release is made by GitHub when a version tag is pushed
+(`.github/workflows/release.yml`). It refuses a tag that is not `v` and the
+version in `pyproject.toml`, builds and proves the package as CI does
+(`package.yml`), and attaches the wheel and the source package,
+`photo-darkroom-manager.tar.gz`, to a new GitHub release. The install command
+in [README.md](README.md) takes that source package from the newest release, so
+keep its name, and don't mark a release "latest" that should not be installed.
+
+1. On `main`, set the version: `uv version 0.2.0` (it updates `uv.lock` too),
+   and commit.
+2. Tag that commit and push both:
+
+   ```bash
+   git tag v0.2.0
+   git push origin main v0.2.0
+   ```
+
+3. When the run is green, run the install command of the README once, into
+   scratch folders as above.
 
 ## Package layout and import contracts
 
@@ -405,14 +462,13 @@ contracts under `[tool.importlinter]` in `pyproject.toml`; a new folder in
 On pushes to `main` / `dev` and on all pull requests, GitHub Actions runs
 separate jobs: **Lint** (`ruff check`), **Format** (`ruff format --check`),
 **Typecheck** (`ty check`), **Import contracts** (`lint-imports`),
-**Test** (`pytest`), **Page** (types up to date, `svelte-check`, page tests,
-page and wheel build), **Click-through** (the browser tests, in the runner's
-Chrome) and **Install without Node** (installs that wheel and gets the
-page from it). That mirrors the local checks even if someone skips
-hooks (`--no-verify`).
+**Test** (`pytest`), **Click-through** (the browser tests, in the runner's
+Chrome) and **Package**, shared with the release: **Page** (types up to date,
+`svelte-check`, page tests, page and package build) and **Install without
+Node** (installs the wheel and the source package and gets the page from each).
+That mirrors the local checks even if someone skips hooks (`--no-verify`).
 
 ## Branches
 
 - `main`: releases.
-- `dev`: the base for all work, and what the install command in
-  [README.md](README.md) installs; must stay shippable.
+- `dev`: the base for all work; must stay shippable.

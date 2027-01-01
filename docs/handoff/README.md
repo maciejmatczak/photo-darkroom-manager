@@ -1,6 +1,7 @@
 # Handoff to another development computer
 
-Development moves from Windows to Linux after GUI step B7. This is what a new
+Development moves from Windows to Linux now that the GUI is built (step B7).
+This is what a new
 computer and a new session need and would not find elsewhere in the
 repository. Delete this folder once the move is done and its rules have a
 better home.
@@ -27,6 +28,9 @@ Follow [DEV.md](../../DEV.md#one-time-setup). What differs on Linux:
 - Tests that need Windows are skipped. Until GitHub runs them, a change to
   files, locks, paths or the window is not proven for Windows, where the app
   is used.
+- Checking an installed package
+  ([DEV.md](../../DEV.md#checking-an-installed-package)) needs Windows too.
+  Releases don't: GitHub builds them from a pushed tag.
 
 ## What does not come with Git
 
@@ -76,6 +80,8 @@ Limits:
 ## Before leaving the old computer
 
 - [ ] B7 is merged into `gui`, and `gui` is pushed.
+- [ ] If the new window should be installed on Windows first: merge `gui` into
+      `dev` and make the first release (TODO.md).
 - [ ] `git branch --no-merged gui` and `git stash list` show nothing to keep.
 - [ ] This page is still true: the section on Linux above all.
 
@@ -83,5 +89,6 @@ Limits:
 
 - [ ] Check out `gui` (or `dev`, if it is merged by then) and set up.
 - [ ] Run all checks in AGENTS.md. They should pass before anything changes.
-- [ ] Take the next item in TODO.md: running on Windows and Linux alike. Its
-      first step, tests on GitHub's Windows, comes before any other work.
+- [ ] Take the next item in TODO.md: after the merge and the first release,
+      running on Windows and Linux alike. Its first step, tests on GitHub's
+      Windows, comes before any other work.
