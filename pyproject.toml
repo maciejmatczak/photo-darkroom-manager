@@ -30,6 +30,7 @@ darkroom-gui = "photo_darkroom_manager.gui.window:main"
 [dependency-groups]
 dev = [
     "import-linter~=2.15",
+    "playwright~=1.66",
     "pre-commit~=4.5.1",
     "pytest~=8.4.0",
     "ruff~=0.15.8",
