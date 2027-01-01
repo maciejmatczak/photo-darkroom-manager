@@ -85,7 +85,7 @@ def test_a_batch_is_archived_from_its_page(
 
     page.get_by_role("button", name=NAME, exact=True).click()
     page.get_by_role("button", name=f"Archive {NAME}", exact=True).click()
-    expect(page.get_by_text("The folders of Camera, Phone move")).to_be_visible()
+    expect(page.get_by_text("The folders Camera, Phone move")).to_be_visible()
     page.get_by_role("button", name="Archive 6 files").click()
 
     expect(page.get_by_role("region", name="Run")).to_contain_text("6 files archived")

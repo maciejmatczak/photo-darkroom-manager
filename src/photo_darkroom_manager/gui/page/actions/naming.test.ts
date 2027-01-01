@@ -11,6 +11,7 @@ const preview = {
   devices: ["Drone"],
   adds: ["Drone"],
   new_devices: ["Drone"],
+  joins_settings: [],
   fingerprint: "f",
 };
 
@@ -33,6 +34,9 @@ test("a new device is said, so that a typing mistake is seen", () => {
     "This makes a new device, Drone.",
   );
   expect(newAnswer({ ...preview, new_devices: [] }, fields).note).toBeNull();
+  expect(newAnswer({ ...preview, joins_settings: ["Drone"] }, fields).note).toBe(
+    "Drone is added to your devices.",
+  );
 });
 
 test("a batch that exists gets the device, and the dialog says so first", () => {

@@ -847,3 +847,27 @@ def test_a_stored_rclone_transfer_is_reported_with_its_fix(cli: Cli) -> None:
     assert "fix: darkroom config set transfer builtin" in refused.err
     assert cli("config", "set", "transfer", "builtin").code == 0
     assert _ok(cli("--json", "status"))["result"]["status"] == "ready"
+
+
+def test_a_new_device_joins_the_devices_in_the_settings(cli: Cli) -> None:
+    cli("config", "set", "devices", "Camera")
+    argv = ("new-batch", "Drone", "--date", "2027-01")
+    assert "Added to your devices: Drone" in cli(*argv).out
+    assert cli("config", "get", "devices").out.strip() == "Camera"
+
+    assert cli(*argv, "--yes").code == 0
+    assert cli("config", "get", "devices").out.strip() == "Camera, Drone"
+
+
+def test_a_project_folder_is_archived_but_never_tidied(cli: Cli) -> None:
+    cli.folder("a.jpg")
+    resolve = (cli.roots.darkroom / CAMERA).parent / "Resolve"
+    resolve.mkdir()
+    (resolve / "clip.mp4").write_bytes(b"clip")
+    cli("config", "set", "devices", "Camera")
+
+    refused = cli("tidy", ".", cwd=resolve)
+    assert refused.code == 3
+    assert "Resolve is not one of your devices" in refused.err
+    preview = cli("archive", "..", cwd=resolve)
+    assert "Project folders: Resolve" in preview.out

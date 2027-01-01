@@ -3,8 +3,9 @@
 A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one: the
 bucket of the folder it is in, or the sibling bucket when it sits in the wrong
 one. Only what is in a device folder is tidied: files directly in a batch have
-no device, so they are left alone with a reason (``no_device``), and folders
-the darkroom does not recognise are never walked into. What a photo or video
+no device, so they are left alone with a reason (``no_device``), and a project
+folder or one the darkroom does not recognise is never walked into; asked for
+itself, a project folder is refused. What a photo or video
 is, and which files are its own, is ``media``'s to say. It moves whole, with
 its sidecars, or not at all. ``PUBLISH`` is never tidied. All three names
 count in any letter case, and an existing bucket is used as it is spelled.
@@ -32,7 +33,6 @@ from photo_darkroom_manager.core.domain.darkroom import (
     PHOTOS_FOLDER,
     VIDEOS_FOLDER,
     Darkroom,
-    folder_kind,
     is_publish_name,
     own_folder_in,
 )
@@ -164,8 +164,10 @@ class TidyRecipe:
 
         Raises:
             NoSuchFolder: There is no folder at *path*.
+            NotADeviceFolder: *path* is a project folder or in one.
         """
         path = self.darkroom.spelled_as_on_disk(path)
+        self.darkroom.refuse_project_folder(path)
         if _in_publish(path):
             return TidyPlan(path)
         folder = self.darkroom.require_folder(path)
@@ -182,7 +184,7 @@ class TidyRecipe:
         what ``plan`` would move or report as clashes. ``PUBLISH``, a
         missing folder and an unreadable one give 0.
         """
-        if folder_kind(path) not in _WHERE_WORK_IS or _in_publish(path):
+        if self.darkroom.kind_of(path) not in _WHERE_WORK_IS or _in_publish(path):
             return 0
         folder = self.darkroom.on_disk(path)
         try:
@@ -214,17 +216,17 @@ class _Planner:
         self._listings: dict[Path, dict[str, str]] = {}
 
     def walk(self, folder: Path) -> None:
+        path = self._id_of(folder)
+        kind = self._darkroom.kind_of(path)
+        if kind in (FolderKind.UNRECOGNISED, FolderKind.PROJECT):
+            return
         try:
             media = media_in(folder)
             subfolders = _subfolders(folder)
-            path = self._id_of(folder)
-            kind = folder_kind(path)
             if kind is FolderKind.BATCH:
                 self.left_alone += without_device(self._darkroom, path)
         except OSError as error:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
-            return
-        if kind is FolderKind.UNRECOGNISED:
             return
         for things in (media.photos, media.videos):
             if not things or kind not in _WHERE_WORK_IS:

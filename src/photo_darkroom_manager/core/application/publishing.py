@@ -25,7 +25,6 @@ from pathlib import Path
 
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
-    folder_kind,
     is_publish_name,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
@@ -246,7 +245,7 @@ class Publishing:
         require_reachable("showroom", self.showroom.root)
         require_apart_from_darkroom("showroom", self.showroom.root, self.darkroom.root)
         plan = self.recipe.plan(self.darkroom.batch_of(path), device_folders)
-        if folder_kind(path) is not FolderKind.BATCH:
+        if self.darkroom.kind_of(path) is not FolderKind.BATCH:
             return plan
         # A PUBLISH directly in the batch would else be passed over in silence.
         misplaced = tuple(

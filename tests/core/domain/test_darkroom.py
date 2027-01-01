@@ -11,12 +11,11 @@ from photo_darkroom_manager.core.domain.batch import (
     InvalidName,
 )
 from photo_darkroom_manager.core.domain.darkroom import (
+    BatchPart,
     Darkroom,
     NotABatch,
     NotADeviceFolder,
     OutsideDarkroom,
-    WorkFolder,
-    folder_kind,
     is_reserved_name,
     title_of,
 )
@@ -56,7 +55,7 @@ CAMERA = DeviceFolder(WALK, "Camera")
     ],
 )
 def test_a_kind_is_recognised_from_the_path(path: str, kind: FolderKind) -> None:
-    assert folder_kind(darkroom_path(path)) is kind
+    assert Darkroom(Path()).kind_of(darkroom_path(path)) is kind
 
 
 def test_the_darkrooms_own_names_are_reserved_ignoring_case() -> None:
@@ -91,7 +90,7 @@ def test_a_device_folder_and_its_path_go_both_ways(tmp_path: Path) -> None:
     darkroom = Darkroom(tmp_path)
     path = darkroom_path("2026/2026-10 Walk/Camera")
     assert darkroom.device_folder_at(path) == CAMERA
-    assert darkroom.work_folder_at(path) == WorkFolder(CAMERA)
+    assert darkroom.part_at(path) == BatchPart(WALK, PurePosixPath("Camera"))
     assert darkroom.path_for_device(CAMERA) == path
     assert darkroom.publish_folder(CAMERA) == darkroom.on_disk(path) / "PUBLISH"
 
@@ -100,8 +99,8 @@ def test_a_folder_in_a_device_folder_keeps_its_subfolder(tmp_path: Path) -> None
     darkroom = Darkroom(tmp_path)
     path = darkroom_path("2026/2026-10 Walk/Camera/Selects/Day1")
     assert darkroom.batch_of(path) == WALK
-    assert darkroom.work_folder_at(path) == WorkFolder(
-        CAMERA, PurePosixPath("Selects/Day1")
+    assert darkroom.part_at(path) == BatchPart(
+        WALK, PurePosixPath("Camera/Selects/Day1")
     )
     with pytest.raises(NotADeviceFolder, match="a folder in one"):
         darkroom.device_folder_at(path)
@@ -124,14 +123,14 @@ def test_a_folder_in_a_batch_is_not_the_batch(tmp_path: Path) -> None:
 @pytest.mark.parametrize("path", ["", "2026", "2026/2026-10 Walk"])
 def test_a_batch_or_a_year_is_no_place_to_work(tmp_path: Path, path: str) -> None:
     with pytest.raises(NotADeviceFolder, match="YEAR/BATCH/DEVICE"):
-        Darkroom(tmp_path).work_folder_at(darkroom_path(path))
+        Darkroom(tmp_path).part_at(darkroom_path(path))
 
 
 @pytest.mark.parametrize("name", ["PUBLISH", "photos", "Videos"])
 def test_the_darkrooms_own_folders_are_no_device(tmp_path: Path, name: str) -> None:
     darkroom = Darkroom(tmp_path)
     with pytest.raises(NotADeviceFolder, match="belongs in a device's folder"):
-        darkroom.work_folder_at(darkroom_path(f"2026/2026-10 Walk/{name}/a"))
+        darkroom.part_at(darkroom_path(f"2026/2026-10 Walk/{name}/a"))
     with pytest.raises(InvalidName):
         darkroom.path_for_device(DeviceFolder(WALK, name))
 
@@ -245,7 +244,7 @@ def test_existing_folders_take_their_spelling_on_disk(
 def test_the_darkrooms_own_folders_are_known_in_any_letter_case(
     path: str, kind: FolderKind
 ) -> None:
-    assert folder_kind(darkroom_path(path)) is kind
+    assert Darkroom(Path()).kind_of(darkroom_path(path)) is kind
 
 
 def test_the_publish_folder_is_spelled_as_on_disk(tmp_path: Path) -> None:
@@ -293,3 +292,45 @@ def test_an_action_on_a_batch_works_on_every_device_folder(tmp_path: Path) -> No
         darkroom.device_folders_at(darkroom_path("2026"))
     with pytest.raises(NotADeviceFolder):
         darkroom.device_folders_at(darkroom_path(f"{walk}/Camera/PHOTOS"))
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("Camera", FolderKind.DEVICE),
+        ("phone", FolderKind.DEVICE),
+        ("Resolve", FolderKind.PROJECT),
+        ("Camera 2", FolderKind.PROJECT),
+        ("photos", FolderKind.UNRECOGNISED),
+        ("PUBLISH", FolderKind.UNRECOGNISED),
+    ],
+)
+def test_the_users_devices_decide_what_a_folder_in_a_batch_is(
+    name: str, kind: FolderKind
+) -> None:
+    darkroom = Darkroom(Path(), ["Camera", "Phone"])
+    path = darkroom_path(f"2026/2026-10 Walk/{name}")
+    assert darkroom.kind_of(path) is kind
+
+
+def test_everything_in_a_project_folder_belongs_to_it() -> None:
+    darkroom = Darkroom(Path(), ["Camera"])
+    for below in ("PHOTOS", "PUBLISH", "Camera/PHOTOS"):
+        path = darkroom_path(f"2026/2026-10 Walk/Resolve/{below}")
+        assert darkroom.kind_of(path) is FolderKind.PROJECT
+
+
+def test_what_leaves_with_a_batch_is_its_devices_and_project_folders(
+    tmp_path: Path,
+) -> None:
+    for name in ("Resolve", "Camera", "PHOTOS"):
+        (tmp_path / "2026" / "2026-10 Walk" / name).mkdir(parents=True)
+    darkroom = Darkroom(tmp_path, ["Camera"])
+    walk = darkroom_path("2026/2026-10 Walk")
+    assert [p.inside.as_posix() for p in darkroom.parts_at(walk)] == [
+        "Camera",
+        "Resolve",
+    ]
+    assert darkroom.device_folders_at(walk) == (CAMERA,)
+    with pytest.raises(NotADeviceFolder, match="not one of your devices"):
+        darkroom.device_folder_at(darkroom_path(f"{walk}/Resolve"))

@@ -11,7 +11,8 @@ export type StopOrSkip = "stop" | "skip";
 /**
  * What a folder is in the darkroom's layout; ``darkroom`` recognises it.
  */
-export type FolderKind = "darkroom" | "year" | "batch" | "device" | "publish" | "bucket" | "subfolder" | "unrecognised";
+export type FolderKind =
+  "darkroom" | "year" | "batch" | "device" | "project" | "publish" | "bucket" | "subfolder" | "unrecognised";
 export type MediaKind = "photo" | "video";
 /**
  * The user's answer to clashes when replacing is allowed (publish).
@@ -35,6 +36,7 @@ export interface ArchiveClash {
 export interface ArchivePreview {
   path: string;
   devices: string[];
+  project_folders: string[];
   archive_path: string;
   files: number;
   already_there: number;
@@ -177,6 +179,7 @@ export interface NewBatchPreviewReply {
   devices: string[];
   adds: string[];
   new_devices: string[];
+  joins_settings: string[];
   fingerprint: string;
 }
 export interface NewBatchReply {

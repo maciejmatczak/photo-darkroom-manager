@@ -6,7 +6,10 @@ and every device's folder, for one that is there only the new devices'. So
 adding a device to a batch is the same request. Each new device folder gets
 its ``PUBLISH``. A device's name that is a known one's, ignoring case, is that
 device, spelled as on disk; any other is a new device, and the user is asked
-first, as it may be a typing mistake. The user is asked too before a batch
+first, as it may be a typing mistake. When the user has named their devices in
+the settings, those are the known ones, and a new one must join them, or its
+folder would be a project folder: the report names it (``joins_settings``), and
+the client has ``SettingUp`` store it. The user is asked too before a batch
 that exists gets a device: the name may have been taken for a free one.
 
 Promises: ``prepare`` changes nothing; it refuses a name that cannot be
@@ -33,6 +36,7 @@ from photo_darkroom_manager.core.domain.batch import (
 )
 from photo_darkroom_manager.core.domain.darkroom import Darkroom, NameTaken
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.runs import PlanChanged, exclusive
 from photo_darkroom_manager.core.filesystem import folders
@@ -57,7 +61,10 @@ class NewBatchPreview:
         new_batch: True when the batch does not exist yet.
         devices: The devices asked for, each once, as spelled on disk.
         adds: Those of them that get a folder.
-        new_devices: Those of them that no batch in the darkroom has yet.
+        new_devices: Those of them that are not one of the user's devices, or,
+            when the user has named none, that no batch has yet.
+        joins_settings: Those of ``new_devices`` that the devices in the
+            settings will get: all, or none when the user has named none.
         fingerprint: Of what will be made; ``run`` needs it back.
         needs_confirmation: True when a new device would be made, or a batch
             that exists would get a device.
@@ -69,6 +76,7 @@ class NewBatchPreview:
     devices: tuple[str, ...]
     adds: tuple[str, ...]
     new_devices: tuple[str, ...]
+    joins_settings: tuple[str, ...]
     fingerprint: Fingerprint
     needs_confirmation: bool
 
@@ -86,6 +94,8 @@ class NewBatchReport:
         path: The batch.
         new_batch: True when it was made; else it was there.
         added: The devices that got a folder.
+        joins_settings: The devices to store in the settings now, with
+            ``SettingUp.add_devices``.
         changed: The folder to read again: the batch, or the year when the
             batch is new, or the darkroom when the year is; none when nothing
             changed.
@@ -94,6 +104,7 @@ class NewBatchReport:
     path: DarkroomPath
     new_batch: bool
     added: tuple[str, ...]
+    joins_settings: tuple[str, ...]
     changed: tuple[DarkroomPath, ...]
 
 
@@ -117,8 +128,8 @@ class StartingBatch:
 
         Raises:
             InvalidName: A device or the title cannot be part of a path, a
-                device has the name of a darkroom folder, or no device is
-                given.
+                device has the name of a darkroom folder or one that cannot
+                join the settings, or no device is given.
             NameTaken: A file is where the year, the batch or a device's
                 folder must go.
             LinkedOutside: A folder on the way is a link leading out of the
@@ -134,16 +145,22 @@ class StartingBatch:
             known = find_same_name(there, name) or self.darkroom.device_named(name)
             folder = DeviceFolder(batch, known or name)
             self.darkroom.path_for_device(folder)  # refuses the darkroom's own names
-            device_path = DarkroomPath(path / folder.device)
+            # A project folder of this name becomes the new device's folder.
+            device_path = self.darkroom.spelled_as_on_disk(
+                DarkroomPath(path / folder.device)
+            )
             self._refuse_file_in_the_way(device_path)
             self.darkroom.require_inside(device_path)
-            asked.append(folder.device)
+            asked.append(device_path.name)
             if known is None:
-                new_devices.append(folder.device)
+                new_devices.append(device_path.name)
         if not asked:
             raise InvalidName("device", "choose at least one device")
         new_batch = not self.darkroom.on_disk(path).is_dir()
         adds = tuple(name for name in asked if name not in there)
+        joins = tuple(new_devices) if self.darkroom.devices else ()
+        # Refuses a name that could not be stored with the others.
+        DeviceNames(", ".join(self.darkroom.devices)).with_added(joins)
         return NewBatchPreview(
             path=path,
             batch=batch,
@@ -151,6 +168,7 @@ class StartingBatch:
             devices=tuple(asked),
             adds=adds,
             new_devices=tuple(new_devices),
+            joins_settings=joins,
             fingerprint=fingerprint(path, new_batch, adds, tuple(new_devices)),
             needs_confirmation=bool(new_devices or (adds and not new_batch)),
         )
@@ -175,19 +193,26 @@ class StartingBatch:
             if preview.fingerprint != agreed:
                 raise PlanChanged(preview.path)
             if preview.unchanged:
-                return NewBatchReport(preview.path, False, (), ())
+                return NewBatchReport(preview.path, False, (), (), ())
             changed = self._changed(preview)
             for device in preview.adds:
                 device_path = DarkroomPath(preview.path / device)
                 for folder in self.darkroom.new_device_folders(device_path):
-                    folders.create(folder)
+                    if not folder.is_dir():  # it may be a project folder till now
+                        folders.create(folder)
         log.info(
             "new_batch",
             path=preview.path.as_posix(),
             new=preview.new_batch,
             added=list(preview.adds),
         )
-        return NewBatchReport(preview.path, preview.new_batch, preview.adds, (changed,))
+        return NewBatchReport(
+            preview.path,
+            preview.new_batch,
+            preview.adds,
+            preview.joins_settings,
+            (changed,),
+        )
 
     def _changed(self, preview: NewBatchPreview) -> DarkroomPath:
         if not preview.new_batch:

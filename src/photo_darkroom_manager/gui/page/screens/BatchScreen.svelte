@@ -1,9 +1,8 @@
 <!--
   One batch: the same counts and buttons as its row, larger, each area with a
-  line of text, and its devices as tree rows, with what is done to each. Which
-  folders are open is
-  kept here, apart from the tree's. Back, Escape and the mouse's back button
-  leave it.
+  line of text, and its folders as tree rows, the devices' and any other, with
+  what is done to each. Which folders are open is kept here, apart from the
+  tree's. Back, Escape and the mouse's back button leave it.
 -->
 <script lang="ts">
   import { ArrowLeft, File, Image, Video } from "@lucide/svelte";
@@ -182,7 +181,7 @@
       {/each}
     </div>
     <div>
-      <h3 class="mb-2 text-lg font-semibold">Devices</h3>
+      <h3 class="mb-2 text-lg font-semibold">Folders</h3>
       {#each rows as row (row.folder.path)}
         <TreeRow
           {row}
@@ -194,7 +193,7 @@
         />
       {:else}
         <p class="text-muted-foreground">
-          No device has a folder here.
+          There is no folder here.
         </p>
       {/each}
     </div>

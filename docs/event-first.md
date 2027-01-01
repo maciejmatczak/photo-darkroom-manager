@@ -1,8 +1,9 @@
 # Plan: the event on top
 
-Status: agreed in January 2027. Step 1 is built: the code and the other
-documents describe the new layout. Steps 2 to 5 are open. Delete this page when
-they are done; the layout's rules are in [BIG_PICTURE.md](../BIG_PICTURE.md).
+Status: agreed in January 2027. Steps 1 to 3 are built, and so are the project
+folders; the other documents describe them. Steps 4 and 5 are open. Delete this
+page when they are done; the layout's rules are in
+[BIG_PICTURE.md](../BIG_PICTURE.md).
 
 ## The decision
 
@@ -39,10 +40,11 @@ button in the app cannot fix it.
 **device folder** is one device's part of it. The batch holds the name, the
 device folder holds the work.
 
-- **Any folder directly in a batch is a device folder**, whether or not the
-  device is in the settings: its place decides, so the darkroom can be read
-  without settings. `PHOTOS`, `VIDEOS` and `PUBLISH` there are not devices;
-  they are shown as not recognised.
+- **The devices in the settings decide which folders in a batch are a
+  device's.** Any other is a **project folder**, like `Resolve` for a video
+  project: see below. While no device is named, every folder is a device's.
+  `PHOTOS`, `VIDEOS` and `PUBLISH` there are neither; they are shown as not
+  recognised.
 - **Each device folder has its own `PUBLISH`.** So one device can be finished
   alone, and two devices' exports cannot overwrite each other.
 - **Loose files directly in a batch have no device.** The app counts and marks
@@ -54,17 +56,22 @@ device folder holds the work.
 
 ### What each folder allows
 
-| Action | Batch | Device folder |
-| --- | --- | --- |
-| Rename | Yes, for all devices at once | No |
-| Add devices | Yes | No |
-| Tidy, archive | Every device folder in it | That device |
-| Publish | Every `PUBLISH` in it, as one run | Its own `PUBLISH` |
-| Cull, edit | No: the programs open one folder of photos | Yes |
+| Action | Batch | Device folder | Project folder |
+| --- | --- | --- | --- |
+| Open | Yes | Yes | Yes |
+| Rename | Yes, for all devices at once | No | No |
+| Add devices | Yes | No | No |
+| Tidy | Every device folder in it | That device | Never |
+| Publish | Every `PUBLISH` in it, as one run | Its own `PUBLISH` | Never |
+| Cull, edit | No: the programs open one folder of photos | Yes | Never |
+| Archive | Every device and project folder in it | That device | On its own |
 
 - **Publishing a batch** can find one name in two devices' `PUBLISH`. Both
   files are left alone, with the reason; the rest are published. Publishing
   the devices one by one then brings the usual clash, with both files shown.
+- **A project folder** is one row with the counts of all it holds: the folders
+  in it are another program's business. It is never untidy. When the last device
+  is archived alone, it stays, and so does the batch.
 - **Archiving** the last device folder leaves an empty batch. The batch, and
   then the year, is removed when nothing at all is left in it. A batch with
   loose files, or another device's folder, even an empty one, stays.
@@ -81,26 +88,26 @@ devices: Camera, Phone, Drone
   supports. A name in the list cannot hold a comma; the other rules for a
   device's name are today's.
 - A name that is wrong, or there twice, blocks saving and is quoted at the
-  field. One written into the file by hand only warns: the app runs without the
-  list. A YAML list there, instead of one line, has to be fixed first, like any
-  setting that is not text.
-- The setting is optional. New batch offers the list, then any other device
-  found in the darkroom. A device typed in New batch is not added to the
-  settings.
+  field. One written into the file by hand stops the app until it is fixed:
+  running without the list would tidy project folders.
+- The setting is optional. New batch offers the list. A device typed there
+  **joins the list**, or its folder would be a project folder. Without a list
+  nothing is added: a first name in it would turn the other devices' folders
+  into project folders.
 
 ## New batch
 
-One dialog for a new event and for one that exists:
+One dialog for a new batch and for one that exists:
 
 | Part | Shows |
 | --- | --- |
-| Event | **New**, with a date and a title, or **Existing**, from a list |
+| Batch | **New**, with a date and a title, or **Existing**, from a list |
 | Devices | A box to tick for each known device, and "Another" |
 
 - Any number of devices, at least one. The main device starts ticked.
-- **The existing events** are listed newest first, with the devices they have.
+- **The existing batches** are listed newest first, with the devices they have.
   Those are ticked and fixed: only missing ones can be added.
-- **"Add device"** on a batch opens the same dialog with that event chosen.
+- **"Add device"** on a batch opens the same dialog with that batch chosen.
 - **Typing the name of an existing batch is not refused.** The preview says
   "Adds Phone to this batch", so the use case stays one: make the folders that
   are missing. Asking for nothing new changes nothing and says so.
@@ -119,7 +126,8 @@ tree's state.
 
 With one device chosen:
 
-- Batches without that device are hidden, and so are other devices' folders.
+- Batches without that device are hidden, and so are other devices' folders and
+  project folders.
 - **A batch and its device folder become one row.** Its counts and its tidy,
   publish, archive, cull and edit are that device's only. So a click can never
   move files of a device that is hidden.
@@ -160,11 +168,11 @@ setting's problem, and a settings file without the key still loads.
 
 ### 4. New batch for several devices
 
-The dialog above, and "Add device" on a batch. The list of events comes from
+The dialog above, and "Add device" on a batch. The list of batches comes from
 the tree the page already has.
 
-**Done when** an event is created for three devices in one go, and a device is
-added later without typing the event's name.
+**Done when** a batch is created for three devices in one go, and a device is
+added later without typing the batch's name.
 
 ### 5. The device filter
 

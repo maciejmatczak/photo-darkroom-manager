@@ -91,9 +91,13 @@ missing, add it to the app; don't move the folders.
 		- must include date and optional name; may be provisional
 		- holds the name, so one rename covers every device
 	- `DEVICE` - one device's part of the event: the folder the work is done in
-		- any folder directly in a batch is one, except `PHOTOS`, `VIDEOS` and
-		  `PUBLISH`, which belong inside it
+		- the devices named in the settings decide which folders in a batch are
+		  one; while none is named, every folder is, except `PHOTOS`, `VIDEOS`
+		  and `PUBLISH`, which belong inside it
 		- each has its own `PUBLISH/`, so one device can be finished alone
+	- project folder - any other folder in a batch, like a video project of
+	  another program: shown, kept and archived with the batch, and never
+	  worked in
 	- loose files directly in a batch have no device: they are counted and
 	  marked, and never moved
 	- `PHOTOS/`, `VIDEOS/` - additional buckets as photos and videos are ingested differently

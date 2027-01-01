@@ -12,6 +12,7 @@ be kept and shown. Nothing here reads the disk.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from photo_darkroom_manager.core.domain.batch import (
@@ -45,6 +46,27 @@ class DeviceNames:
                 raise InvalidName("device", f'"{twice}" and "{name}" are the same name')
             found.append(name)
         return tuple(found)
+
+    def problem(self) -> str | None:
+        """Why the names cannot be used; ``None`` when they can."""
+        try:
+            _ = self.names
+        except InvalidName as wrong:
+            return str(wrong)
+        return None
+
+    def with_added(self, devices: Iterable[str]) -> DeviceNames:
+        """These and *devices*, at the end; one that is there stays as it is.
+
+        Raises:
+            InvalidName: As ``names``, or one of *devices* cannot be added.
+        """
+        names = list(self.names)
+        names += [name for name in devices if find_same_name(names, name) is None]
+        added = DeviceNames(", ".join(names))
+        if added.names != tuple(names):  # a comma in one would make it two
+            raise InvalidName("device", "a device's name cannot have a comma in it")
+        return added
 
 
 def _require_fit(name: str) -> None:

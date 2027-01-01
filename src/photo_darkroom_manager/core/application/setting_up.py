@@ -29,12 +29,12 @@ never guessed.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import structlog
 
-from photo_darkroom_manager.core.domain.batch import InvalidName
 from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
     TemplateBroken,
@@ -221,8 +221,6 @@ class SettingUp:
             template: CommandTemplate | None = getattr(settings, name)
             if template is not None and (broken := _why_broken(template)):
                 warnings[name] = broken
-        if settings.devices and (wrong := _why_wrong_devices(settings.devices)):
-            warnings[_DEVICES] = wrong
         return SetupState(ready=not problems, problems=problems, warnings=warnings)
 
     def store(self, settings: Settings) -> SetupState:
@@ -286,7 +284,7 @@ class SettingUp:
                 warnings[name] = broken
         if why := _why_no_transfer(texts.transfer):
             problems["transfer"] = why
-        if wrong := _why_wrong_devices(DeviceNames(texts.devices)):
+        if wrong := DeviceNames(texts.devices).problem():
             problems[_DEVICES] = wrong
         self._add_what_the_file_holds_wrong(texts, problems, warnings)
         order = (*AREAS, _DEVICES, *_COMMANDS, "transfer")
@@ -351,6 +349,33 @@ class SettingUp:
         # What the file held wrong is gone now.
         return SavedSettings(settings, self.check(settings).warnings, kept_copy)
 
+    def add_devices(self, devices: Iterable[str]) -> bool:
+        """Add *devices* to the user's devices, when the user has named any.
+
+        Without a list nothing is stored: a first name in it would turn the
+        folders of all other devices into project folders.
+
+        Returns:
+            Whether the settings changed.
+
+        Raises:
+            InvalidName: A name cannot be a device's; nothing was stored.
+            SettingsUnreadable: As ``current``.
+            RunInProgress: A run is changing files; nothing was stored.
+            OSError: The store cannot be written; it is as it was.
+        """
+        with exclusive(self.run_lock, SAVING):
+            settings = self.settings_store.load()
+            if settings is None or settings.devices is None:
+                return False
+            named = settings.devices
+            added = named.with_added(devices)
+            if not named.names or added.names == named.names:
+                return False
+            self.settings_store.save(replace(settings, devices=added))
+        log.info("settings_stored")
+        return True
+
     def run_going_on(self) -> RunGoingOn | None:
         """The run that holds the lock, if one does; asking changes nothing."""
         return run_going_on(self.run_lock)
@@ -383,14 +408,6 @@ def _why_broken(template: CommandTemplate) -> str | None:
         _ = template.tokens  # raises when the template is broken
     except TemplateBroken as broken:
         return str(broken)
-    return None
-
-
-def _why_wrong_devices(devices: DeviceNames) -> str | None:
-    try:
-        _ = devices.names  # raises when one cannot be a device's
-    except InvalidName as wrong:
-        return str(wrong)
     return None
 
 

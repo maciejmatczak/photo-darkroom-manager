@@ -181,7 +181,7 @@ class Opening:
     def archive_folder_in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
         """Show the archive folder of *path* in the file manager.
 
-        *path* is a batch, a device folder or a folder in one, which need not
+        *path* is a batch, a folder in it or one further down, which need not
         be in the darkroom any more.
 
         Raises:
@@ -194,7 +194,7 @@ class Opening:
         if len(path.parts) <= 2:
             wanted = self.archive.path_for_batch(self.darkroom.batch_at(path))
         else:
-            wanted = self.archive.path_for(self.darkroom.work_folder_at(path))
+            wanted = self.archive.path_for(self.darkroom.part_at(path))
         what = "/".join(path.parts[1:])
         missing = f"nothing of {what} is in the archive yet"
         self._show_in_area("archive", self.archive.root, wanted, path, missing)
@@ -281,6 +281,7 @@ class Opening:
         Raises:
             NotConfigured: No culling command is set.
             NoSuchFolder: There is no folder at *path*.
+            NotADeviceFolder: *path* is a project folder or in one.
             TemplateBroken: The command cannot be rendered.
             NoImageFound: The command needs an image the folder lacks.
             AppFailed: The program cannot be started, or exits at once.
@@ -291,8 +292,9 @@ class Opening:
         """Open the folder at *path* in the editing app.
 
         Raises:
-            NotConfigured, TemplateBroken, NoImageFound, AppFailed: As
-                ``for_culling``, for the editing command.
+            NotConfigured, NoSuchFolder, NotADeviceFolder, TemplateBroken,
+                NoImageFound, AppFailed: As ``for_culling``, for the editing
+                command.
         """
         return self._start("edit", self.edit_command, path)
 
@@ -303,6 +305,7 @@ class Opening:
             raise NotConfigured(what)
         path = self.darkroom.spelled_as_on_disk(path)
         folder = self.darkroom.require_folder(path)
+        self.darkroom.refuse_project_folder(path)
         values = {FOLDER: folder}
         if FIRST_IMAGE in template.tokens:
             values[FIRST_IMAGE] = self._first_image(path, folder)

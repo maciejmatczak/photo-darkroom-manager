@@ -13,6 +13,7 @@ const ACTIONS: Record<FolderKind, Action[]> = {
   year: ["open"],
   batch: ["open", "rename", "tidy", "publish", "archive"],
   device: [...WHERE_WORK_IS, "publish"],
+  project: ["open", "archive"],
   publish: ["open"],
   bucket: WHERE_WORK_IS,
   subfolder: WHERE_WORK_IS,

@@ -9,7 +9,8 @@ theirs, however the tree was assembled. A batch's own counts are its loose
 files, which have no device; they count in its total and are never untidy.
 A device folder's ``PUBLISH`` holds
 exports of photos already counted, so it adds nothing to the totals above
-it; its own view has its counts. An unrecognised folder has no counts and
+it; its own view has its counts. A project folder counts all it
+holds, and nothing in it is untidy. An unrecognised folder has no counts and
 nothing untidy, and adds nothing to its parent. Nothing here reads the
 disk.
 """
@@ -46,6 +47,9 @@ class FolderKind(Enum):
     """One event, of all devices."""
     DEVICE = "device"
     """One device's part of a batch."""
+    PROJECT = "project"
+    """In a batch but not a device's, like a video project: shown with all it
+    holds, kept and archived with the batch, never worked in."""
     PUBLISH = "publish"
     BUCKET = "bucket"
     """``PHOTOS`` or ``VIDEOS``, where tidy puts files."""
@@ -70,6 +74,7 @@ _ALLOWS: dict[FolderKind, frozenset[Action]] = {
     # Cull and edit are a device's only: a program opens one folder of photos.
     FolderKind.BATCH: frozenset({_A.OPEN, _A.RENAME, _A.TIDY, _A.ARCHIVE, _A.PUBLISH}),
     FolderKind.DEVICE: _WHERE_WORK_IS | {_A.PUBLISH},
+    FolderKind.PROJECT: frozenset({_A.OPEN, _A.ARCHIVE}),
     FolderKind.PUBLISH: frozenset({_A.OPEN}),
     FolderKind.BUCKET: _WHERE_WORK_IS,
     FolderKind.SUBFOLDER: _WHERE_WORK_IS,
@@ -115,13 +120,15 @@ class FolderView:
     Args:
         path: The folder's id in the darkroom.
         kind: What the folder is; ``kind.allows`` says what can be done.
-        here: What is directly in it; ``None`` when unrecognised.
+        here: What is directly in it, for a project folder all it holds;
+            ``None`` when unrecognised.
         total: What is in it and below, ``PUBLISH`` folders below left out;
             ``None`` when unrecognised.
         untidy_here: Photos and videos directly in it that are not where
             they belong.
         untidy_total: Such photos and videos in it and below.
-        children: The folders directly in it, by name.
+        children: The folders directly in it, by name; a project folder's are
+            not told apart.
     """
 
     path: DarkroomPath

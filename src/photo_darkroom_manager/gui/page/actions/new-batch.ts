@@ -25,12 +25,14 @@ const request = ({ device, date, title }: Fields) => ({
 });
 
 /** What must be seen before the button is pressed. */
-function notes({ new_batch, adds, new_devices }: NewBatchPreviewReply) {
+function notes({ new_batch, adds, new_devices, joins_settings }: NewBatchPreviewReply) {
   const said = [];
   if (!new_batch && adds.length) {
     said.push(`This batch exists: ${adds.join(", ")} is added to it.`);
   }
-  if (new_devices.length) {
+  if (joins_settings.length) {
+    said.push(`${joins_settings.join(", ")} is added to your devices.`);
+  } else if (new_devices.length) {
     said.push(`This makes a new device, ${new_devices.join(", ")}.`);
   }
   return said;

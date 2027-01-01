@@ -75,10 +75,13 @@ test("a whole batch names its devices and what has none", () => {
   const shown = words({
     path: batch,
     devices: ["Camera", "Phone"],
+    project_folders: ["Resolve"],
     left_alone,
   });
 
-  expect(shown.notes).toEqual(["The folders of Camera, Phone move together."]);
+  expect(shown.notes).toEqual([
+    "The folders Camera, Phone, Resolve move together.",
+  ]);
   expect(shown.leftAlone.map((left) => left.names)).toEqual([
     ["In the batch itself"],
     ["PHOTOS"],

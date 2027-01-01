@@ -144,6 +144,13 @@ problem, and `SettingUp.store` refuses it (`SettingUnavailable`).
 `store`); the other edits them as texts (`to_edit`, `check_texts`, `look`,
 `save_texts`), so one bad value never hides the others.
 
+- **The devices decide what is worked on.** `Darkroom` is given their names, and
+  only it says whether a folder in a batch is a device's or a project folder
+  (`kind_of`); every use case asks it. So a list that cannot be read is a
+  problem that stops the core, not a warning.
+- **A new device from a new batch** joins the list. The use case only reports it
+  (`joins_settings`), as it knows no settings; the frontend then calls
+  `SettingUp.add_devices`, and the server renews its core.
 - **Saving takes the run lock**: it is refused during a run, and no run starts
   during a save. This holds for `config set` too.
 - **Checking never touches the showroom or archive**: on Windows, one look at a

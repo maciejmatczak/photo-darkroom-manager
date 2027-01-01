@@ -1,8 +1,9 @@
 """Archiving: carrying a batch, a device's folder in it, or a folder in that,
 into the archive for good.
 
-A whole batch is the folders of all its devices. What is in the batch but in no
-device's folder has no place in the archive: it is left alone, with a reason.
+A whole batch is the folders of all its devices and its project folders; one of
+those can go on its own too. What is in the batch but in none of them has no
+place in the archive: it is left alone, with a reason.
 
 Every file under a folder goes to the same place below the folder's archive
 path, merging into folders already there. The archive holds source material
@@ -14,7 +15,7 @@ that happens to them can lose one (a clash that turns into the same content
 changes the plan). A name it holds with the same content is already there (an
 earlier run was interrupted) and the run removes our copy. After the move, the
 folders left empty in the darkroom are removed: those archived, then the batch
-and the year, if nothing at all is left in them. Another device's folder is
+and the year, if nothing at all is left in them. Another folder of the batch is
 never touched, not even an empty one.
 
 Promises: ``prepare`` changes nothing and creates no folder in the archive; it
@@ -33,12 +34,13 @@ from pathlib import Path, PurePosixPath
 
 from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.darkroom import (
+    BatchPart,
     Darkroom,
-    WorkFolder,
     is_publish_name,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
+from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.runs import (
@@ -109,8 +111,8 @@ class ArchivePlan:
 
     Args:
         path: The folder archived, in the darkroom.
-        folders: What of it is archived: a batch's device folders, else the
-            folder itself. A run empties and removes these only.
+        parts: What of it is archived: a batch's device and project folders,
+            else the folder itself. A run empties and removes these only.
         archive_path: Where it goes, a full path.
         moves: Files whose place in the archive is free, subfolders kept;
             without the clashing and the blocked ones.
@@ -121,7 +123,7 @@ class ArchivePlan:
     """
 
     path: DarkroomPath
-    folders: tuple[WorkFolder, ...]
+    parts: tuple[BatchPart, ...]
     archive_path: Path
     moves: tuple[Move, ...] = ()
     already_there: tuple[Move, ...] = ()
@@ -137,6 +139,7 @@ class ArchivePreview:
     Args:
         path: The folder, in the darkroom.
         devices: The devices whose files are archived.
+        project_folders: The project folders whose files are, by name.
         archive_path: Where it goes, a full path.
         files: Files to archive, their place being free.
         already_there: Files the archive holds with the same content: an
@@ -155,6 +158,7 @@ class ArchivePreview:
 
     path: DarkroomPath
     devices: tuple[str, ...]
+    project_folders: tuple[str, ...]
     archive_path: Path
     files: int
     already_there: int
@@ -235,9 +239,11 @@ class Archiving:
             OSError: The folder, or a folder of the archive, cannot be read.
         """
         plan = self._plan(path)
+        devices, project_folders = self._told_apart(plan)
         return ArchivePreview(
             path=plan.path,
-            devices=tuple(dict.fromkeys(f.device_folder.device for f in plan.folders)),
+            devices=devices,
+            project_folders=project_folders,
             archive_path=plan.archive_path,
             files=len(plan.moves),
             already_there=len(plan.already_there),
@@ -311,24 +317,36 @@ class Archiving:
                 )
             return self._report(plan, result, kept=tuple(kept), log=run_log.path)
 
+    def _told_apart(self, plan: ArchivePlan) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The names of the devices and of the project folders *plan* archives."""
+        names: dict[FolderKind, list[str]] = {
+            FolderKind.DEVICE: [],
+            FolderKind.PROJECT: [],
+        }
+        for part in plan.parts:
+            name = part.inside.parts[0]
+            names[self.darkroom.kind_of_child(FolderKind.BATCH, name)].append(name)
+        return tuple(names[FolderKind.DEVICE]), tuple(names[FolderKind.PROJECT])
+
     def _count_from_publish(self, plan: ArchivePlan) -> int:
+        devices, _ = self._told_apart(plan)
         count = 0
         for move in plan.moves + plan.already_there:
-            _year, _batch, _device, *below = move.source.relative_to(
+            _year, _batch, name, *below = move.source.relative_to(
                 self.darkroom.root
             ).parts
-            count += len(below) > 1 and is_publish_name(below[0])
+            count += len(below) > 1 and is_publish_name(below[0]) and name in devices
         return count
 
     def _remove_emptied(self, plan: ArchivePlan, run_log: RunLogger) -> list[Path]:
         """Remove what the run emptied; the empty folders that had to stay."""
         kept: list[Path] = []
-        for folder in plan.folders:
-            kept += self.transfer.remove_empty_folders(self._on_disk(folder), run_log)
+        for part in plan.parts:
+            kept += self.transfer.remove_empty_folders(self._on_disk(part), run_log)
         batch = self.darkroom.on_disk(DarkroomPath(PurePosixPath(*plan.path.parts[:2])))
         for above in (batch, batch.parent):
             # Asked first, as the transfer would also remove empty folders in
-            # it, and those are other devices'.
+            # it, and those are not ours to remove.
             if not _holds_nothing(above):
                 break
             kept += self.transfer.remove_empty_folders(above, run_log)
@@ -340,23 +358,23 @@ class Archiving:
         if is_batch:
             batch = self.darkroom.batch_at(path)
             self.darkroom.require_folder(path)
-            folders = tuple(map(WorkFolder, self.darkroom.device_folders_at(path)))
+            parts = self.darkroom.parts_at(path)
             archive_path = self.archive.path_for_batch(batch)
         else:
-            folders = (self.darkroom.work_folder_at(path),)
+            parts = (self.darkroom.part_at(path),)
             self.darkroom.require_folder(path)
-            archive_path = self.archive.path_for(folders[0])
+            archive_path = self.archive.path_for(parts[0])
         require_reachable("archive", self.archive.root)
         require_apart_from_darkroom("archive", self.archive.root, self.darkroom.root)
         planner = _Planner(self.darkroom, self.archive.root)
-        for folder in folders:
-            source = self._on_disk(folder)
-            place = self.archive.path_for(folder).relative_to(self.archive.root)
+        for part in parts:
+            source = self._on_disk(part)
+            place = self.archive.path_for(part).relative_to(self.archive.root)
             for leaf in _leaves(source):
                 planner.place(leaf, place.parts + leaf.relative_to(source).parts)
         return ArchivePlan(
             path=path,
-            folders=folders,
+            parts=parts,
             archive_path=archive_path,
             moves=tuple(planner.moves),
             already_there=tuple(planner.already_there),
@@ -367,9 +385,9 @@ class Archiving:
             left_alone=tuple(without_device(self.darkroom, path)) if is_batch else (),
         )
 
-    def _on_disk(self, folder: WorkFolder) -> Path:
-        device_folder = self.darkroom.path_for_device(folder.device_folder)
-        return self.darkroom.on_disk(DarkroomPath(device_folder / folder.subfolder))
+    def _on_disk(self, part: BatchPart) -> Path:
+        batch = self.darkroom.path_for(part.batch)
+        return self.darkroom.on_disk(DarkroomPath(batch / part.inside))
 
     def _nearest_above(self, path: DarkroomPath) -> DarkroomPath:
         """The nearest folder above *path* that is still there."""

@@ -391,7 +391,7 @@ def test_a_wrong_device_is_a_problem_and_hides_no_other(
     assert not config.exists()
 
 
-def test_a_wrong_device_written_by_hand_does_not_stop_the_app(
+def test_a_wrong_device_written_by_hand_stops_the_app(
     setting_up: SettingUp, config: Path, texts: SettingTexts
 ) -> None:
     setting_up.save_texts(texts)
@@ -399,8 +399,10 @@ def test_a_wrong_device_written_by_hand_does_not_stop_the_app(
 
     state = setting_up.state()
 
-    assert state.ready
-    assert list(state.warnings) == ["devices"]
+    # Without the names, other folders would be taken for a device's.
+    assert not state.ready
+    assert list(state.problems) == ["devices"]
+    assert setting_up.to_edit().texts.devices == "Camera, a:b"
 
 
 def test_devices_written_as_a_list_are_not_saved_with_its_brackets(

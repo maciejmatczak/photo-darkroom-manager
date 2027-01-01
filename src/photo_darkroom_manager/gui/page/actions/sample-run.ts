@@ -127,6 +127,7 @@ export const sampleArchivePreview = (
 ): ArchivePreview => ({
   path: WALK,
   devices: ["Camera"],
+  project_folders: [],
   archive_path: "A:/2026/2026-10 Walk/Camera",
   files: 150,
   already_there: 0,

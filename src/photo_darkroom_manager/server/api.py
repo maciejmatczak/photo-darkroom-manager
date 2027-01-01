@@ -227,6 +227,7 @@ class NewBatchPreviewReply:
     devices: tuple[str, ...]
     adds: tuple[str, ...]
     new_devices: tuple[str, ...]
+    joins_settings: tuple[str, ...]
     fingerprint: Fingerprint
 
 
@@ -535,6 +536,7 @@ def create_api(
             preview.devices,
             preview.adds,
             preview.new_devices,
+            preview.joins_settings,
             preview.fingerprint,
         )
 
@@ -548,7 +550,19 @@ def create_api(
                 tree,
                 lambda: starting.run(request.devices, date, request.title, agreed),
             )
+            if report.joins_settings:
+                _add_devices(report.joins_settings)
         return NewBatchReply(report.path, report.new_batch, report.added)
+
+    def _add_devices(devices: tuple[str, ...]) -> None:
+        """Store new devices, and have the next request know them."""
+        try:
+            changed = current_core.setup.add_devices(devices)
+        except OSError as error:
+            raise _SettingsNotWritten(error.strerror or str(error)) from error
+        settings = current_core.setup.current()
+        if changed and settings is not None:
+            current_core.renew(settings.darkroom)
 
     @api.post("/api/rename/preview", responses={409: {"model": RefusalReply}})
     def preview_rename(request: RenameRequest) -> RenamePreviewReply:

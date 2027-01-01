@@ -33,6 +33,7 @@ const MATCHES: Record<Filter, (folder: FolderWithActions) => boolean> = {
 const FOUND_BY_SEARCH: ReadonlySet<FolderKind> = new Set<FolderKind>([
   "batch",
   "device",
+  "project",
   "unrecognised",
 ]);
 
@@ -60,7 +61,7 @@ export function treeRows(darkroom: FolderWithActions, view: View): Row[] {
 
   const named = (folder: FolderWithActions) =>
     folder.name.toLowerCase().includes(needle);
-  // A search finds batches, devices and folders that are not one. A device is
+  // A search finds batches and all that is in one. A device is
   // also found by its batch's name, as a filter may keep only some of them.
   const matches = (folder: FolderWithActions, inNamedBatch: boolean) =>
     (criteria.filter === null

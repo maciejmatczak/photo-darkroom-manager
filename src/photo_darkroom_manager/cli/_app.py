@@ -39,8 +39,8 @@ from photo_darkroom_manager.core import (
     DarkroomPath,
     DeviceNames,
     Fingerprint,
-    InvalidName,
     NameChange,
+    NewBatchReport,
     NoSuchFolder,
     NotReady,
     PlanChanged,
@@ -392,10 +392,8 @@ def _parsed(key: str, text: str, cwd: Path) -> object:
         return None
     if key == "devices":
         devices = DeviceNames(text.strip())
-        try:
-            _ = devices.names
-        except InvalidName as wrong:
-            raise CliError(EXIT_REFUSED, "invalid_value", f"{key}: {wrong}") from None
+        if wrong := devices.problem():
+            raise CliError(EXIT_REFUSED, "invalid_value", f"{key}: {wrong}")
         return devices
     return CommandTemplate(text)
 
@@ -665,6 +663,8 @@ def _planned(ctx: _Context) -> Reply:
     try:
         with stop_on_interrupt(watch):
             report = spec.run(core, request, agreed, choice, watch)
+        if isinstance(report, NewBatchReport) and report.joins_settings:
+            ctx.setup.add_devices(report.joins_settings)
     except PlanChanged:
         return _refused(
             data,

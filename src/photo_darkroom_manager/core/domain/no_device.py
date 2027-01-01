@@ -2,15 +2,16 @@
 
 An action on a whole batch works on its device folders. Files directly in the
 batch, and the darkroom's own folders (``PHOTOS``, ``VIDEOS``, ``PUBLISH``)
-when they are there instead of in a device's folder, are left to the user.
+when they are there instead of in a device's folder, are left to the user. A project
+folder is where it belongs, so it is not among them.
 
-Promises: it changes nothing, and names all of it: a batch whose device
-folders are done and for which this is empty has nothing else in it.
+Promises: it changes nothing, and names all of it: a batch whose device and
+project folders are done and for which this is empty has nothing else in it.
 """
 
 from __future__ import annotations
 
-from photo_darkroom_manager.core.domain.darkroom import Darkroom, kind_of_child
+from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.runs import LeftAlone
@@ -30,7 +31,10 @@ def without_device(darkroom: Darkroom, batch: DarkroomPath) -> list[LeftAlone]:
     for entry in sorted(darkroom.on_disk(batch).iterdir()):
         if not entry.is_dir():
             files += 1
-        elif kind_of_child(FolderKind.BATCH, entry.name) is not FolderKind.DEVICE:
+        elif (
+            darkroom.kind_of_child(FolderKind.BATCH, entry.name)
+            is FolderKind.UNRECOGNISED
+        ):
             folders.append(
                 LeftAlone(
                     DarkroomPath(batch / entry.name),

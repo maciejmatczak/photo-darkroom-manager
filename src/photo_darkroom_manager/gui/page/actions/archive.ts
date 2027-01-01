@@ -28,8 +28,9 @@ export function previewWords(
   const start = moving ? `Archive ${files(moving)}` : null;
 
   const notes = [];
-  if (preview.devices.length > 1) {
-    notes.push(`The folders of ${preview.devices.join(", ")} move together.`);
+  const together = [...preview.devices, ...preview.project_folders];
+  if (together.length > 1) {
+    notes.push(`The folders ${together.join(", ")} move together.`);
   }
   if (already_there) {
     notes.push(

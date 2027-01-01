@@ -21,7 +21,7 @@ export const FOLDER_HINTS: Record<FolderField, string> = {
 
 export const DEVICES_HINT =
   "Names with commas between them, like Camera, Phone. The first is your " +
-  "main device.";
+  "main device. Any other folder in a batch is kept and archived, never tidied.";
 
 export const COMMAND_HINT = "Leave it empty to hide the button.";
 

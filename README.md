@@ -52,7 +52,14 @@ first photo.
 
 A **batch** is the dated folder of one event. In it, each device has a folder
 of its own, where the work is done. Tidy, publish and archive work on one
-device, or on the whole batch for all its devices. The actions are:
+device, or on the whole batch for all its devices.
+
+Say what your devices are in the settings ("Your devices"). Any other folder in
+a batch, like `Resolve` for a video project, is then a **project folder**: the
+app shows and archives it, and never tidies or publishes what is in it. Until
+you name your devices, every folder in a batch is taken for a device's.
+
+The actions are:
 
 | Action | What it does |
 | --- | --- |

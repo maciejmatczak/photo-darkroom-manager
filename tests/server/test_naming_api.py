@@ -1,8 +1,12 @@
 """Starting and renaming a batch through the server."""
 
 import os
+from dataclasses import replace
 
 import pytest
+
+from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 
 WALK = "2026/2026-10 Walk"
 NEW = "/api/new-batch/preview"
@@ -172,3 +176,33 @@ def test_a_folder_the_system_keeps_is_said(client, walk, monkeypatch):
     assert answer.json()["kind"] == "FolderNotChanged"
     assert walk.is_dir()
     assert not walk.parents[1].joinpath("2027").exists()
+
+
+def test_a_new_device_joins_the_settings_and_is_known_at_once(
+    client, set_up, darkroom_root, config_dir
+):
+    for device in ("Camera", "Phone"):
+        (darkroom_root / WALK / device).mkdir(parents=True)
+    setup = open_setup(config_dir)
+    settings = setup.current()
+    assert settings is not None
+    setup.store(replace(settings, devices=DeviceNames("Camera")))
+    body = new_batch("Drone")
+    preview = client.post(NEW, body).json()
+    assert preview["joins_settings"] == ["Drone"]
+
+    client.post("/api/new-batch/create", body | {"fingerprint": preview["fingerprint"]})
+
+    stored = setup.current()
+    assert stored is not None and stored.devices == DeviceNames("Camera, Drone")
+    (year,) = client.get("/api/darkroom/kept").json()["children"]
+    kinds = {
+        child["path"]: child["kind"]
+        for batch in year["children"]
+        for child in batch["children"]
+    }
+    assert kinds == {
+        f"{WALK}/Camera": "device",
+        f"{WALK}/Phone": "project",
+        "2026/2026-11 Forest/Drone": "device",
+    }

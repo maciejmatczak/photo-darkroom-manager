@@ -232,6 +232,12 @@ def _devices(p: PublishPreview | ArchivePreview) -> list[str]:
     return [f"Devices: {', '.join(p.devices)}"] if len(p.devices) > 1 else []
 
 
+def _project_folders(p: ArchivePreview) -> list[str]:
+    if not p.project_folders:
+        return []
+    return [f"Project folders: {', '.join(p.project_folders)}"]
+
+
 def _left_alone(p: TidyPreview | PublishPreview | ArchivePreview) -> list[str]:
     return _list(
         "Left alone",
@@ -278,6 +284,7 @@ def _archive_text(p: ArchivePreview) -> list[str]:
             f"there, {len(p.clashes)} clashes, {len(p.blockers)} blocked",
             f"To:   {p.archive_path}",
             *_devices(p),
+            *_project_folders(p),
         ]
     if p.from_publish:
         head.append(
@@ -310,7 +317,9 @@ def _new_batch_text(p: NewBatchPreview) -> list[str]:
         else f"Add to batch {shown(p.path)}",
         f"Devices: {', '.join(p.adds)}",
     ]
-    if p.new_devices:
+    if p.joins_settings:
+        lines.append(f"Added to your devices: {', '.join(p.joins_settings)}")
+    elif p.new_devices:
         lines.append(f"Not in any batch yet: {', '.join(p.new_devices)}")
     return lines
 

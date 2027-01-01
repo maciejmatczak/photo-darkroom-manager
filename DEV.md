@@ -88,12 +88,13 @@ uv run darkroom status
 
 The three folders must exist. Use throwaway ones: see below.
 
-The first `config set` must give all three areas together; later ones can
-change any setting alone. `config list` shows every setting and
-`config get KEY` one value. The settings are `darkroom`, `showroom`,
-`archive`, `devices`, `cull_command`, `edit_command` and `transfer`. `devices`
-is one line of names, like `"Camera, Phone"`, the main one first; an empty
-value, as for a command, removes the setting. For `transfer`, only `builtin`
+The first `config set` must give all three areas together; later ones can change
+any setting alone. `config list` shows every setting and `config get KEY` one
+value. The settings are `darkroom`, `showroom`, `archive`, `devices`,
+`cull_command`, `edit_command` and `transfer`. `devices` is one line of names,
+like `"Camera, Phone"`, the main one first; an empty value, as for a command,
+removes the setting. The names decide which folders in a batch are a device's: a
+wrong one in the file means the app is not ready. For `transfer`, only `builtin`
 works until the rclone adapter exists: `config set` refuses `rclone`, and
 `status` reports a settings file that already has it. `config set` is refused
 while a run goes on. It replaces the file in one step, and keeps a copy of a
@@ -150,6 +151,11 @@ Publishing a batch leaves files alone when two devices' `PUBLISH` hold the same
 name; publish the devices one by one to settle it. Archiving also removes the
 batch, and then the year, when nothing at all is left in it. Another device's
 folder stays, even an empty one.
+
+With `devices` set, any other folder in a batch is a project folder: `open` and
+`archive` take it, every other command refuses it, and one on the whole batch
+only archives it. `new-batch` with a device that is not in `devices` adds it
+there, after the question.
 
 ### Targets
 

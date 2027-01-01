@@ -46,6 +46,7 @@ def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePrev
     return ArchivePreview(
         path=CAMERA,
         devices=("Camera",),
+        project_folders=(),
         archive_path=ARCHIVE,
         files=files,
         already_there=0,
@@ -167,6 +168,7 @@ _PREVIEWS = [
             ("Camera", "Drone"),
             ("Camera", "Drone"),
             ("Drone",),
+            (),
             FP,
             True,
         ),
@@ -193,12 +195,14 @@ def test_a_new_batch_names_its_devices_and_the_new_ones() -> None:
 
 def test_a_batch_that_exists_is_added_to_or_left() -> None:
     added = NewBatchPreview(
-        WALK, _BATCH_NOW, False, ("Camera", "Phone"), ("Phone",), (), FP, True
+        WALK, _BATCH_NOW, False, ("Camera", "Phone"), ("Phone",), (), (), FP, True
     )
     text = _render.preview_text(added, None)
     assert text.startswith(f"Add to batch {WALK}")
     assert "Devices: Phone" in text
-    nothing = NewBatchPreview(WALK, _BATCH_NOW, False, ("Camera",), (), (), FP, False)
+    nothing = NewBatchPreview(
+        WALK, _BATCH_NOW, False, ("Camera",), (), (), (), FP, False
+    )
     assert _render.preview_text(nothing, None).startswith("No change")
 
 
@@ -241,8 +245,8 @@ def test_each_report_speaks_its_own_terms() -> None:
     publish = PublishReport(CAMERA, Path("/show"), 2, 1, (), 0, 0, None, (), None, ())
     rename = RenameReport(WALK, DarkroomPath(WALK.parent / "x"), ())
     unchanged = RenameReport(WALK, WALK, ())
-    created = NewBatchReport(WALK, True, ("Camera",), ())
-    added = NewBatchReport(WALK, False, ("Phone",), ())
+    created = NewBatchReport(WALK, True, ("Camera",), (), ())
+    added = NewBatchReport(WALK, False, ("Phone",), (), ())
     assert _render.report_text("ok", tidy).startswith(
         f"ok: Tidied {CAMERA}: 2 photos, 1 video moved (5 files)"
     )

@@ -1,6 +1,7 @@
 """The settings screen in a browser: the first set up, one bad value among good
 ones, another darkroom, a command taken away, and leaving with typed text."""
 
+import re
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -310,3 +311,41 @@ def test_settings_asked_for_during_a_refresh_still_open(
 
     expect(page.get_by_role("heading", name="Settings", exact=True)).to_be_visible()
     expect(field(page, "Darkroom")).to_be_visible()
+
+
+@pytest.mark.parametrize("stored", [SET_UP])
+def test_naming_the_devices_makes_any_other_folder_a_project_folder(
+    page: Page, camera: Path, config: Path
+) -> None:
+    clip = camera.parent / "Resolve" / "Cache" / "clip.mp4"
+    clip.parent.mkdir(parents=True)
+    clip.write_text("clip")
+    page.get_by_role("button", name="Refresh").click()
+
+    def button(action: str, folder: str):
+        name = re.compile(f"^{action} {NAME} . {folder}")
+        return page.get_by_role("button", name=name)
+
+    expect(button("Tidy", "Resolve")).to_be_visible()
+
+    open_settings(page)
+    field(page, "Your devices").fill("Camera")
+    save(page)
+
+    expect(button("Tidy", "Resolve")).to_have_count(0)
+    expect(button("Archive", "Resolve")).to_be_visible()
+    expect(button("Tidy", "Camera")).to_be_visible()
+
+    page.get_by_role("button", name="New batch", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("button", name="Another").click()
+    dialog.get_by_role("textbox", name="Device").fill("Drone")
+    expect(dialog.get_by_text("Drone is added to your devices")).to_be_visible()
+    dialog.get_by_role("button", name="Create batch").click()
+
+    expect(dialog).to_be_hidden()
+    expect(
+        page.get_by_role("button", name=re.compile("^Tidy .* Drone"))
+    ).to_be_visible()
+    assert settings_in(config)["devices"] == "Camera, Drone"
+    assert clip.read_text() == "clip"

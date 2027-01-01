@@ -132,3 +132,20 @@ test("a batch says what lies in no device's folder", () => {
 test("the devices are those of every batch, each once", () => {
   expect(devicesOf(sampleDarkroom)).toEqual(["Camera", "Phone"]);
 });
+
+test("a project folder is only opened and archived, and is no device", () => {
+  const walk = "2026/2026-10 Walk";
+  const resolve = folder(`${walk}/Resolve`, "project", { videos: 2 });
+  const batch = folder(walk, "batch", {}, [
+    folder(`${walk}/Camera`, "device"),
+    resolve,
+  ]);
+  const { darkroom, showroom, archive } = rowButtons(resolve);
+
+  expect(
+    [...darkroom, ...showroom, ...archive].map((button) => button?.action),
+  ).toEqual(["open", "archive"]);
+  expect(devicesOf(batch)).toEqual(["Camera"]);
+  expect(batch.total?.videos).toBe(2);
+  expect(looseWords(batch)).toBe("");
+});

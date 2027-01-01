@@ -135,10 +135,10 @@ class Whereabouts:
 
     def _kept(self, path: DarkroomPath, kept: _AreaSearch) -> AreaFolder:
         try:
-            folder = self._darkroom.work_folder_at(path)
+            part = self._darkroom.part_at(path)
         except NotADeviceFolder as refusal:
             return AreaFolder(None, str(refusal))
-        return kept.look_for(self._archive.path_for(folder))
+        return kept.look_for(self._archive.path_for(part))
 
 
 class _AreaSearch:

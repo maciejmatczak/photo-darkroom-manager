@@ -32,8 +32,9 @@ every action needed a selection first.
 
 ## The tree
 
-One row per folder: year, batch, device, and the folders in a device's folder.
-A batch holds the name of the event; the work is done in its devices' folders.
+One row per folder: year, batch, device or project folder, and the folders in a
+device's folder.
+A batch holds the name; the work is done in its devices' folders.
 
 | Part of the row | Shows |
 | --- | --- |
@@ -41,7 +42,7 @@ A batch holds the name of the event; the work is done in its devices' folders.
 | Counts | Photos, videos and other files, in it and below it, `PUBLISH` left out; the photos' tooltip says how many sidecars come along. For a batch, a bar with its size next to the biggest batch |
 | Darkroom | Batch: open, rename, tidy. Device and below: open, tidy, cull, edit |
 | Showroom | Batch: publish, open the album. Device: publish |
-| Archive | Batch, device and below: archive. A batch and a device also open their archive folder |
+| Archive | Batch, project folder, device and below: archive. A batch and a device also open their archive folder |
 
 - Which buttons a row has comes from `core.overview.actions`. Cull and edit
   are left out when their command is not set.
@@ -52,9 +53,13 @@ A batch holds the name of the event; the work is done in its devices' folders.
   settings and new batch.
 - **Filters:** untidy, to publish, not recognised. Each has the number of
   device folders, or of folders not recognised, that it finds. A search by name
-  finds batches and devices. A filter hides rows; it never moves them.
+  finds batches and the folders in them. A filter hides rows; it never moves
+  them.
 - Years and batches start open, devices closed. A folder stays open or closed
   when a part of the tree is read again. This is not kept between starts.
+- **A project folder**, one in a batch that is none of the user's devices, has
+  an icon of its own, the counts of all it holds, and only open and archive. It
+  cannot be opened up in the tree.
 - **A folder that is not recognised** stays in its place, marked, with what is
   wrong and only the open button: one that is not a year, not a batch, or a
   `PHOTOS`, `VIDEOS` or `PUBLISH` directly in a batch. It has no counts: the
@@ -65,10 +70,10 @@ A batch holds the name of the event; the work is done in its devices' folders.
 ## One batch
 
 The same information and buttons as its row, larger: counts, the three
-sections with a line of text each, and its devices as tree rows, to work on one
-device alone. The archive section says so when a
-`PUBLISH` still holds files. Back (the button, Escape or the mouse's back
-button) returns to the tree as it was left.
+sections with a line of text each, and its folders as tree rows, to work on one
+device alone. The archive section says so when a `PUBLISH` still holds files.
+Back (the button, Escape or the mouse's back button) returns to the tree as it
+was left.
 
 ## Opening the album and the archive folder
 
@@ -117,10 +122,11 @@ there, and the other devices that the batch has in the darkroom, as they share
 the album. **Archive's preview** says above the main button when `PUBLISH` still
 holds files: they go to the archive, not to the showroom.
 
-**For a whole batch** both previews name the devices, and files are shown with
+**For a whole batch** both previews name the devices, archive's also the project
+folders, and files are shown with
 the device they are in. Left alone are two devices' files with one name in
 `PUBLISH`, which are published from one device at a time, and for archive
-whatever is in the batch but in no device's folder.
+whatever is in the batch but in no folder that it archives.
 
 **After archiving a device** from its batch's page, you are on that page again,
 with the line at the bottom. When nothing at all is left in the batch it is
@@ -160,7 +166,8 @@ and its button is the confirmation.
   is only one. The
   date is today's (`YYYY-MM-DD`, or `YYYY-MM` for a month) and the title is
   optional. Under the fields is the path that will be made, and a note when it
-  makes a new device, so that a typing mistake is seen.
+  makes a new device, so that a typing mistake is seen. When the settings name
+  the devices, the new one is added to them, and the note says that.
 - **The name of a batch that exists** is not refused: a note says that the
   device is added to it. When it has that device, the button does nothing and
   says so.
@@ -198,7 +205,8 @@ set up or a required setting has a problem: then there is no Back.
   pressing it shows them all and focuses the first. **Warnings do not**: a
   showroom or archive that is not there now, or a broken command.
 - **Your devices** is one line of names with commas between them, the main
-  device first. It may be empty. A wrong name, or one there twice, is a problem.
+  device first; its hint says what becomes of other folders in a batch. It may
+  be empty. A wrong name, or one there twice, is a problem.
 - **Folders are full paths** (`~` allowed). Quotes around a pasted path and
   outer spaces are dropped.
 - **Looking for the showroom and archive** can take long on a network, so it is

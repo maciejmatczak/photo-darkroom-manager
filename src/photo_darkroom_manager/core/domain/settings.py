@@ -7,8 +7,9 @@ must be a full path (``~`` allowed).
 
 Promises: ``problems`` names every setting that stops the core from
 running and why: areas that are the same folder or inside one another,
-a darkroom that is not a reachable folder, and a transfer the app cannot
-carry out (``unavailable``). An unreachable showroom or
+a darkroom that is not a reachable folder, a transfer the app cannot carry out
+(``unavailable``), and devices that cannot be read: guessing them would work
+in folders that are not a device's. An unreachable showroom or
 archive is not a problem here: only the use cases that need it refuse
 (``AreaUnreachable``).
 
@@ -218,8 +219,9 @@ class Settings:
         cull_command: How to open a folder for culling; ``None``: disabled.
         edit_command: How to open a folder for editing; ``None``: disabled.
         transfer: How files are carried into the showroom and archive.
-        devices: The devices the user has, the main one first; ``None``: not
-            said.
+        devices: The devices the user has, the main one first; they decide
+            which folders in a batch are a device's. ``None``: not said, and
+            every one is.
     """
 
     darkroom: Path
@@ -252,5 +254,8 @@ class Settings:
                 if there
                 else f"folder does not exist: {self.darkroom}"
             )
+        if self.devices is not None and (wrong := self.devices.problem()):
+            found["devices"] = wrong
         found |= self.unavailable()
-        return {name: found[name] for name in (*AREAS, "transfer") if name in found}
+        order = (*AREAS, "devices", "transfer")
+        return {name: found[name] for name in order if name in found}
