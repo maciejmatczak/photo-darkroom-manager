@@ -1,17 +1,22 @@
-"""The darkroom: its layout, ``DEVICE/YEAR/BATCH``, and what is where in it.
+"""The darkroom: its layout, ``YEAR/BATCH/DEVICE``, and what is where in it.
 
 Owns the darkroom's own folder names (``PUBLISH``, ``PHOTOS``,
-``VIDEOS``), what kind each folder is, and the way between a batch and
-its folder, in both directions.
+``VIDEOS``), what kind each folder is, and the way between a batch or a
+device folder and its path, in both directions.
+
+The user's devices decide what a folder directly in a batch is: one named as a
+device is its device folder, any other a project folder, which the app shows
+and archives but never works in. While the user has named no devices, every
+such folder is a device's. One named as the darkroom's own is neither.
 
 Promises: a ``DarkroomPath`` handed out is relative to the darkroom and
 spelled as on disk where the folders exist; a path typed by a client is
 given that spelling by ``spelled_as_on_disk``, which every use case does
 first, so another letter case never reaches an area or a report; its own
 folder names are recognised in any letter case, as Windows treats them; a path
-that is not a batch, or not in one, is refused with ``NotABatch`` and
-never guessed. A batch filed under a year folder other than its date's
-is not a batch.
+that is not a batch is refused with ``NotABatch``, one that is not in a device
+folder with ``NotADeviceFolder``, and never guessed. A batch filed under a
+year folder other than its date's is not a batch.
 Recognising a kind reads nothing; the rest reads folder listings and
 never changes the disk.
 """
@@ -20,7 +25,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path, PurePosixPath
@@ -28,12 +33,18 @@ from pathlib import Path, PurePosixPath
 from photo_darkroom_manager.core.domain.batch import (
     DEVICE_NAME_RULE,
     Batch,
+    DeviceFolder,
     InvalidName,
+    require_device_name,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.refusal import Refusal
-from photo_darkroom_manager.core.filesystem.names import find_same_name, same_name
+from photo_darkroom_manager.core.filesystem.names import (
+    find_same_name,
+    name_key,
+    same_name,
+)
 
 __all__ = [
     "BUCKETS",
@@ -41,38 +52,51 @@ __all__ = [
     "PHOTOS_FOLDER",
     "PUBLISH_FOLDER",
     "VIDEOS_FOLDER",
-    "BatchFolder",
+    "BatchPart",
     "Darkroom",
     "DarkroomPath",
+    "DeviceFolder",
     "InvalidName",
     "LinkedOutside",
     "NameTaken",
     "NoSuchFolder",
     "NotABatch",
+    "NotADeviceFolder",
     "OutsideDarkroom",
-    "folder_kind",
     "is_publish_name",
     "is_reserved_name",
-    "kind_of_child",
     "own_folder_in",
+    "title_of",
 ]
 
 PUBLISH_FOLDER = "PUBLISH"
-"""In a batch: the edits ready for the showroom."""
+"""In a device folder: the edits ready for the showroom."""
 PHOTOS_FOLDER = "PHOTOS"
 VIDEOS_FOLDER = "VIDEOS"
 BUCKETS = (PHOTOS_FOLDER, VIDEOS_FOLDER)
-"""Where tidy sorts photos and videos, in any folder of a batch."""
+"""Where tidy sorts photos and videos, in any folder of a device."""
 
 _BATCH_START = re.compile(r"^\d{4}-\d{2}")
 """Enough of a name to show a folder as a batch; ``batch_at`` reads it all."""
 
 
 class NotABatch(Refusal):
-    """The path is not a batch, or not a folder in one; nothing changed."""
+    """The path is not a batch; nothing changed."""
 
     def __init__(self, path: DarkroomPath, reason: str) -> None:
         super().__init__(f"not a batch: {path.as_posix() or '.'}: {reason}")
+        self.path = path
+        self.reason = reason
+
+
+class NotADeviceFolder(Refusal):
+    """The path is not a device's folder in a batch, or not in one where that
+    would do; nothing changed."""
+
+    def __init__(self, path: DarkroomPath, reason: str) -> None:
+        super().__init__(
+            f"not a device's folder in a batch: {path.as_posix() or '.'}: {reason}"
+        )
         self.path = path
         self.reason = reason
 
@@ -81,15 +105,15 @@ class NameTaken(Refusal):
     """A folder or file already has the name a batch needs; nothing changed.
 
     Args:
-        path: Where the batch, or a folder above it, would be.
+        path: Where the batch, or the year or a device folder, would be.
         taken_by: What is there already.
     """
 
     def __init__(self, path: DarkroomPath, taken_by: DarkroomPath) -> None:
-        # Above a batch (device or year) only a file is in the way.
+        # Of a year or a device folder, only a file is in the way.
         super().__init__(
             f"the name is taken: {taken_by.as_posix()} is already there"
-            if len(path.parts) >= 3
+            if len(path.parts) == 2
             else f"{taken_by.as_posix()} is a file, and a folder must go there"
         )
         self.path = path
@@ -124,16 +148,17 @@ class OutsideDarkroom(ValueError):
 
 
 @dataclass(frozen=True)
-class BatchFolder:
-    """A folder in a batch: the batch, and the path below it.
+class BatchPart:
+    """A folder in a batch which can leave it: a device folder, a project
+    folder, or a folder in one of them.
 
     Args:
-        batch: The batch the folder is in.
-        subfolder: The folder's path inside the batch; empty for the batch.
+        batch: The batch it is in.
+        inside: The path inside the batch, at least one folder.
     """
 
     batch: Batch
-    subfolder: PurePosixPath = PurePosixPath()
+    inside: PurePosixPath
 
 
 def is_reserved_name(name: str) -> bool:
@@ -155,33 +180,10 @@ def own_folder_in(parent: Path, own_name: str) -> Path:
     return parent / (find_same_name(_folder_names(parent), own_name) or own_name)
 
 
-def kind_of_child(parent: FolderKind, name: str) -> FolderKind:
-    """The kind of a folder called *name* inside a folder of kind *parent*."""
-    if parent is FolderKind.DARKROOM:
-        return FolderKind.DEVICE
-    if parent is FolderKind.DEVICE:
-        is_year = name.isdigit() and len(name) == 4
-        return FolderKind.YEAR if is_year else FolderKind.UNRECOGNISED
-    if parent is FolderKind.YEAR:
-        is_batch = _BATCH_START.match(name) is not None
-        return FolderKind.BATCH if is_batch else FolderKind.UNRECOGNISED
-    if parent is FolderKind.UNRECOGNISED:
-        return FolderKind.UNRECOGNISED
-    if parent is FolderKind.BATCH and is_publish_name(name):
-        return FolderKind.PUBLISH
-    if parent in (FolderKind.BATCH, FolderKind.SUBFOLDER) and any(
-        same_name(name, bucket) for bucket in BUCKETS
-    ):
-        return FolderKind.BUCKET
-    return FolderKind.SUBFOLDER
-
-
-def folder_kind(path: DarkroomPath) -> FolderKind:
-    """The kind of the folder at *path*, from its path alone."""
-    kind = FolderKind.DARKROOM
-    for name in path.parts:
-        kind = kind_of_child(kind, name)
-    return kind
+def title_of(path: DarkroomPath) -> str:
+    """What to call the folder at *path* where it stands alone: its name, and
+    for a folder in a batch the batch first (``2026-10 Walk / Camera``)."""
+    return " / ".join(path.parts[1:]) if len(path.parts) > 2 else path.name
 
 
 def _folder_names(folder: Path) -> list[str]:
@@ -196,10 +198,49 @@ class Darkroom:
 
     Args:
         root: The darkroom's folder, a full path.
+        devices: The names of the user's devices; none: every folder in a
+            batch is a device's.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, devices: Iterable[str] = ()) -> None:
         self.root = root
+        self.devices = tuple(devices)
+        self._device_keys = frozenset(map(name_key, self.devices))
+
+    def kind_of(self, path: DarkroomPath) -> FolderKind:
+        """The kind of the folder at *path*, from its path alone."""
+        kind = FolderKind.DARKROOM
+        for name in path.parts:
+            kind = self.kind_of_child(kind, name)
+        return kind
+
+    def kind_of_child(self, parent: FolderKind, name: str) -> FolderKind:
+        """The kind of a folder called *name* inside a folder of kind *parent*."""
+        if parent is FolderKind.DARKROOM:
+            is_year = name.isdigit() and len(name) == 4
+            return FolderKind.YEAR if is_year else FolderKind.UNRECOGNISED
+        if parent is FolderKind.YEAR:
+            is_batch = _BATCH_START.match(name) is not None
+            return FolderKind.BATCH if is_batch else FolderKind.UNRECOGNISED
+        if parent is FolderKind.BATCH:
+            return self._kind_in_batch(name)
+        if parent in (FolderKind.UNRECOGNISED, FolderKind.PROJECT):
+            return parent
+        if parent is FolderKind.DEVICE and is_publish_name(name):
+            return FolderKind.PUBLISH
+        if parent in (FolderKind.DEVICE, FolderKind.SUBFOLDER) and any(
+            same_name(name, bucket) for bucket in BUCKETS
+        ):
+            return FolderKind.BUCKET
+        return FolderKind.SUBFOLDER
+
+    def _kind_in_batch(self, name: str) -> FolderKind:
+        if is_reserved_name(name):
+            # It belongs in a device folder, not beside one.
+            return FolderKind.UNRECOGNISED
+        if self._device_keys and name_key(name) not in self._device_keys:
+            return FolderKind.PROJECT
+        return FolderKind.DEVICE
 
     def on_disk(self, path: DarkroomPath) -> Path:
         """The full path of *path*.
@@ -246,17 +287,24 @@ class Darkroom:
         return folder
 
     def batch_folders(self) -> list[DarkroomPath]:
-        """Every folder shown as a batch (``DEVICE/YEAR/BATCH``), by path;
+        """Every folder shown as a batch (``YEAR/BATCH``), by path;
         ``batch_at`` says whether its name is a batch's."""
         found: list[DarkroomPath] = []
-        for device in sorted(_folder_names(self.root)):
-            for year in sorted(_folder_names(self.root / device)):
-                if kind_of_child(FolderKind.DEVICE, year) is not FolderKind.YEAR:
-                    continue
-                for name in sorted(_folder_names(self.root / device / year)):
-                    if kind_of_child(FolderKind.YEAR, name) is FolderKind.BATCH:
-                        found.append(DarkroomPath(PurePosixPath(device, year, name)))
+        for year in sorted(_folder_names(self.root)):
+            if self.kind_of_child(FolderKind.DARKROOM, year) is not FolderKind.YEAR:
+                continue
+            for name in sorted(_folder_names(self.root / year)):
+                if self.kind_of_child(FolderKind.YEAR, name) is FolderKind.BATCH:
+                    found.append(DarkroomPath(PurePosixPath(year, name)))
         return found
+
+    def devices_in(self, batch: DarkroomPath) -> list[str]:
+        """The devices with a folder in the batch at *batch*, by name."""
+        return [
+            name
+            for name in sorted(_folder_names(self.on_disk(batch)))
+            if self.kind_of_child(FolderKind.BATCH, name) is FolderKind.DEVICE
+        ]
 
     def require_inside(self, path: DarkroomPath) -> None:
         """Refuse *path* when a folder on the way is a link leading out of
@@ -302,56 +350,144 @@ class Darkroom:
         below = PurePosixPath(*path_parts[len(root_parts) :])
         return self._spelled(DarkroomPath(below), names_in)
 
-    def folder_at(self, path: DarkroomPath) -> BatchFolder:
-        """The batch folder at *path*: a batch, or a folder in one.
-
-        Raises:
-            NotABatch: *path* is above a batch, its batch's name is not a
-                batch name, or the batch sits under another year than its
-                date's.
-        """
-        if len(path.parts) < 3:
-            raise NotABatch(path, "a batch is DEVICE/YEAR/BATCH")
-        device, year, name, *below = path.parts
-        try:
-            batch = Batch.named(device, name)
-        except InvalidName as error:
-            raise NotABatch(path, str(error)) from None
-        if batch.year != year:
-            raise NotABatch(path, f"a batch of {batch.year} is filed under {year}")
-        return BatchFolder(batch, PurePosixPath(*below))
-
     def batch_at(self, path: DarkroomPath) -> Batch:
         """The batch at *path*.
 
         Raises:
-            NotABatch: As ``folder_at``, or *path* is a folder in a batch.
+            NotABatch: *path* is above a batch or in one, its name is not a
+                batch's, or it sits under another year than its date's.
         """
-        folder = self.folder_at(path)
-        if folder.subfolder.parts:
+        if len(path.parts) > 2:
             raise NotABatch(path, "a folder in a batch, not the batch")
-        return folder.batch
+        return self.batch_of(path)
+
+    def batch_of(self, path: DarkroomPath) -> Batch:
+        """The batch that *path* is, or is in.
+
+        Raises:
+            NotABatch: As ``batch_at``, but a folder in a batch is fine.
+        """
+        if len(path.parts) < 2:
+            raise NotABatch(path, "a batch is YEAR/BATCH")
+        year, name = path.parts[:2]
+        try:
+            batch = Batch.named(name)
+        except InvalidName as error:
+            raise NotABatch(path, str(error)) from None
+        if batch.year != year:
+            raise NotABatch(path, f"a batch of {batch.year} is filed under {year}")
+        return batch
+
+    def part_at(self, path: DarkroomPath) -> BatchPart:
+        """The device folder or project folder at *path*, or the folder in one.
+
+        Raises:
+            NotABatch: The folder that should be the batch is not one.
+            NotADeviceFolder: *path* is a batch or above one, or the folder
+                in the batch is one of the darkroom's own, or cannot be a
+                device's by its name.
+        """
+        if len(path.parts) < 3:
+            raise NotADeviceFolder(path, "a device's folder is YEAR/BATCH/DEVICE")
+        batch = self.batch_of(path)
+        name = path.parts[2]
+        kind = self.kind_of_child(FolderKind.BATCH, name)
+        if kind is FolderKind.UNRECOGNISED:
+            raise NotADeviceFolder(path, f"{name} belongs in a device's folder")
+        if kind is FolderKind.DEVICE:
+            try:
+                require_device_name(name)
+            except InvalidName as error:
+                raise NotADeviceFolder(path, str(error)) from None
+        return BatchPart(batch, PurePosixPath(*path.parts[2:]))
+
+    def parts_at(self, path: DarkroomPath) -> tuple[BatchPart, ...]:
+        """What leaves the darkroom with *path*: every device folder and
+        project folder of the batch there, by name, or the one part *path* is.
+
+        Raises:
+            NotABatch: *path* is above a batch, or its batch is not one.
+            NotADeviceFolder: As ``part_at``.
+        """
+        if len(path.parts) > 2:
+            return (self.part_at(path),)
+        self.batch_at(path)
+        return tuple(
+            self.part_at(DarkroomPath(path / name))
+            for name in sorted(_folder_names(self.on_disk(path)))
+            if self.kind_of_child(FolderKind.BATCH, name) is not FolderKind.UNRECOGNISED
+        )
+
+    def refuse_project_folder(self, path: DarkroomPath) -> None:
+        """Refuse *path* when it is a project folder or in one: no work is
+        done there.
+
+        Raises:
+            NotADeviceFolder: It is.
+        """
+        if self.kind_of(path) is FolderKind.PROJECT:
+            raise NotADeviceFolder(path, f"{path.parts[2]} is not one of your devices")
+
+    def device_folder_at(self, path: DarkroomPath) -> DeviceFolder:
+        """The device folder at *path*.
+
+        Raises:
+            NotABatch: As ``part_at``.
+            NotADeviceFolder: As ``part_at``, or *path* is a folder in a
+                device folder, or a project folder.
+        """
+        part = self.part_at(path)
+        self.refuse_project_folder(path)
+        if len(part.inside.parts) > 1:
+            raise NotADeviceFolder(path, "a folder in one, not the device's own")
+        return DeviceFolder(part.batch, part.inside.name)
+
+    def device_folders_at(self, path: DarkroomPath) -> tuple[DeviceFolder, ...]:
+        """The device folders an action on *path* works on: all those of the
+        batch there, by name, or the one device folder that *path* is.
+
+        Raises:
+            NotABatch: *path* is above a batch, or its batch is not one.
+            NotADeviceFolder: *path* is in a device folder, or the name of a
+                folder in the batch cannot be a device's.
+        """
+        if len(path.parts) > 2:
+            return (self.device_folder_at(path),)
+        self.batch_at(path)
+        return tuple(
+            self.device_folder_at(DarkroomPath(path / name))
+            for name in self.devices_in(path)
+        )
 
     def path_for(self, batch: Batch) -> DarkroomPath:
-        """Where *batch* belongs: ``DEVICE/YEAR/BATCH``.
+        """Where *batch* belongs: ``YEAR/BATCH``."""
+        return DarkroomPath(PurePosixPath(batch.year, batch.name))
+
+    def path_for_device(self, folder: DeviceFolder) -> DarkroomPath:
+        """Where *folder* belongs: ``YEAR/BATCH/DEVICE``.
 
         Raises:
             InvalidName: The device has the name of a darkroom folder.
         """
-        if is_reserved_name(batch.device):
+        if is_reserved_name(folder.device):
             raise InvalidName("device", DEVICE_NAME_RULE)
-        return DarkroomPath(PurePosixPath(batch.device, batch.year, batch.name))
+        return DarkroomPath(self.path_for(folder.batch) / folder.device)
 
-    def publish_folder(self, batch: Batch) -> Path:
-        """The full path of *batch*'s ``PUBLISH`` folder, spelled as on disk."""
-        return own_folder_in(self.on_disk(self.path_for(batch)), PUBLISH_FOLDER)
+    def publish_folder(self, folder: DeviceFolder) -> Path:
+        """The full path of *folder*'s ``PUBLISH``, spelled as on disk."""
+        return own_folder_in(self.on_disk(self.path_for_device(folder)), PUBLISH_FOLDER)
 
     def device_named(self, name: str) -> str | None:
-        """The device folder that is the same name as *name*, as spelled on
-        disk; ``None`` when there is none (or several)."""
-        return find_same_name(_folder_names(self.root), name.strip())
+        """The device that is the same name as *name*, as spelled in the newest
+        batch that has it, else as the user named it; ``None`` when it is not
+        one of the user's devices, or, without those, is in no batch."""
+        for batch in reversed(self.batch_folders()):
+            if found := find_same_name(self.devices_in(batch), name.strip()):
+                return found
+        return find_same_name(self.devices, name.strip())
 
-    def new_batch_folders(self, batch: Batch) -> list[Path]:
-        """The folders a new batch gets, full paths: itself and ``PUBLISH``."""
-        folder = self.on_disk(self.path_for(batch))
-        return [folder, folder / PUBLISH_FOLDER]
+    def new_device_folders(self, path: DarkroomPath) -> list[Path]:
+        """The folders a new device folder at *path* gets, full paths: itself
+        and ``PUBLISH``."""
+        folder = self.on_disk(path)
+        return [folder, own_folder_in(folder, PUBLISH_FOLDER)]

@@ -1,31 +1,36 @@
-"""Publishing: carrying a batch's finished edits into the showroom.
+"""Publishing: carrying the finished edits of a batch, or of one device in it,
+into the showroom.
 
 The publish recipe plans the work; this use case shows it as a preview,
 and carries it out when the user agrees, settling clashes as the user
 chose: stop, skip them, or replace the showroom's copy.
 
-Promises: ``prepare`` changes nothing, and refuses a path that is not a
-batch (``NotABatch``) or a showroom that is not reachable
-(``AreaUnreachable``). ``run`` holds the run lock, plans again under it,
-and refuses with ``PlanChanged`` before changing anything when the plan
-is not the one agreed; with clashes and ``STOP`` it moves nothing and
+Promises: ``prepare`` changes nothing, and refuses a path that is not a batch
+or a device folder (``NotABatch``, ``NotADeviceFolder``) or a showroom that is
+not reachable (``AreaUnreachable``). ``run`` holds the run lock, plans again
+under it, and refuses with ``PlanChanged`` before changing anything when the
+plan is not the one agreed; with clashes and ``STOP`` it moves nothing and
 opens no run log. A clash is agreed to with the size and date of both its
-files: a run whose clashing file changed on either side since is refused
-with ``PlanChanged``; one that changes while the run goes on is not
-replaced, and fails (see ``ports/file_transfer.py`` for how far that
-reaches). Files already in the showroom with the same content
-are finished by removing our copy. A report's counts add up to the
-preview's files.
+files: a run whose clashing file changed on either side since is refused with
+``PlanChanged``; one that changes while the run goes on is not replaced, and
+fails (see ``ports/file_transfer.py`` for how far that reaches). Files already
+in the showroom with the same content are finished by removing our copy. A
+report's counts add up to the preview's files.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from photo_darkroom_manager.core.domain.darkroom import Darkroom
+from photo_darkroom_manager.core.domain.darkroom import (
+    Darkroom,
+    is_publish_name,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
+from photo_darkroom_manager.core.domain.folder_view import FolderKind
+from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.publish_recipe import (
     PublishClash,
     PublishPlan,
@@ -61,22 +66,26 @@ ACTION = "publish"
 
 @dataclass(frozen=True)
 class PublishPreview:
-    """What publishing a batch will do, for the user to agree to.
+    """What publishing a batch or a device folder will do, for the user to
+    agree to.
 
     Args:
-        path: The batch, in the darkroom.
+        path: The batch or the device folder, in the darkroom.
+        devices: The devices whose ``PUBLISH`` is published.
         showroom_path: Where its files land, a full path.
         new: Files whose name is free in the showroom.
         already_there: Files the showroom holds with the same content: an
             interrupted earlier run; the run removes our copies.
         clashes: Files whose name the showroom holds with other content;
             replaced only if the user chooses.
-        left_alone: Subfolders of ``PUBLISH``, and same-name pairs in it.
+        left_alone: Subfolders of ``PUBLISH``, files with the same name in
+            it or in another device's, and what has no device.
         fingerprint: The plan's; ``run`` needs it back.
         needs_confirmation: True when anything would move or be replaced.
     """
 
     path: DarkroomPath
+    devices: tuple[str, ...]
     showroom_path: Path
     new: int
     already_there: int
@@ -91,7 +100,7 @@ class PublishReport:
     """What a publish run did.
 
     Args:
-        path: The batch, in the darkroom.
+        path: The batch or the device folder, in the darkroom.
         showroom_path: Where its files landed, a full path.
         published: Files now in the showroom, none replaced.
         replaced: Files that replaced the showroom's copy.
@@ -101,7 +110,7 @@ class PublishReport:
         stopped: Why files were not reached; ``None`` when all were.
         left_alone: The files the preview left alone, again.
         log: This run's record; ``None`` when nothing ran.
-        changed: The folders to read again: the batch.
+        changed: The folders to read again: the folder published.
     """
 
     path: DarkroomPath
@@ -118,10 +127,11 @@ class PublishReport:
 
 
 class Publishing:
-    """Publishes batches of one darkroom to one showroom.
+    """Publishes batches, or single device folders, of one darkroom to one
+    showroom.
 
     Args:
-        darkroom: The darkroom, to recognise batches and name files.
+        darkroom: The darkroom, to recognise device folders and name files.
         showroom: The showroom, to check it is reachable.
         recipe: Plans the work.
         transfer: Moves the files.
@@ -146,10 +156,11 @@ class Publishing:
         self.run_lock = run_lock
 
     def prepare(self, path: DarkroomPath) -> PublishPreview:
-        """What publishing the batch at *path* would do; nothing changes.
+        """What publishing the batch or the device folder at *path* would do;
+        nothing changes.
 
         Raises:
-            NotABatch: *path* is not a batch.
+            NotADeviceFolder, NotABatch: *path* is neither.
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The showroom is not reachable.
             OSError: ``PUBLISH`` or the showroom folder cannot be read.
@@ -158,6 +169,7 @@ class Publishing:
         plan = self._plan(path)
         return PublishPreview(
             path=path,
+            devices=tuple(f.device for f in plan.device_folders),
             showroom_path=plan.showroom_path,
             new=len(plan.new),
             already_there=len(plan.already_there),
@@ -174,11 +186,12 @@ class Publishing:
         choice: StopSkipOrReplace,
         watch: RunWatch,
     ) -> PublishReport:
-        """Publish the batch at *path* as agreed; clashes as *choice* says.
+        """Publish the batch or the device folder at *path* as agreed; clashes
+        as *choice* says.
 
         Raises:
             RunInProgress: Another changing run is going on.
-            NotABatch: *path* is not a batch.
+            NotADeviceFolder, NotABatch: *path* is neither.
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The showroom is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
@@ -227,11 +240,20 @@ class Publishing:
             )
 
     def _plan(self, path: DarkroomPath) -> PublishPlan:
-        batch = self.darkroom.batch_at(path)
+        device_folders = self.darkroom.device_folders_at(path)
         self.darkroom.require_folder(path)
         require_reachable("showroom", self.showroom.root)
         require_apart_from_darkroom("showroom", self.showroom.root, self.darkroom.root)
-        return self.recipe.plan(batch)
+        plan = self.recipe.plan(self.darkroom.batch_of(path), device_folders)
+        if self.darkroom.kind_of(path) is not FolderKind.BATCH:
+            return plan
+        # A PUBLISH directly in the batch would else be passed over in silence.
+        misplaced = tuple(
+            left
+            for left in without_device(self.darkroom, path)
+            if is_publish_name(left.file.name)
+        )
+        return replace(plan, left_alone=plan.left_alone + misplaced)
 
     def _report(
         self,

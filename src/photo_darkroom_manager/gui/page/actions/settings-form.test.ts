@@ -26,6 +26,7 @@ const TEXTS: SettingTexts = {
   cull_command: "",
   edit_command: "",
   transfer: "builtin",
+  devices: "",
 };
 const EMPTY: SettingTexts = {
   ...TEXTS,

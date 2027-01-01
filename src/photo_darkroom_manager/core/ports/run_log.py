@@ -2,7 +2,7 @@
 
 A run log is not the app log: it lives for one run, is handed to whoever
 writes about the run as an argument, and changes no global logging
-config. Its reader is the user, after the run (7d).
+config. Its reader is the user, after the run.
 
 Promises: ``RunLog.start`` opens a new, separate record for each run, so
 two runs at once never write into each other's; every line is kept as

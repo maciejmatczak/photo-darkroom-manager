@@ -4,8 +4,11 @@
 import * as server from "$server/api";
 import type { ArchivePreview, ArchiveRunReply } from "$server/types";
 
+import { listed } from "$tree/folders";
+
 import {
   below,
+  leftAlone,
   errorResult,
   type ChangingAction,
   type Open,
@@ -15,17 +18,32 @@ import {
 } from "./changing";
 import { files, plural } from "./run-words";
 
+/** What is not archived with the folder at a path. */
+export type StaysBehind = (path: string) => string[];
+
+const stayed = (names: string[], stay: [string, string]) =>
+  names.length ? `${listed(names)} ${stay[names.length > 1 ? 1 : 0]}` : "";
+
 export function previewWords(
   preview: ArchivePreview,
   name: string,
+  staying: string[] = [],
 ): PreviewWords {
-  const { path, archive_path, already_there, clashes, blockers } = preview;
+  const { path, archive_path, already_there, clashes, blockers, left_alone } =
+    preview;
   const moving = preview.files + already_there;
   const clashing = clashes.length;
   const blocked = blockers.reduce((sum, b) => sum + b.holds_back, 0);
   const start = moving ? `Archive ${files(moving)}` : null;
 
   const notes = [];
+  const together = [...preview.devices, ...preview.project_folders];
+  if (together.length > 1) {
+    notes.push(`The folders ${together.join(", ")} move together.`);
+  }
+  if (moving && staying.length) {
+    notes.push(`${stayed(staying, ["stays", "stay"])} in the darkroom.`);
+  }
   if (already_there) {
     notes.push(
       already_there === 1
@@ -47,7 +65,9 @@ export function previewWords(
       : held
         ? "Nothing can be archived: every file has a name that is taken, or " +
           "a file is in the way."
-        : "Nothing to archive: there are no files here.",
+        : left_alone.length
+          ? "Nothing can be archived: what is here is in no device's folder."
+          : "Nothing to archive: there are no files here.",
     notes,
     clashes: clashing
       ? {
@@ -85,7 +105,7 @@ export function previewWords(
             },
           ]
         : [],
-    leftAlone: [],
+    leftAlone: leftAlone(path, left_alone),
     warnings: preview.from_publish
       ? [
           `PUBLISH still holds ${files(preview.from_publish)}: ` +
@@ -98,7 +118,10 @@ export function previewWords(
 }
 
 /** What an archive run did, in the report's numbers; none is worked out here. */
-export function resultWords(run: ArchiveRunReply): ResultWords {
+export function resultWords(
+  run: ArchiveRunReply,
+  staying: string[] = [],
+): ResultWords {
   const report = run.report;
   const folder: Open = { action: "open", path: run.path, label: "Open folder" };
   const kept: Open = {
@@ -119,8 +142,8 @@ export function resultWords(run: ArchiveRunReply): ResultWords {
   const short = [];
   if (failed.length) {
     const count = files(failed.length);
-    const stayed = failed.length === 1 ? "it was" : "they were";
-    lines.push(`${count} could not be moved and stayed where ${stayed}.`);
+    const were = failed.length === 1 ? "it was" : "they were";
+    lines.push(`${count} could not be moved and stayed where ${were}.`);
     short.push(`${count} could not be moved`);
   }
   if (skipped) {
@@ -151,7 +174,11 @@ export function resultWords(run: ArchiveRunReply): ResultWords {
     title: not_reached ? `Stopped: ${what}` : what,
     lines,
     clean,
-    line: clean ? what : `Archive of ${run.name}: ${short.join(", ")}`,
+    line: clean
+      ? staying.length
+        ? `${what}. ${listed(staying)} stayed in the darkroom`
+        : what
+      : `Archive of ${run.name}: ${short.join(", ")}`,
     failed: failed.map(({ file, reason }) => ({
       names: [below(path, file)],
       why: [reason],
@@ -167,14 +194,15 @@ export function resultWords(run: ArchiveRunReply): ResultWords {
           },
         ]
       : [],
-    leftAlone: [],
+    leftAlone: leftAlone(path, report.left_alone),
     log: report.log,
     // A run that left nothing behind removed the folder.
-    opens: clean ? [kept] : [kept, folder],
+    opens: clean && !report.left_alone.length ? [kept] : [kept, folder],
   };
 }
 
-export const archive: ChangingAction = {
+/** *staysBehind* is asked when the words are made, so it may change. */
+export const archiving = (staysBehind: StaysBehind): ChangingAction => ({
   key: "archive",
   name: "Archive",
   doing: "Archiving",
@@ -182,7 +210,7 @@ export const archive: ChangingAction = {
     const preview = await server.previewArchive(path);
     return {
       path: preview.path,
-      words: previewWords(preview, folderName),
+      words: previewWords(preview, folderName, staysBehind(preview.path)),
       start: (choice) =>
         server.startArchive({
           path: preview.path,
@@ -195,5 +223,5 @@ export const archive: ChangingAction = {
     from: { title: run.name, detail: run.path },
     to: { title: "Archive", detail: "its place in the archive" },
   }),
-  result: (run) => resultWords(run as ArchiveRunReply),
-};
+  result: (run) => resultWords(run as ArchiveRunReply, staysBehind(run.path)),
+});

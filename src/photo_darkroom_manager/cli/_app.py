@@ -27,7 +27,6 @@ from photo_darkroom_manager.cli._targets import (
     AmbiguousTargetError,
     OutsideDarkroomError,
     default_target,
-    device_name,
     resolve,
 )
 from photo_darkroom_manager.cli._watch import ConsoleWatch, stop_on_interrupt
@@ -38,8 +37,10 @@ from photo_darkroom_manager.core import (
     CommandTemplate,
     Core,
     DarkroomPath,
+    DeviceNames,
     Fingerprint,
     NameChange,
+    NewBatchReport,
     NoSuchFolder,
     NotReady,
     PlanChanged,
@@ -70,7 +71,7 @@ EXIT_NOT_FOUND = 5
 EXIT_CANCELLED = 130
 
 ROOT_KEYS = ("darkroom", "showroom", "archive")
-CONFIG_KEYS = (*ROOT_KEYS, "cull_command", "edit_command", "transfer")
+CONFIG_KEYS = (*ROOT_KEYS, "devices", "cull_command", "edit_command", "transfer")
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR")
 
 
@@ -251,8 +252,11 @@ def build_parser() -> argparse.ArgumentParser:
             "move misplaced photos and videos, with their sidecars, into "
             "PHOTOS/ and VIDEOS/",
         ),
-        ("publish", "move a batch's PUBLISH/ files to the showroom"),
-        ("archive", "move a batch or subfolder's files to the archive"),
+        ("publish", "move the PUBLISH/ files of a batch or a device to the showroom"),
+        (
+            "archive",
+            "move the files of a batch or a folder in one to the archive",
+        ),
     ):
         command = commands.add_parser(name, help=text)
         command.add_argument("target", help=_TARGET_HELP)
@@ -268,7 +272,8 @@ def build_parser() -> argparse.ArgumentParser:
         _add_run_options(command)
 
     rename = commands.add_parser(
-        "rename", help="rename a batch; an omitted date or title is kept"
+        "rename",
+        help="rename a batch, for all its devices; an omitted date or title is kept",
     )
     rename.add_argument("target", help=_TARGET_HELP)
     rename.add_argument("--date", metavar="YYYY-MM[-DD]", help="new date")
@@ -278,9 +283,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_run_options(rename)
 
     new_batch = commands.add_parser(
-        "new-batch", help="create a batch (and its device and year) for a device"
+        "new-batch", help="create a batch for devices, or add devices to one"
     )
-    new_batch.add_argument("target", help="the device: its name, or a path to it")
+    new_batch.add_argument(
+        "devices",
+        nargs="*",
+        metavar="DEVICE",
+        help="its name; your main device when not given",
+    )
     new_batch.add_argument(
         "--date", required=True, metavar="YYYY-MM[-DD]", help="batch date"
     )
@@ -307,7 +317,7 @@ def _setting(settings: Settings | None, key: str) -> object:
     if settings is None:
         return "builtin" if key == "transfer" else None
     value = getattr(settings, key)
-    if isinstance(value, CommandTemplate):
+    if isinstance(value, CommandTemplate | DeviceNames):
         return value.text
     if isinstance(value, TransferKind):
         return value.value
@@ -383,7 +393,14 @@ def _parsed(key: str, text: str, cwd: Path) -> object:
             raise CliError(
                 EXIT_REFUSED, "invalid_value", f"{key}: must be one of: {choices}"
             ) from None
-    return CommandTemplate(text) if text.strip() else None
+    if not text.strip():
+        return None
+    if key == "devices":
+        devices = DeviceNames(text.strip())
+        if wrong := devices.problem():
+            raise CliError(EXIT_REFUSED, "invalid_value", f"{key}: {wrong}")
+        return devices
+    return CommandTemplate(text)
 
 
 def _config_set(ctx: _Context) -> Reply:
@@ -419,6 +436,7 @@ def _config_set(ctx: _Context) -> Reply:
         cull_command=pick("cull_command"),
         edit_command=pick("edit_command"),
         transfer=pick("transfer") or TransferKind.BUILTIN,
+        devices=pick("devices"),
     )
     state = ctx.setup.store(settings)
     values = {k: _render.value_data(_setting(settings, k)) for k in changes}
@@ -486,7 +504,7 @@ class _Request:
 
     path: DarkroomPath = DARKROOM
     change: NameChange = NameChange()
-    device: str = ""
+    devices: tuple[str, ...] = ()
     date: BatchDate | None = None
     title: str | None = None
 
@@ -539,20 +557,31 @@ _PLANNED: dict[str, _Planned] = {
     ),
     "new-batch": _Planned(
         None,
-        lambda core, r: core.starting_batch.prepare(r.device, _date(r), r.title),
+        lambda core, r: core.starting_batch.prepare(r.devices, _date(r), r.title),
         lambda core, r, fp, choice, watch: core.starting_batch.run(
-            r.device, _date(r), r.title, fp
+            r.devices, _date(r), r.title, fp
         ),
     ),
 }
 
 
+def _main_device(ctx: _Context) -> str:
+    main = ctx.core().starting_batch.known_devices().main
+    if main is None:
+        raise CliError(
+            EXIT_USAGE,
+            "usage",
+            "new-batch: name a device, or your devices in the settings",
+            f'{PROG} config set devices "Camera, Phone"',
+        )
+    return main
+
+
 def _request(ctx: _Context) -> _Request:
     args = ctx.args
     if args.command == "new-batch":
-        device = device_name(args.target, ctx.cwd, ctx.settings().darkroom)
         return _Request(
-            device=device,
+            devices=tuple(args.devices) or (_main_device(ctx),),
             date=BatchDate.parse(args.date),
             title=args.title,
         )
@@ -592,15 +621,15 @@ def _quote(arg: str) -> str:
 def _confirm_argv(args: argparse.Namespace, preview: Any) -> list[str]:
     """The command that runs *preview*, naming things as the core spells them."""
     if args.command == "new-batch":
-        target = preview.batch.device
+        named = preview.devices
     else:
-        target = ID_PREFIX + _render.ident(preview.path)
+        named = (ID_PREFIX + _render.ident(preview.path),)
     argv = [PROG]
     if args.json:
         argv.append("--json")
     if args.config:
         argv += ["--config", args.config]
-    argv += [args.command, target]
+    argv += [args.command, *named]
     if getattr(args, "date", None):
         argv += ["--date", args.date]
     if getattr(args, "title", None) is not None:
@@ -651,6 +680,8 @@ def _planned(ctx: _Context) -> Reply:
     try:
         with stop_on_interrupt(watch):
             report = spec.run(core, request, agreed, choice, watch)
+        if isinstance(report, NewBatchReport) and report.joins_settings:
+            ctx.setup.add_devices(report.joins_settings)
     except PlanChanged:
         return _refused(
             data,

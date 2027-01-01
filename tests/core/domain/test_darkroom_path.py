@@ -12,7 +12,7 @@ def test_the_empty_text_is_the_darkroom() -> None:
 
 
 def test_a_path_keeps_its_parts() -> None:
-    assert darkroom_path("Camera/2026").parts == ("Camera", "2026")
+    assert darkroom_path("2026/2026-10").parts == ("2026", "2026-10")
 
 
 @pytest.mark.parametrize(

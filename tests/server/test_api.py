@@ -3,7 +3,7 @@ import pytest
 from photo_darkroom_manager.core import AppFailed
 from photo_darkroom_manager.server import describe_api
 
-WALK = "Camera/2026/2026-10 Walk"
+WALK = "2026/2026-10 Walk/Camera"
 OPENINGS = [
     "/api/open",
     "/api/cull",
@@ -49,14 +49,15 @@ def test_set_up_after_the_start_is_picked_up(client, request):
 
 
 def test_tree_with_counts_and_actions(client, set_up, darkroom_root):
-    batch = darkroom_root / "Camera" / "2026" / "2026-10 Walk"
-    batch.mkdir(parents=True)
-    (batch / "a.jpg").write_bytes(b"a")
+    camera = darkroom_root / "2026" / "2026-10 Walk" / "Camera"
+    camera.mkdir(parents=True)
+    (camera / "a.jpg").write_bytes(b"a")
 
     tree = client.get("/api/darkroom").json()
 
-    device = tree["children"][0]
-    walk = device["children"][0]["children"][0]
+    year = tree["children"][0]
+    walk = year["children"][0]
+    camera = walk["children"][0]
     assert tree["total"] == {
         "photos": 1,
         "videos": 0,
@@ -65,18 +66,26 @@ def test_tree_with_counts_and_actions(client, set_up, darkroom_root):
         "files": 1,
     }
     assert tree["untidy_total"] == 1
-    assert walk["path"] == "Camera/2026/2026-10 Walk"
-    assert walk["kind"] == "batch"
-    assert walk["name"] == "2026-10 Walk"
+    assert [year["kind"], walk["kind"], camera["kind"]] == ["year", "batch", "device"]
+    assert camera["path"] == "2026/2026-10 Walk/Camera"
+    assert (camera["name"], camera["title"]) == ("Camera", "2026-10 Walk / Camera")
+    assert (walk["name"], walk["title"]) == ("2026-10 Walk", "2026-10 Walk")
     assert tree["name"] == ""
-    assert sorted(device["actions"]) == ["new_batch", "open"]
+    assert sorted(tree["actions"]) == ["new_batch", "open"]
     assert sorted(walk["actions"]) == [
+        "add_device",
+        "archive",
+        "open",
+        "publish",
+        "rename",
+        "tidy",
+    ]
+    assert sorted(camera["actions"]) == [
         "archive",
         "cull",
         "edit",
         "open",
         "publish",
-        "rename",
         "tidy",
     ]
 
@@ -129,19 +138,20 @@ def test_open_the_album_and_the_archive_folder(
 
 def test_whereabouts(client, walk, archive_root):
     archive_root.rename(archive_root.with_name("away"))
+    away = {
+        "there": None,
+        "problem": f"the archive is not reachable: {archive_root.resolve()}",
+    }
 
     answer = client.get("/api/whereabouts")
 
     assert answer.status == 200
     assert answer.json() == [
         {
-            "path": WALK,
+            "path": "2026/2026-10 Walk",
             "album": {"there": True, "problem": None},
-            "archive_folder": {
-                "there": None,
-                "problem": f"the archive is not reachable: {archive_root.resolve()}",
-            },
-            "album_shared_with": [],
+            "archive_folder": away,
+            "devices": [{"path": WALK, "archive_folder": away}],
         }
     ]
 
@@ -161,7 +171,7 @@ def test_whereabouts_when_not_set_up_is_refused(client):
     ],
 )
 def test_a_no_is_a_409(client, set_up, programs, address, kind):
-    answer = client.post(address, {"path": "Camera/2026/2026-11 Lake"})
+    answer = client.post(address, {"path": "2026/2026-11 Lake/Camera"})
 
     assert answer.status == 409
     assert answer.json()["kind"] == kind

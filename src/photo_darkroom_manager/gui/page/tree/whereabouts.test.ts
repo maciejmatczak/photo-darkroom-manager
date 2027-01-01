@@ -2,12 +2,19 @@ import { expect, test } from "vitest";
 
 import type { AreaFolder } from "$server/types";
 
-import { archiveLine, foldersDownTo, showroomLine } from "./batch-page";
+import {
+  archiveLine,
+  besides,
+  darkroomLine,
+  foldersDownTo,
+  showroomLine,
+} from "./batch-page";
 import { rowButtons } from "./buttons";
+import { joinedWith } from "./device-view";
 import { sampleDarkroom } from "./sample-darkroom";
 import { areaButton, knownWhereabouts, LOOKING } from "./whereabouts";
 
-const WALK = "Camera/2026/2026-10-12 Walk";
+const WALK = "2026/2026-10-12 Walk";
 const yes: AreaFolder = { there: true, problem: null };
 const no: AreaFolder = { there: false, problem: null };
 const away: AreaFolder = {
@@ -17,7 +24,12 @@ const away: AreaFolder = {
 
 const where = (album: AreaFolder, archive_folder: AreaFolder) =>
   knownWhereabouts([
-    { path: WALK, album, archive_folder, album_shared_with: ["Phone"] },
+    {
+      path: WALK,
+      album,
+      archive_folder,
+      devices: [{ path: `${WALK}/Camera`, archive_folder }],
+    },
   ]);
 
 test("each button follows its own area", () => {
@@ -45,43 +57,69 @@ test("not knowing is never said to be none", () => {
   );
 });
 
-test("a batch's row gets the two openings, and later buttons say so", () => {
-  const walk = foldersDownTo(sampleDarkroom, WALK).at(-1)!;
-  const buttons = rowButtons(walk, where(yes, yes));
+test("a batch's row opens both, a device's its own archive folder", () => {
+  const [, batch, camera] = foldersDownTo(sampleDarkroom, `${WALK}/Camera`);
+  const ofBatch = rowButtons(batch, where(yes, yes));
+  const ofCamera = rowButtons(camera, where(yes, yes));
+  const actions = (slots: (typeof ofBatch)["showroom"]) =>
+    slots.map((b) => b?.action);
 
-  expect(buttons.showroom.map((b) => b?.action)).toEqual([
-    "publish",
-    "open_album",
-  ]);
-  expect(buttons.archive.map((b) => b?.action)).toEqual([
-    "archive",
-    "open_archive",
-  ]);
-  expect(buttons.showroom[1]).toMatchObject({
+  expect(actions(ofBatch.showroom)).toEqual(["publish", "open_album"]);
+  expect(actions(ofBatch.archive)).toEqual(["archive", "open_archive"]);
+  expect(actions(ofCamera.showroom)).toEqual(["publish"]);
+  expect(actions(ofCamera.archive)).toEqual(["archive", "open_archive"]);
+  expect(ofBatch.showroom[1]).toMatchObject({
     tooltip: "Open album",
     name: "Open album of 2026-10-12 Walk",
   });
-  expect(buttons.archive[0]).toMatchObject({
-    tooltip: "Archive",
+  expect(ofCamera.archive[1]).toMatchObject({
+    state: "outline",
+    name: "Open archive folder of 2026-10-12 Walk / Camera",
   });
 });
 
-test("the batch page's lines name the shared album and what waits", () => {
+test("the batch page's lines say what waits, and what has no device", () => {
   const walk = foldersDownTo(sampleDarkroom, WALK).at(-1)!;
+  const mountains = foldersDownTo(sampleDarkroom, "2026/2026-09 Mountains");
 
-  expect(showroomLine(walk, where(no, no))).toBe(
-    "9 files in PUBLISH, album shared with Phone",
-  );
+  expect(showroomLine(walk, where(no, no))).toBe("9 files in PUBLISH");
   expect(archiveLine(walk, where(no, no))).toBe(
     "PUBLISH still holds 9 files, not published yet",
+  );
+  expect(darkroomLine(mountains.at(-1)!)).toBe(
+    "Nothing to tidy. 2 photos and videos are in no device's folder",
+  );
+});
+
+test("what else is in a device's batch, also once the device is gone", () => {
+  const phone = { devices: ["Phone"], projects: [] };
+  const nothing = { devices: [], projects: [] };
+
+  expect(besides(sampleDarkroom, `${WALK}/Camera`)).toEqual(phone);
+  expect(besides(sampleDarkroom, `${WALK}/Drone`).devices).toEqual([
+    "Camera",
+    "Phone",
+  ]);
+  expect(besides(sampleDarkroom, WALK)).toEqual(nothing);
+  expect(besides(sampleDarkroom, `${WALK}/Camera/PHOTOS`)).toEqual(nothing);
+});
+
+test("with one device shown, the archive line says what stays", () => {
+  const walk = foldersDownTo(sampleDarkroom, WALK).at(-1)!;
+
+  expect(archiveLine(joinedWith(walk, "Phone")!, LOOKING)).toBe(
+    "Moves Phone only. Camera stays",
+  );
+  expect(archiveLine(joinedWith(walk, "Camera")!, where(no, no))).toBe(
+    "Moves Camera only. Phone stays. " +
+      "PUBLISH still holds 9 files, not published yet",
   );
 });
 
 test("the folders leading to a batch", () => {
   expect(foldersDownTo(sampleDarkroom, WALK).map((f) => f.name)).toEqual([
-    "Camera",
     "2026",
     "2026-10-12 Walk",
   ]);
-  expect(foldersDownTo(sampleDarkroom, "Camera/2030")).toEqual([]);
+  expect(foldersDownTo(sampleDarkroom, "2030")).toEqual([]);
 });

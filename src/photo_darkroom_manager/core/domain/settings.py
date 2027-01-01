@@ -1,5 +1,5 @@
-"""The settings: the three areas, the two commands and the transfer, and
-when they are good enough to run.
+"""The settings: the three areas, the two commands, the transfer and the
+user's devices, and when they are good enough to run.
 
 Also what a typed setting means (``SettingTexts``): outer spaces are
 dropped, a folder also loses the quotes around a pasted path, and a folder
@@ -7,8 +7,9 @@ must be a full path (``~`` allowed).
 
 Promises: ``problems`` names every setting that stops the core from
 running and why: areas that are the same folder or inside one another,
-a darkroom that is not a reachable folder, and a transfer the app cannot
-carry out (``unavailable``). An unreachable showroom or
+a darkroom that is not a reachable folder, a transfer the app cannot carry out
+(``unavailable``), and devices that cannot be read: guessing them would work
+in folders that are not a device's. An unreachable showroom or
 archive is not a problem here: only the use cases that need it refuse
 (``AreaUnreachable``).
 
@@ -29,6 +30,7 @@ from enum import Enum
 from pathlib import Path
 
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.refusal import Refusal
 
 __all__ = [
@@ -195,6 +197,7 @@ class SettingTexts:
     cull_command: str = ""
     edit_command: str = ""
     transfer: str = "builtin"
+    devices: str = ""
 
 
 class NotReady(Refusal):
@@ -216,6 +219,9 @@ class Settings:
         cull_command: How to open a folder for culling; ``None``: disabled.
         edit_command: How to open a folder for editing; ``None``: disabled.
         transfer: How files are carried into the showroom and archive.
+        devices: The devices the user has, the main one first; they decide
+            which folders in a batch are a device's. ``None``: not said, and
+            every one is.
     """
 
     darkroom: Path
@@ -224,6 +230,7 @@ class Settings:
     cull_command: CommandTemplate | None = None
     edit_command: CommandTemplate | None = None
     transfer: TransferKind = TransferKind.BUILTIN
+    devices: DeviceNames | None = None
 
     def overlaps(self) -> dict[str, str]:
         """The areas that are the same folder as, or inside, an earlier one;
@@ -232,7 +239,7 @@ class Settings:
 
     def unavailable(self) -> dict[str, str]:
         """The settings that ask for something the app cannot do yet."""
-        # Remove this check when the rclone adapter exists (TODO.md).
+        # Remove this check when the rclone adapter exists (dev/todo.md).
         if self.transfer is TransferKind.RCLONE:
             return {"transfer": "rclone is not built yet; set transfer to builtin"}
         return {}
@@ -247,5 +254,8 @@ class Settings:
                 if there
                 else f"folder does not exist: {self.darkroom}"
             )
+        if self.devices is not None and (wrong := self.devices.problem()):
+            found["devices"] = wrong
         found |= self.unavailable()
-        return {name: found[name] for name in (*AREAS, "transfer") if name in found}
+        order = (*AREAS, "devices", "transfer")
+        return {name: found[name] for name in order if name in found}

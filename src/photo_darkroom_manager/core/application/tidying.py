@@ -1,4 +1,5 @@
-"""Tidying: putting a folder's photos and videos into their buckets.
+"""Tidying: putting a device's photos and videos into their buckets, in one
+folder and all below it.
 
 The tidy recipe plans the work; this use case shows it as a preview,
 and carries it out when the user agrees, settling clashes as the user

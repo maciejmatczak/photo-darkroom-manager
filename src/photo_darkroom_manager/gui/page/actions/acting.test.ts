@@ -14,6 +14,7 @@ function requests(cull: (path: string) => Promise<unknown>): Requests {
     open_album: nothing,
     rename: nothing,
     new_batch: nothing,
+    add_device: nothing,
     open_archive: nothing,
   };
 }

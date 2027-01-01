@@ -140,7 +140,7 @@ def photo_setup(tmp_path: Path, data_dir: Path) -> PhotoSetup:
     _remove_gitkeep_files(root)
     (
         root
-        / "darkroom/Camera/2026/2026-03 publish will fail empty publish dir/PUBLISH"
+        / "darkroom/2026/2026-03 publish will fail empty publish dir/Camera/PUBLISH"
     ).mkdir(exist_ok=True)
     roots = Roots(
         darkroom=(root / "darkroom").resolve(),

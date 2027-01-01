@@ -1,6 +1,6 @@
 /*
- * Design values: colours, type and corners, for light and dark, taken from
- * docs/gui/mockup.html. Dark follows Windows, through light-dark().
+ * Design values: colours, type and corners, for light and dark.
+ * Dark follows Windows, through light-dark().
  * Only this file names a colour; blocks and screens use these names.
  */
 @import "tailwindcss";
@@ -81,7 +81,7 @@
   --color-bar-ink: var(--bar-ink);
 
   /* Below "wide" buttons drop their words; below "mid" a row takes two lines. */
-  --breakpoint-mid: 831px;
+  --breakpoint-mid: 867px;
   --breakpoint-wide: 1181px;
 
   --radius-sm: 4px;

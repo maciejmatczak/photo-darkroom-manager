@@ -1,10 +1,13 @@
 """Tests for the batch name format: dates, titles, renames."""
 
+import unicodedata
+
 import pytest
 
 from photo_darkroom_manager.core.domain.batch import (
     Batch,
     BatchDate,
+    DeviceFolder,
     InvalidName,
     NameChange,
 )
@@ -47,16 +50,17 @@ def test_a_date_reads_as_its_folder_form() -> None:
 @pytest.mark.parametrize(
     ("name", "batch"),
     [
-        ("2026-10 Walk", Batch("Camera", BatchDate(2026, 10), "Walk")),
-        ("2026-10", Batch("Camera", BatchDate(2026, 10))),
+        ("2026-10 Walk", Batch(BatchDate(2026, 10), "Walk")),
+        ("2026-10", Batch(BatchDate(2026, 10))),
         (
             "2026-04-15 Spring Outing",
-            Batch("Camera", BatchDate(2026, 4, 15), "Spring Outing"),
+            Batch(BatchDate(2026, 4, 15), "Spring Outing"),
         ),
+        ("2026-10 Łąka", Batch(BatchDate(2026, 10), "Łąka")),
     ],
 )
 def test_a_folder_name_is_read_and_written_back(name: str, batch: Batch) -> None:
-    assert Batch.named("Camera", name) == batch
+    assert Batch.named(name) == batch
     assert batch.name == name
 
 
@@ -74,36 +78,59 @@ def test_a_folder_name_is_read_and_written_back(name: str, batch: Batch) -> None
 )
 def test_a_name_that_is_not_a_batch_is_refused(name: str) -> None:
     with pytest.raises(InvalidName):
-        Batch.named("Camera", name)
+        Batch.named(name)
 
 
 def test_a_batch_belongs_in_the_year_of_its_date() -> None:
-    assert Batch("Camera", BatchDate(2026, 10)).year == "2026"
+    assert Batch(BatchDate(2026, 10)).year == "2026"
 
 
-def test_new_strips_names_and_drops_an_empty_title() -> None:
-    assert Batch.new(" Camera ", BatchDate(2026, 10), "  ") == Batch(
-        "Camera", BatchDate(2026, 10)
-    )
+def test_new_drops_an_empty_title() -> None:
+    assert Batch.new(BatchDate(2026, 10), "  ") == Batch(BatchDate(2026, 10))
 
 
 @pytest.mark.parametrize("device", ["", "a/b", "..", "CON", "dot."])
 def test_an_unsafe_device_is_refused(device: str) -> None:
     with pytest.raises(InvalidName, match="device"):
-        Batch.new(device, BatchDate(2026, 10))
+        DeviceFolder(Batch(BatchDate(2026, 10)), device)
 
 
 def test_a_batch_built_directly_is_checked_too() -> None:
     with pytest.raises(InvalidName):
-        Batch("Camera", BatchDate(2026, 10), " padded ")
+        Batch(BatchDate(2026, 10), " padded ")
 
 
 def test_a_rename_keeps_what_it_does_not_change() -> None:
-    batch = Batch("Camera", BatchDate(2026, 10), "Walk")
+    batch = Batch(BatchDate(2026, 10), "Walk")
     assert batch.renamed(NameChange(title="Hike")).name == "2026-10 Hike"
     assert batch.renamed(NameChange(BatchDate(2025, 1, 3))).name == "2025-01-03 Walk"
     assert batch.renamed(NameChange(drop_title=True)).name == "2026-10"
-    assert batch.renamed(NameChange()).device == "Camera"
+    assert batch.renamed(NameChange()) == batch
+
+
+@pytest.mark.parametrize(
+    "title", ["Zażółć gęślą jaźń", "Zoé", "Übung_1", "Łódź-2", "Прогулка", "散歩"]
+)
+def test_a_title_may_use_letters_of_any_language(title: str) -> None:
+    assert Batch.new(BatchDate(2026, 10), title).title == title
+
+
+@pytest.mark.parametrize("title", ["a.b", "a/b", "a\tb", "a\u200bb", "½", "😀"])
+def test_a_title_may_hold_nothing_but_letters_and_digits(title: str) -> None:
+    with pytest.raises(InvalidName, match="only letters"):
+        Batch.new(BatchDate(2026, 10), title)
+
+
+def test_a_typed_title_is_composed_and_a_folders_is_kept() -> None:
+    composed = unicodedata.normalize("NFC", "Zażółć")
+    decomposed = unicodedata.normalize("NFD", composed)
+    plain = Batch(BatchDate(2026, 10))
+    on_disk = Batch.named(f"2026-10 {decomposed}")
+
+    assert Batch.new(plain.date, decomposed).title == composed
+    assert plain.renamed(NameChange(title=decomposed)).title == composed
+    assert on_disk.name == f"2026-10 {decomposed}"
+    assert on_disk.renamed(NameChange(title=composed)) == on_disk
 
 
 def test_a_title_cannot_be_given_and_dropped() -> None:
@@ -112,19 +139,25 @@ def test_a_title_cannot_be_given_and_dropped() -> None:
 
 
 @pytest.mark.parametrize(
-    ("device", "date", "title", "part"),
+    ("date", "title", "part"),
     [
-        ("Camera", "2026-13", "", "date"),
-        ("Camera", "2026-10", "Zoé", "title"),
-        ("Camera", "2026-10", "x" * 260, "title"),
-        ("", "2026-10", "", "device"),
-        ("a/b", "2026-10", "", "device"),
+        ("2026-13", "", "date"),
+        ("2026-10", "Łąka & Co", "title"),
+        ("2026-10", "x" * 260, "title"),
     ],
 )
 def test_a_refused_name_says_which_part_is_wrong(
-    device: str, date: str, title: str, part: str
+    date: str, title: str, part: str
 ) -> None:
     with pytest.raises(InvalidName) as refusal:
-        Batch.new(device, BatchDate.parse(date), title)
+        Batch.new(BatchDate.parse(date), title)
 
     assert refusal.value.part == part
+
+
+@pytest.mark.parametrize("device", ["", "a/b"])
+def test_a_refused_device_says_so(device: str) -> None:
+    with pytest.raises(InvalidName) as refusal:
+        DeviceFolder(Batch(BatchDate(2026, 10)), device)
+
+    assert refusal.value.part == "device"

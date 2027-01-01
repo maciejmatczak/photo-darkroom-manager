@@ -3,7 +3,7 @@
 /**
  * What a user can do to a folder, if its kind allows it.
  */
-export type Action = "open" | "new_batch" | "rename" | "tidy" | "cull" | "edit" | "publish" | "archive";
+export type Action = "open" | "new_batch" | "rename" | "add_device" | "tidy" | "cull" | "edit" | "publish" | "archive";
 /**
  * The user's answer to clashes when nothing may be replaced.
  */
@@ -11,13 +11,23 @@ export type StopOrSkip = "stop" | "skip";
 /**
  * What a folder is in the darkroom's layout; ``darkroom`` recognises it.
  */
-export type FolderKind = "darkroom" | "device" | "year" | "batch" | "publish" | "bucket" | "subfolder" | "unrecognised";
+export type FolderKind =
+  "darkroom" | "year" | "batch" | "device" | "project" | "publish" | "bucket" | "subfolder" | "unrecognised";
 export type MediaKind = "photo" | "video";
 /**
  * The user's answer to clashes when replacing is allowed (publish).
  */
 export type StopSkipOrReplace = "stop" | "skip" | "replace";
 
+export interface AddDevicesRequest {
+  path: string;
+  devices: string[];
+}
+export interface AddDevicesRunRequest {
+  path: string;
+  devices: string[];
+  fingerprint: string;
+}
 export interface AppFailedReply {
   message: string;
   detail: string | null;
@@ -34,14 +44,21 @@ export interface ArchiveClash {
 }
 export interface ArchivePreview {
   path: string;
+  devices: string[];
+  project_folders: string[];
   archive_path: string;
   files: number;
   already_there: number;
   clashes: ArchiveClash[];
   blockers: ArchiveBlocker[];
+  left_alone: LeftAlone[];
   from_publish: number;
   fingerprint: string;
   needs_confirmation: boolean;
+}
+export interface LeftAlone {
+  file: string;
+  reason: string;
 }
 export interface ArchiveReport {
   path: string;
@@ -51,6 +68,7 @@ export interface ArchiveReport {
   skipped: number;
   not_reached: number;
   stopped: string | null;
+  left_alone: LeftAlone[];
   kept_folders: string[];
   log: string | null;
   changed: string[];
@@ -89,7 +107,11 @@ export interface BatchWhereabouts {
   path: string;
   album: AreaFolder;
   archive_folder: AreaFolder;
-  album_shared_with: string[];
+  devices: DeviceWhereabouts[];
+}
+export interface DeviceWhereabouts {
+  path: string;
+  archive_folder: AreaFolder;
 }
 export interface ChooseFolderRequest {
   text: string;
@@ -126,6 +148,7 @@ export interface FolderWithActions {
   untidy_total: number;
   children: FolderWithActions[];
   name: string;
+  title: string;
   actions: Action[];
 }
 export interface HTTPValidationError {
@@ -140,9 +163,9 @@ export interface ValidationError {
     [k: string]: unknown;
   };
 }
-export interface LeftAlone {
-  file: string;
-  reason: string;
+export interface KnownDevices {
+  names: string[];
+  main: string | null;
 }
 export interface LookRequest {
   area: "showroom" | "archive";
@@ -155,29 +178,36 @@ export interface SettingTexts {
   cull_command: string;
   edit_command: string;
   transfer: string;
+  devices: string;
 }
 export interface NewBatchCreateRequest {
-  device: string;
+  devices: string[];
   date: string;
   title: string;
   fingerprint: string;
 }
 export interface NewBatchPreviewReply {
   path: string;
-  device: string;
-  new_device: boolean;
+  new_batch: boolean;
+  devices: string[];
+  adds: string[];
+  new_devices: string[];
+  joins_settings: string[];
   fingerprint: string;
 }
 export interface NewBatchReply {
   path: string;
+  new_batch: boolean;
+  added: string[];
 }
 export interface NewBatchRequest {
-  device: string;
+  devices: string[];
   date: string;
   title: string;
 }
 export interface PublishClash {
   file: string;
+  folder: string;
   name: string;
   taken_by: string;
   ours: SizeAndDate;
@@ -189,6 +219,7 @@ export interface SizeAndDate {
 }
 export interface PublishPreview {
   path: string;
+  devices: string[];
   showroom_path: string;
   new: number;
   already_there: number;
@@ -236,7 +267,7 @@ export interface RefusalReply {
 export interface RenamePreviewReply {
   path: string;
   new_path: string;
-  device: string;
+  devices: string[];
   date: string;
   title: string | null;
   unchanged: boolean;

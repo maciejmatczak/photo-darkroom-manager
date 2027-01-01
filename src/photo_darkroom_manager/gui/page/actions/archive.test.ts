@@ -40,6 +40,16 @@ test("with everything held back nothing can be started", () => {
   expect(shown.nothing).toMatch(/^Nothing can be archived/);
 });
 
+test("what stays of the batch is said before and after", () => {
+  const before = previewWords(sampleArchivePreview(), "2026-10 Walk / Camera", ["Phone"]);
+  expect(before.notes).toContain("Phone stays in the darkroom.");
+
+  const after = resultWords(sampleArchiveRun(), ["Phone", "Drone", "Resolve"]);
+  expect(after.line).toBe(
+    "150 files archived. Phone, Drone and Resolve stayed in the darkroom",
+  );
+});
+
 test("a clean run leads to the archive alone", () => {
   const shown = resultWords(sampleArchiveRun());
 
@@ -64,4 +74,31 @@ test("a run that left something says what and leads to both folders", () => {
   );
   expect(shown.more?.[0].items[0].names).toEqual([`${WALK}/PHOTOS`]);
   expect(shown.opens).toHaveLength(2);
+});
+
+test("a whole batch names its devices and what has none", () => {
+  const batch = "2026/2026-10 Walk";
+  const left_alone = [
+    { file: batch, reason: "1 file directly in the batch" },
+    { file: `${batch}/PHOTOS`, reason: "belongs in a device's folder" },
+  ];
+  const shown = words({
+    path: batch,
+    devices: ["Camera", "Phone"],
+    project_folders: ["Resolve"],
+    left_alone,
+  });
+
+  expect(shown.notes).toEqual([
+    "The folders Camera, Phone, Resolve move together.",
+  ]);
+  expect(shown.leftAlone.map((left) => left.names)).toEqual([
+    ["In the batch itself"],
+    ["PHOTOS"],
+  ]);
+  expect(
+    resultWords(sampleArchiveRun({ path: batch, left_alone })).opens.map(
+      (o) => o.action,
+    ),
+  ).toEqual(["open_archive", "open"]);
 });

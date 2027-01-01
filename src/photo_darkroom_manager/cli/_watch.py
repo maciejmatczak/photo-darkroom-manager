@@ -21,7 +21,7 @@ class ConsoleWatch:
     Args:
         stream: Where progress is drawn; nothing is drawn when it is not a
             terminal (an agent's pipe gets no control characters).
-        what: What is running, e.g. ``"archive Camera/2026/2026-10 Walk"``.
+        what: What is running, e.g. ``"archive 2026/2026-10 Walk/Camera"``.
     """
 
     def __init__(self, stream: TextIO, what: str) -> None:

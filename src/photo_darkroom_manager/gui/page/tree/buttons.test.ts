@@ -3,7 +3,13 @@ import { expect, test } from "vitest";
 import type { FolderWithActions } from "$server/types";
 
 import { rowButtons } from "./buttons";
-import { countWords, darkroomTotals, filesToPublish } from "./folders";
+import {
+  batchesOf,
+  countWords,
+  darkroomTotals,
+  filesToPublish,
+  looseWords,
+} from "./folders";
 import { folder, sampleDarkroom } from "./sample-darkroom";
 
 const find = (
@@ -15,18 +21,18 @@ const find = (
     : from.children.map((child) => find(path, child)).find(Boolean);
 
 test("tidy and publish count the waiting files", () => {
-  const buttons = rowButtons(find("Camera/2026/2026-10-12 Walk")!);
+  const buttons = rowButtons(find("2026/2026-10-12 Walk/Camera")!);
   const tidy = buttons.darkroom.find((b) => b?.action === "tidy");
 
   expect(tidy).toMatchObject({ state: "due", count: 12 });
   expect(tidy?.tooltip).toContain("Tidy 12 photos and videos");
-  expect(tidy?.name).toBe("Tidy 2026-10-12 Walk, 12 photos and videos");
+  expect(tidy?.name).toBe("Tidy 2026-10-12 Walk / Camera, 12 photos and videos");
   expect(buttons.showroom[0]).toMatchObject({ state: "due", count: 9 });
   expect(buttons.showroom[0]?.tooltip).toContain("Publish 9 files");
 });
 
 test("with nothing waiting they are faded and say why", () => {
-  const buttons = rowButtons(find("Camera/2026/2026-09 Mountains")!);
+  const buttons = rowButtons(find("2026/2026-09 Mountains/Camera")!);
   const tidy = buttons.darkroom.find((b) => b?.action === "tidy");
 
   expect(tidy?.state).toBe("faded");
@@ -35,7 +41,7 @@ test("with nothing waiting they are faded and say why", () => {
 });
 
 test("a row has only what the server allows", () => {
-  const bare = { ...folder("A/2026/2026-01", "batch"), actions: [] };
+  const bare = { ...folder("2026/2026-01/A", "device"), actions: [] };
 
   expect(rowButtons(bare)).toEqual({
     darkroom: [],
@@ -44,12 +50,12 @@ test("a row has only what the server allows", () => {
   });
 });
 
-test("without rename its place is kept", () => {
-  const photos = find("Camera/2026/2026-10-12 Walk/PHOTOS")!;
+test("without rename and add device their places are kept", () => {
+  const photos = find("2026/2026-10-12 Walk/Camera/PHOTOS")!;
 
   expect(rowButtons(photos).darkroom.map((b) => b?.action)).toEqual([
     "open",
-    undefined,
+    undefined, undefined,
     "tidy",
     "cull",
     "edit",
@@ -57,8 +63,8 @@ test("without rename its place is kept", () => {
 });
 
 test("publish counts every file in PUBLISH", () => {
-  const batch = folder("A/2026/2026-01", "batch", {}, [
-    folder("A/2026/2026-01/PUBLISH", "publish", {
+  const device = folder("2026/2026-01/A", "device", {}, [
+    folder("2026/2026-01/A/PUBLISH", "publish", {
       photos: 1,
       sidecars: 1,
       other: 1,
@@ -66,8 +72,9 @@ test("publish counts every file in PUBLISH", () => {
     }),
   ]);
 
-  expect(filesToPublish(batch)).toBe(4);
-  expect(batch.total).toMatchObject({ photos: 0, files: 0 });
+  expect(filesToPublish(device)).toBe(4);
+  expect(filesToPublish(folder("2026/2026-01", "batch", {}, [device]))).toBe(4);
+  expect(device.total).toMatchObject({ photos: 0, files: 0 });
 });
 
 test("the photos' tooltip names the sidecars that come along", () => {
@@ -81,7 +88,7 @@ test("the photos' tooltip names the sidecars that come along", () => {
 
 test("the totals add up the tree and the folders each filter keeps", () => {
   expect(darkroomTotals(sampleDarkroom)).toMatchObject({
-    photos: 451,
+    photos: 471,
     untidy: 12,
     toPublish: 14,
     biggestBatch: 376,
@@ -90,7 +97,7 @@ test("the totals add up the tree and the folders each filter keeps", () => {
 });
 
 test("a run elsewhere turns off what changes files, and says why", () => {
-  const walk = find("Camera/2026/2026-10-12 Walk")!;
+  const walk = find("2026/2026-10-12 Walk/Camera")!;
   const why = "Tidy is running";
   const buttons = rowButtons(walk, undefined, why).darkroom;
 
@@ -100,4 +107,60 @@ test("a run elsewhere turns off what changes files, and says why", () => {
   expect(open?.state).toBe("outline");
   const cull = buttons.find((b) => b?.action === "cull");
   expect(cull?.state).toBe("outline");
+});
+
+test("a batch has what works on all devices; cull and edit are a device's", () => {
+  const actions = (path: string) =>
+    rowButtons(find(path)!).darkroom.map((b) => b?.action);
+
+  expect(actions("2026/2026-10-12 Walk")).toEqual([
+    "open",
+    "rename",
+    "add_device",
+    "tidy",
+  ]);
+  expect(actions("2026/2026-10-12 Walk/Phone")).toContain("cull");
+});
+
+test("a batch says what lies in no device's folder", () => {
+  expect(looseWords(find("2026/2026-09 Mountains")!)).toBe(
+    "2 photos and videos are in no device's folder",
+  );
+  expect(looseWords(find("2026/2026-10-12 Walk")!)).toBe("");
+  expect(looseWords(find("2026/2026-10-12 Walk/Camera")!)).toBe("");
+});
+
+test("batches are listed newest first, with their devices", () => {
+  expect(batchesOf(sampleDarkroom)).toEqual([
+    {
+      path: "2026/2026-10-12 Walk",
+      name: "2026-10-12 Walk",
+      devices: ["Camera", "Phone"],
+    },
+    {
+      path: "2026/2026-09 Mountains",
+      name: "2026-09 Mountains",
+      devices: ["Camera"],
+    },
+    { path: "2026/2026-08 Lake", name: "2026-08 Lake", devices: ["Phone"] },
+  ]);
+});
+
+test("a project folder is only opened and archived, and is no device", () => {
+  const walk = "2026/2026-10 Walk";
+  const resolve = folder(`${walk}/Resolve`, "project", { videos: 2 });
+  const batch = folder(walk, "batch", {}, [
+    folder(`${walk}/Camera`, "device"),
+    resolve,
+  ]);
+  const { darkroom, showroom, archive } = rowButtons(resolve);
+
+  expect(
+    [...darkroom, ...showroom, ...archive].map((button) => button?.action),
+  ).toEqual(["open", "archive"]);
+  const year = folder("2026", "year", {}, [batch]);
+  const [listed] = batchesOf(folder(".", "darkroom", {}, [year]));
+  expect(listed.devices).toEqual(["Camera"]);
+  expect(batch.total?.videos).toBe(2);
+  expect(looseWords(batch)).toBe("");
 });

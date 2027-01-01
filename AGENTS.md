@@ -5,8 +5,26 @@
 Every session reads this file as instructions, so a stale line misleads.
 When a change makes something here untrue (a folder, a rule, a command, a
 branch policy), fix it in the same piece of work. Keep it short: link to
-the document that holds the details instead of repeating them. Commands and
-CLI behaviour belong in [DEV.md](DEV.md); update it the same way.
+the document that holds the details instead of repeating them.
+
+## Where documents go
+
+| Folder | Holds |
+|---|---|
+| `docs/` | Documentation for the people who use the app, and nothing else |
+| `dev/` | Everything about developing it: [setup, CI](dev/README.md), tests, releases |
+| `dev/design/` | How the app is designed, and why; kept true for good |
+| `dev/plans/` | Ideas not built yet |
+
+- A change the user can see also updates `docs/`; the CLI's behaviour is in
+  [docs/command-line.md](docs/command-line.md).
+- A change to a rule, a use case or the structure updates its document in
+  `dev/design/` in the same piece of work. Its
+  [README](dev/design/README.md) says which document owns what, and how to
+  edit them.
+- Plans, roadmaps, mockups and reports are temporary. When the work is done,
+  move what lasts to `dev/design/` and delete the rest.
+- In the root, only `README.md`, this file and the license.
 
 ## Writing Markdown
 
@@ -17,6 +35,39 @@ Wrap all generated markdown files at 80 columns.
 Never commit automatically. When a coherent unit of work is done and verified,
 propose a commit (scope and message) and wait for the user to approve it.
 Messages follow Conventional Commits; a hook checks them.
+
+## How we work
+
+Design and answers:
+
+- Architecture before technology. One decision at a time, each with a
+  recommendation and plain words.
+- Small tables for comparisons, a drawn diagram only for a complex flow, never
+  ASCII diagrams. Mockups and other visual work are shown as artifacts.
+- Before proposing design alternatives, say whether the code was read: it
+  pulls every idea towards what exists. Offer a fresh context without it.
+
+Building something that takes several steps:
+
+- One session coordinates: it designs, writes the brief, checks the result
+  and merges. Each build step runs in a session of its own, on a cheaper
+  model (Sonnet 5.6, medium effort), in its own worktree cut from the working
+  branch. Its brief is complete, as it knows no conversation.
+- That session commits on its own branch. The coordinator reviews, merges
+  locally (fast-forward when possible) and runs all checks. No pull request
+  for such a step.
+- The coordinator tries to break each step in the real app before calling it
+  done: stop it, kill it, lock a file, use thousands of files, and compare all
+  file contents before and after. Twice this found what the tests did not.
+
+Limits:
+
+- Never touch real photos, nor the user's real settings, logs or data.
+- Create files only in the worktree and the session's scratch folder; anywhere
+  else, ask first.
+- The user's own drives and photo programs are a private setup and not part of
+  the plan. Starting a program stays generic: a command with placeholders,
+  with nothing in the code about any particular program.
 
 ## Checks
 
@@ -35,18 +86,18 @@ For a change to the page, also run its build (the hooks run its checks):
 npm --prefix src/photo_darkroom_manager/gui/page run build
 ```
 
-After a change to the page, the server or the window, then run the browser
-tests in `click_through/` (they need the built page and Edge or Chrome):
+After a change to the page, the server or the window, then run the end-to-end
+tests (they need the built page and Edge, Chrome or Chromium):
 
 ```bash
-uv run pytest click_through
+uv run pytest tests/end_to_end
 ```
 
 Check the real window only hidden, never visibly: it takes the user's focus
-([DEV.md](DEV.md#the-real-window-unseen)).
+([testing.md](dev/testing.md#the-real-window-unseen)).
 
 The app never uses the real user folders during development: runs from the
-repo use `.dev/` ([DEV.md](DEV.md)).
+repo use `.dev/` ([dev/README.md](dev/README.md#development-runs-are-isolated)).
 
 ## Architecture
 
@@ -58,9 +109,9 @@ repo use `.dev/` ([DEV.md](DEV.md)).
 | `gui/` | The window, and the page's Svelte source in `gui/page/` |
 | `server/` | The local API the page talks to |
 
-The GUI's design is in [docs/gui/](docs/gui/README.md). The page's types are
-generated from the API (`npm run types`, see [DEV.md](DEV.md)); never edit
-them.
+The GUI's design is in [dev/design/gui/](dev/design/gui/structure.md). The
+page's types are generated from the API (`npm run types`, see
+[dev/README.md](dev/README.md#the-page)); never edit them.
 
 Inside `core`, from top to bottom:
 
@@ -85,11 +136,12 @@ Inside `core`, from top to bottom:
 Seven contracts in `pyproject.toml` enforce the import rules. Fix a broken
 contract by moving the code, not by changing the contract.
 
-Read [docs/architecture.md](docs/architecture.md) before changing the core:
-it holds the rules in full, how a changing use case works, and where to add
-a use case, setting or adapter. Keep it current like this file. The reasons
-are in [docs/design-analysis/](docs/design-analysis/README.md). If code and
-design disagree, say so; don't quietly change either.
+Before changing the core, read
+[architecture.md](dev/design/architecture.md): it holds the rules in full, and
+where to add a use case, setting or adapter.
+[knowledge.md](dev/design/knowledge.md) says which module owns which rule, and
+[changing-files.md](dev/design/changing-files.md) how a changing use case works.
+If code and design disagree, say so; don't quietly change either.
 
 ### Naming
 
@@ -97,8 +149,8 @@ design disagree, say so; don't quietly change either.
   `Publishing`), a query after what it gives (`Overview`), an adapter
   after its technology and then its port (`BuiltinTransfer`).
 - Use the domain's words: darkroom, showroom, archive, device, batch. See
-  [BIG_PICTURE.md](BIG_PICTURE.md).
-- A name must make sense without the code around it.
+  [the idea](docs/idea.md).
+- A name must make sense without the code around it, private ones too.
 
 ### Modules and their tests
 
@@ -108,15 +160,14 @@ each folder's `__init__.py` also says what the folder may import.
 Tests mirror the source: `core/domain/tidy_recipe.py` is tested in
 `tests/core/domain/test_tidy_recipe.py`. Tests of whole workflows through
 `Core` stay at the top of `tests/core/`. Every adapter of a port must pass
-that port's shared tests in `tests/core/ports/`.
+that port's shared tests in `tests/core/ports/`. Tests of the whole app, in a
+browser or its real window, are in `tests/end_to_end/`; plain `uv run pytest`
+leaves them out.
 
 ## Open work
 
-[TODO.md](TODO.md) is the one list of open work and its order. Put anything
-left for later there, not in another document, and remove what is done.
-
-Development moves to a Linux computer after GUI step B7. How we work, and what
-Git does not carry over, is in [docs/handoff/](docs/handoff/README.md).
+[dev/todo.md](dev/todo.md) is the one list of open work and its order. Put
+anything left for later there, not in another document, and remove what is done.
 
 ## Branching
 

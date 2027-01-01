@@ -7,6 +7,7 @@ export const LABELS: Record<Field, string> = {
   darkroom: "Darkroom",
   showroom: "Showroom",
   archive: "Archive",
+  devices: "Your devices",
   cull_command: "Cull with",
   edit_command: "Edit with",
   transfer: "Moving files",
@@ -17,6 +18,10 @@ export const FOLDER_HINTS: Record<FolderField, string> = {
   showroom: "Where published photos go.",
   archive: "Where batches are kept for good.",
 };
+
+export const DEVICES_HINT =
+  "Names with commas between them, like Camera, Phone. The first is your " +
+  "main device. Any other folder in a batch is kept and archived, never tidied.";
 
 export const COMMAND_HINT = "Leave it empty to hide the button.";
 

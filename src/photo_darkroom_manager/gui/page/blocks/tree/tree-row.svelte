@@ -2,14 +2,14 @@
   One folder of the tree: arrow, icon by kind, name, counts, and the buttons
   of the three areas. A folder that is not a batch says why instead of counts
   and has only what the server allows on it. A batch's name opens that batch,
-  where the screen can show one.
+  where the screen can show one; so does that of a batch and a device in one.
 -->
 <script lang="ts">
   import { FolderAction } from "$blocks/action";
   import { AREAS } from "$blocks/area/areas";
   import { Icon, type IconName } from "$blocks/icon";
   import { rowButtons, type Slot } from "$tree/buttons";
-  import { whyNotABatch } from "$tree/folders";
+  import { looseWords, whyNotRecognised } from "$tree/folders";
   import type { FolderKind } from "$server/types";
   import type { Row } from "$tree/rows";
   import type { Whereabouts } from "$tree/whereabouts";
@@ -39,6 +39,9 @@
   } = $props();
 
   const folder = $derived(row.folder);
+  const batch = $derived(
+    folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined),
+  );
   const buttons = $derived(rowButtons(folder, whereabouts, lock));
 
   const KIND_ICONS: Record<FolderKind, IconName> = {
@@ -46,6 +49,7 @@
     device: "device",
     year: "year",
     batch: "batch",
+    project: "project",
     publish: "upload",
     bucket: "photo",
     subfolder: "folder",
@@ -57,12 +61,13 @@
       : KIND_ICONS[folder.kind],
   );
 
-  // Higher levels stand out more; what is inside a batch stands back.
+  // Higher levels stand out more; what is in a device's folder stands back.
   const LOOKS = {
     darkroom: "",
-    device: "bg-accent text-[18px]",
-    year: "bg-muted",
-    batch: "",
+    year: "bg-accent text-[18px]",
+    batch: "bg-muted",
+    device: "",
+    project: "",
     publish: "text-muted-foreground text-[14px]",
     bucket: "text-muted-foreground text-[14px]",
     subfolder: "text-muted-foreground text-[14px]",
@@ -76,14 +81,19 @@
   >
     {#each slots as button, place (place)}
       {#if button}
-        <FolderAction {button} path={folder.path} {acting} />
+        <FolderAction {button} {acting} />
       {:else}
         <span class="w-8 flex-none"></span>
       {/if}
     {/each}
+    {#if area === "darkroom" && looseWords(folder)}
+      <span class="text-darkroom text-[13px] leading-tight">
+        {looseWords(folder)}
+      </span>
+    {/if}
     {#if area === "darkroom" && folder.kind === "unrecognised"}
       <span class="text-muted-foreground text-[13px] leading-tight">
-        {whyNotABatch(row.parent)}
+        {whyNotRecognised(row.parent)}
       </span>
     {/if}
   </div>
@@ -122,11 +132,11 @@
     <Icon
       name={icon}
       class={[
-        folder.kind === "device" ? "size-5.75" : "size-4.5",
+        folder.kind === "year" ? "size-5.75" : "size-4.5",
         folder.kind === "unrecognised" && "text-darkroom",
       ]}
     />
-    {#if folder.kind === "batch" && onOpenBatch}
+    {#if batch && onOpenBatch}
       <button
         type="button"
         class="text-foreground focus-visible:outline-ring min-w-0 rounded-sm text-left
@@ -134,7 +144,7 @@
           hover:underline focus-visible:outline-2"
         data-tooltip="Open only this batch"
         data-name
-        onclick={(event) => onOpenBatch(folder.path, event.currentTarget)}
+        onclick={(event) => onOpenBatch(batch.path, event.currentTarget)}
       >
         {folder.name}
       </button>
@@ -149,7 +159,7 @@
     {#if folder.total}
       <TreeCounts
         total={folder.total}
-        biggest={folder.kind === "batch" ? biggestBatch : undefined}
+        biggest={batch ? biggestBatch : undefined}
       />
     {/if}
   </div>

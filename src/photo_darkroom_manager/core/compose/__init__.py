@@ -102,7 +102,8 @@ def build_core(
     """
     if problems := settings.problems():
         raise NotReady(problems)
-    darkroom = Darkroom(settings.darkroom)
+    devices = settings.devices.names if settings.devices else ()
+    darkroom = Darkroom(settings.darkroom, devices)
     showroom = Showroom(settings.showroom)
     archive = Archive(settings.archive)
     recipe = TidyRecipe(darkroom)
@@ -142,6 +143,6 @@ def build_core(
 
 def _transfer_for(settings: Settings) -> BuiltinTransfer:
     if settings.transfer is TransferKind.RCLONE:
-        # The adapter is still to be written (TODO.md).
+        # The adapter is still to be written (dev/todo.md).
         raise NotImplementedError("the rclone transfer is not built yet")
     return BuiltinTransfer()

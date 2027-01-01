@@ -1,9 +1,9 @@
-"""The archive: where a batch, or a folder in one, is kept for good.
+"""The archive: where the folders of a batch are kept for good.
 
-Owns the archive's layout: the batch first, ``YEAR/BATCH/DEVICE``, then
-the same subfolders as in the darkroom.
+Owns the archive's layout: ``YEAR/BATCH``, then the folders in the batch, a
+device's or a project's, all as in the darkroom.
 
-Promises: ``path_for`` is a full path and depends only on the folder and
+Promises: a path given is a full path and depends only on what was asked and
 the root; it reads and changes nothing, so the folder need not exist.
 """
 
@@ -11,7 +11,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from photo_darkroom_manager.core.domain.darkroom import BatchFolder
+from photo_darkroom_manager.core.domain.batch import Batch
+from photo_darkroom_manager.core.domain.darkroom import BatchPart
 
 __all__ = ["Archive"]
 
@@ -22,9 +23,10 @@ class Archive:
     def __init__(self, root: Path) -> None:
         self.root = root
 
-    def path_for(self, folder: BatchFolder) -> Path:
-        """Where *folder* goes: its batch's place, then the same subfolders."""
-        batch = folder.batch
-        return self.root.joinpath(
-            batch.year, batch.name, batch.device, *folder.subfolder.parts
-        )
+    def path_for(self, part: BatchPart) -> Path:
+        """Where *part* goes: the same path inside its batch."""
+        return self.path_for_batch(part.batch).joinpath(*part.inside.parts)
+
+    def path_for_batch(self, batch: Batch) -> Path:
+        """What holds the archived folders of *batch*."""
+        return self.root / batch.year / batch.name

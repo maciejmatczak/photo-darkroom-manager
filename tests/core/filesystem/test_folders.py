@@ -13,7 +13,7 @@ def _names(folder: Path) -> list[str]:
 
 
 def test_create_makes_missing_parents(tmp_path: Path) -> None:
-    folder = tmp_path / "Camera" / "2026" / "2026-10 Walk"
+    folder = tmp_path / "2026" / "2026-10 Walk" / "Camera"
     folders.create(folder)
     assert folder.is_dir()
 
@@ -50,9 +50,9 @@ def test_rename_keeps_the_content(tmp_path: Path) -> None:
 
 
 def test_rename_creates_a_missing_parent(tmp_path: Path) -> None:
-    old = tmp_path / "Camera" / "2026" / "2026-10 Walk"
+    old = tmp_path / "2026" / "2026-10 Walk" / "Camera"
     old.mkdir(parents=True)
-    new = tmp_path / "Camera" / "2025" / "2025-10 Walk"
+    new = tmp_path / "2025" / "2025-10 Walk" / "Camera"
     folders.rename(old, new)
     assert new.is_dir()
     assert not old.exists()

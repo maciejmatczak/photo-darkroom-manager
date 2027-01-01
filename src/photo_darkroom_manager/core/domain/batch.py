@@ -1,19 +1,23 @@
-"""A batch: one device's shoot, named by its date and an optional title.
+"""A batch: one event, named by its date and an optional title; and a device
+folder, one device's part of it.
 
 Owns the batch name format, ``YYYY-MM[-DD][ title]``: reading a folder
-name, writing one, and what a rename keeps.
+name, writing one, and what a rename keeps; and what a device may be called.
 
-Promises: every ``Batch`` and ``BatchDate`` that exists is valid, so its
-``name`` can be created as a folder; anything else is refused with
+Promises: every ``Batch``, ``BatchDate`` and ``DeviceFolder`` that exists is
+valid, so its name can be created as a folder; anything else is refused with
 ``InvalidName``, which says which part is wrong (``part``) and why, in
 words fit to be read next to where that part was typed. A title holds
-ASCII letters, digits, spaces, hyphens and underscores only. Nothing here
-reads the disk.
+letters of any language, digits, spaces, hyphens and underscores only. A
+title that is typed is written in composed Unicode form (NFC), so the same
+title always makes the same name; one read from a folder keeps the form it
+has there, so ``name`` still finds that folder. Nothing here reads the disk.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
@@ -24,9 +28,11 @@ __all__ = [
     "DEVICE_NAME_RULE",
     "Batch",
     "BatchDate",
+    "DeviceFolder",
     "InvalidName",
     "NameChange",
     "NamePart",
+    "require_device_name",
 ]
 
 NamePart = Literal["device", "date", "title"]
@@ -58,7 +64,14 @@ _DATE = re.compile(r"^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$")
 _FOLDER_NAME = re.compile(r"^(\d{4})-(\d{2})(?:-(\d{2}))?(?:\s+(.+))?$")
 """A batch folder's name: two-digit month and day, then a title."""
 
-_TITLE = re.compile(r"^[a-zA-Z0-9_\- ]+$")
+
+def _fits_title(character: str) -> bool:
+    """True for a letter, an accent on one (as in NFD), a digit, or ``_- ``."""
+    return character in "_- " or unicodedata.category(character) in {
+        *("Lu", "Ll", "Lt", "Lm", "Lo"),
+        *("Mn", "Mc"),
+        "Nd",
+    }
 
 
 @dataclass(frozen=True, order=True)
@@ -102,13 +115,18 @@ def _title(title: str | None) -> str | None:
     if title is None or not title.strip():
         return None
     title = title.strip()
-    if not _TITLE.fullmatch(title):
+    if not all(_fits_title(c) for c in title):
         raise InvalidName(
             "title",
-            "a title can hold only the letters a to z, digits, spaces, "
-            "hyphens and underscores",
+            "a title can hold only letters, digits, spaces, hyphens and underscores",
         )
     return title
+
+
+def _typed_title(title: str | None) -> str | None:
+    """``_title`` of what a user typed, in composed Unicode form."""
+    checked = _title(title)
+    return None if checked is None else unicodedata.normalize("NFC", checked)
 
 
 @dataclass(frozen=True)
@@ -132,26 +150,20 @@ class NameChange:
 
 @dataclass(frozen=True)
 class Batch:
-    """A batch: its device, its date and its title.
+    """A batch: one event, of all devices; its date and its title.
 
-    Every part is checked when it is built: the device must be one safe
-    folder name and the title a valid one, both without outer spaces.
-    ``new`` (from what a user typed) strips them first; ``named`` reads a
-    folder name.
+    Every part is checked when it is built: the title must be a valid one,
+    without outer spaces. ``new`` (from what a user typed) strips them first;
+    ``named`` reads a folder name.
 
     Raises:
         InvalidName: A part is not valid.
     """
 
-    device: str
     date: BatchDate
     title: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.device.strip():
-            raise InvalidName("device", "give the device a name")
-        if not is_safe_name(self.device) or self.device != self.device.strip():
-            raise InvalidName("device", DEVICE_NAME_RULE)
         if self.title is not None and _title(self.title) != self.title:
             raise InvalidName(
                 "title", f"a title must not be empty or padded: {self.title!r}"
@@ -161,18 +173,17 @@ class Batch:
             raise InvalidName("title", "the title is too long for a folder's name")
 
     @classmethod
-    def new(cls, device: str, date: BatchDate, title: str | None = None) -> Batch:
-        """A batch for *device* on *date*; spaces around names are dropped.
+    def new(cls, date: BatchDate, title: str | None = None) -> Batch:
+        """A batch on *date*; spaces around the title are dropped.
 
         Raises:
-            InvalidName: The device is not one safe folder name, or the title
-                holds a character a title may not.
+            InvalidName: The title holds a character a title may not.
         """
-        return cls(device.strip(), date, _title(title))
+        return cls(date, _typed_title(title))
 
     @classmethod
-    def named(cls, device: str, name: str) -> Batch:
-        """The batch whose folder is called *name*, under *device*.
+    def named(cls, name: str) -> Batch:
+        """The batch whose folder is called *name*.
 
         Raises:
             InvalidName: *name* is not ``YYYY-MM[-DD][ title]``, or a part
@@ -187,7 +198,7 @@ class Batch:
             )
         year, month, day, title = match.groups()
         date = BatchDate(int(year), int(month), int(day) if day else None)
-        return cls.new(device, date, title)
+        return cls(date, _title(title))
 
     @property
     def year(self) -> str:
@@ -200,11 +211,51 @@ class Batch:
         return f"{self.date} {self.title}" if self.title else str(self.date)
 
     def renamed(self, change: NameChange) -> Batch:
-        """This batch with *change* applied; the device never changes."""
+        """This batch with *change* applied.
+
+        A title that differs from this one only in Unicode form is the same
+        title, and keeps the form it has.
+        """
         if change.drop_title:
             title = None
         elif change.title is not None:
-            title = _title(change.title)
+            title = _typed_title(change.title)
+            if title == _typed_title(self.title):
+                title = self.title
         else:
             title = self.title
-        return Batch(self.device, change.date or self.date, title)
+        return Batch(change.date or self.date, title)
+
+
+def require_device_name(name: str) -> None:
+    """Refuse a *name* that is not one safe folder name without outer spaces.
+
+    Names the darkroom keeps for its own folders are ``darkroom``'s to refuse.
+
+    Raises:
+        InvalidName: It is not one.
+    """
+    if not name.strip():
+        raise InvalidName("device", "give the device a name")
+    if not is_safe_name(name) or name != name.strip():
+        raise InvalidName("device", DEVICE_NAME_RULE)
+
+
+@dataclass(frozen=True)
+class DeviceFolder:
+    """One device's part of a batch: where its photos and videos are worked on.
+
+    Args:
+        batch: The batch it is in.
+        device: The device's name, which is the folder's: one safe folder
+            name, without outer spaces.
+
+    Raises:
+        InvalidName: The device's name is not one.
+    """
+
+    batch: Batch
+    device: str
+
+    def __post_init__(self) -> None:
+        require_device_name(self.device)
