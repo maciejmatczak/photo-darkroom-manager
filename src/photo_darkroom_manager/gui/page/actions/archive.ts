@@ -31,7 +31,7 @@ export function previewWords(
       already_there === 1
         ? "1 of them is already in the archive: only your copy in the " +
             "darkroom is removed."
-        : `${files(already_there)} of them are already in the archive: only ` +
+        : `${plural(already_there, "file").split(" ")[0]} of them are already in the archive: only ` +
             "your copies in the darkroom are removed.",
     );
   }

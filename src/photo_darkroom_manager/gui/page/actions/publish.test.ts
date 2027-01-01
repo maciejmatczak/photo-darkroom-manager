@@ -22,7 +22,7 @@ test("the preview names the album, the count and who shares it", () => {
   expect(shown.to.detail).toBe("S:/2026/2026-10 Walk");
   expect(shown.start).toBe("Publish 10 files");
   expect(shown.notes).toEqual([
-    "2 files of them are already in the album: only your copies in PUBLISH " +
+    "2 of them are already in the album: only your copies in PUBLISH " +
       "are removed.",
     "The album is shared with Phone.",
   ]);

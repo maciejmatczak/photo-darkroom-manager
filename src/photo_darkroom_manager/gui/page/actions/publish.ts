@@ -77,7 +77,7 @@ export function previewWords(
       already_there === 1
         ? "1 of them is already in the album: only your copy in PUBLISH is " +
             "removed."
-        : `${files(already_there)} of them are already in the album: only ` +
+        : `${plural(already_there, "file").split(" ")[0]} of them are already in the album: only ` +
             "your copies in PUBLISH are removed.",
     );
   }
