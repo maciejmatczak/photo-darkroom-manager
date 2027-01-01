@@ -56,7 +56,8 @@ Where all of the files from multiple sources are dropped off for further process
 - flow
 	- review the files
 	- recognize events
-	- move files from one event into a Darkroom batch of that device
+	- move files from one event into that device's folder in the event's
+	  Darkroom batch
 - operations
 	- "tidy" - put files in year/month folders + PHOTOS/VIDEOS?
 - transition
@@ -68,21 +69,44 @@ The place for edits and active work for photos culling end developing. After job
 
 ```
 /.../<DARKROOM>/
-	<DEVICE>/
-		<YEAR>/
-			<BATCH>/
+	<YEAR>/
+		<BATCH>/
+			<DEVICE>/
 				PUBLISH/
 				PHOTOS/
 				VIDEOS/
 ```
 
+Folders hold the event, because that is what gets named and renamed. Anything
+else to see things by, such as the device, is a view in the app. If a view is
+missing, add it to the app; don't move the folders.
+
+A photo has an event and a device, and folders can put only one first. With
+devices on top, one event is a batch to create and to rename for each device.
+With the event on top, other devices are in the way of the main camera's work;
+the app's device filter solves that, and in a file manager it is accepted.
+Reconsider this only when a real import breaks the rule and nothing in the app
+can fix it.
+
 - input
-	- moved files from Drop off into a `BATCH` of their `DEVICE`
+	- moved files from Drop off into their `DEVICE`'s folder in the event's
+	  `BATCH`
 - location: PC
 - definitions
 	- `DARKROOM` - Darkroom directory
-	- `BATCH` - must include date and optional name; may be provisional
-	- `DEVICE` - groups active work by the device it came from
+	- `BATCH` - the folder of one event, for all devices
+		- must include date and optional name; may be provisional
+		- holds the name, so one rename covers every device
+	- `DEVICE` - one device's part of the event: the folder the work is done in
+		- the devices named in the settings decide which folders in a batch are
+		  one; while none is named, every folder is, except `PHOTOS`, `VIDEOS`
+		  and `PUBLISH`, which belong inside it
+		- each has its own `PUBLISH/`, so one device can be finished alone
+	- project folder - any other folder in a batch, like a video project of
+	  another program: shown, kept and archived with the batch, and never
+	  worked in
+	- loose files directly in a batch have no device: they are counted and
+	  marked, and never moved
 	- `PHOTOS/`, `VIDEOS/` - additional buckets as photos and videos are ingested differently
 	- `PUBLISH/` - folder containing the finished exports, ready for the Showroom
 - backup
@@ -97,9 +121,11 @@ The place for edits and active work for photos culling end developing. After job
 	- photos/video cull, development
 	- if done, export to `PUBLISH/`
 - operations
+	- tidy, publish and archive work on one device, or on a whole batch
 	- tidy - put files in PHOTOS/VIDEOS
 	- publish - moves `/PUBLISH` file to the Showroom
 	- archive - moves currently selected folder into Archive
+		- a batch, and then its year, goes when nothing at all is left in it
 		- supports high granularity of folder bases archivization, depending on cull and develop progress
 
 ### Showroom
@@ -113,12 +139,13 @@ The golden catalog of all of photos in videos in a known structure.
 ```
 
 - input
-	- moved files from Darkroom `PUBLISH` into the `BATCH`'s `ALBUM`
+	- moved files from each device's `PUBLISH` in the Darkroom into the
+	  `BATCH`'s `ALBUM`
 - location: NAS
 - definitions
 	- `SHOWROOM` - Showroom directory
 	- `ALBUM` - the published photos and videos of one event, from all devices
-		- named after its batch for now: batches with the same name share it
+		- named after its batch for now
 		- no folder per device, so it can be browsed by date as one folder
 		- the same file name from two devices is a clash; the user decides
 - backup

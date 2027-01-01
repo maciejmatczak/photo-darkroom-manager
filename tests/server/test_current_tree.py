@@ -15,7 +15,8 @@ from photo_darkroom_manager.core import (
 from photo_darkroom_manager.server.current_core import CurrentCore
 from photo_darkroom_manager.server.current_tree import CurrentTree
 
-BATCH = "Camera/2026/2026-10 Walk"
+WALK = "2026/2026-10 Walk"
+CAMERA = f"{WALK}/Camera"
 
 
 class Watch:
@@ -39,21 +40,21 @@ def current_core(tmp_path, roots) -> CurrentCore:
 
 
 @pytest.fixture
-def batch(darkroom_root) -> Path:
-    batch = darkroom_root / BATCH
-    write(batch / "a.jpg")
-    write(batch / "a.xmp")
-    write(batch / "clip.mp4")
-    write(batch / "PHOTOS" / "shot.mov")
-    write(batch / "VIDEOS" / "still.jpg")
-    write(batch / "day two" / "b.jpg")
-    write(batch / "day two" / "PHOTOS" / "c.mp4")
-    write(batch / "PUBLISH" / "a.jpg")
+def camera(darkroom_root) -> Path:
+    camera = darkroom_root / CAMERA
+    write(camera / "a.jpg")
+    write(camera / "a.xmp")
+    write(camera / "clip.mp4")
+    write(camera / "PHOTOS" / "shot.mov")
+    write(camera / "VIDEOS" / "still.jpg")
+    write(camera / "day two" / "b.jpg")
+    write(camera / "day two" / "PHOTOS" / "c.mp4")
+    write(camera / "PUBLISH" / "a.jpg")
     # A clash: this one stays where it is.
-    write(batch / "z.jpg", "ours")
-    write(batch / "PHOTOS" / "z.jpg", "other")
-    write(darkroom_root / "Phone" / "2026" / "2026-10 Walk" / "p.jpg")
-    return batch
+    write(camera / "z.jpg", "ours")
+    write(camera / "PHOTOS" / "z.jpg", "other")
+    write(darkroom_root / "2026" / "2026-10 Walk" / "Phone" / "p.jpg")
+    return camera
 
 
 def fresh(current_core):
@@ -63,14 +64,14 @@ def fresh(current_core):
 @pytest.mark.parametrize(
     "folder",
     [
-        BATCH,
-        f"{BATCH}/PHOTOS",
-        f"{BATCH}/VIDEOS",
-        f"{BATCH}/day two",
-        f"{BATCH}/day two/PHOTOS",
+        CAMERA,
+        f"{CAMERA}/PHOTOS",
+        f"{CAMERA}/VIDEOS",
+        f"{CAMERA}/day two",
+        f"{CAMERA}/day two/PHOTOS",
     ],
 )
-def test_after_every_kind_of_tidy(current_core, batch, folder):
+def test_after_every_kind_of_tidy(current_core, camera, folder):
     tree = CurrentTree(current_core)
     before = tree.read()
     tidying = current_core.core().tidying
@@ -85,13 +86,13 @@ def test_after_every_kind_of_tidy(current_core, batch, folder):
     assert tree.kept() != before
 
 
-def test_only_the_changed_folder_is_read_again(current_core, batch, darkroom_root):
+def test_only_the_changed_folder_is_read_again(current_core, camera, darkroom_root):
     tree = CurrentTree(current_core)
     tree.read()
-    write(darkroom_root / "Phone" / "2026" / "2026-10 Walk" / "unseen.jpg")
-    write(batch / "new.jpg")
+    write(darkroom_root / "2026" / "2026-10 Walk" / "Phone" / "unseen.jpg")
+    write(camera / "new.jpg")
 
-    tree.update([darkroom_path(BATCH)])
+    tree.update([darkroom_path(CAMERA)])
 
     kept, now = tree.kept().total, fresh(current_core).total
     assert kept and now and kept.photos == now.photos - 1
@@ -102,42 +103,42 @@ def test_only_the_changed_folder_is_read_again(current_core, batch, darkroom_roo
     [
         "new batch",
         "new device",
-        "gone batch",
         "gone device",
+        "gone batch",
         "other letter case",
         "gone folder in a batch",
     ],
 )
-def test_folders_that_came_or_went(current_core, batch, darkroom_root, change):
+def test_folders_that_came_or_went(current_core, camera, darkroom_root, change):
     tree = CurrentTree(current_core)
     tree.read()
-    changed = BATCH
+    changed = CAMERA
     if change == "new batch":
-        changed = "Camera/2026/2026-11 Forest"
+        changed = "2026/2026-11 Forest/Camera"
         write(darkroom_root / changed / "x.jpg")
     elif change == "new device":
-        changed = "Drone/2026/2026-11 Sky"
+        changed = f"{WALK}/Drone"
         write(darkroom_root / changed / "x.jpg")
-    elif change == "gone batch":
-        shutil.rmtree(batch)
     elif change == "gone device":
-        shutil.rmtree(darkroom_root / "Camera")
+        shutil.rmtree(camera)
+    elif change == "gone batch":
+        shutil.rmtree(camera.parent)
     elif change == "other letter case":
-        batch.rename(batch.with_name("2026-10 WALK"))
-        changed = "Camera/2026/2026-10 WALK"
+        camera.parent.rename(camera.parent.with_name("2026-10 WALK"))
+        changed = "2026/2026-10 WALK"
     else:
-        changed = f"{BATCH}/day two"
-        shutil.rmtree(batch / "day two")
+        changed = f"{CAMERA}/day two"
+        shutil.rmtree(camera / "day two")
 
     tree.update([darkroom_path(changed)])
 
     assert tree.kept() == fresh(current_core)
 
 
-def test_the_whole_darkroom_can_be_the_changed_folder(current_core, batch):
+def test_the_whole_darkroom_can_be_the_changed_folder(current_core, camera):
     tree = CurrentTree(current_core)
     tree.read()
-    write(batch / "new.jpg")
+    write(camera / "new.jpg")
 
     tree.update([DARKROOM])
 
@@ -145,23 +146,23 @@ def test_the_whole_darkroom_can_be_the_changed_folder(current_core, batch):
 
 
 def test_when_swapping_fails_everything_is_read_again(
-    current_core, batch, darkroom_root
+    current_core, camera, darkroom_root
 ):
     tree = CurrentTree(current_core)
     tree.read()
     away = darkroom_root.with_name("away")
     darkroom_root.rename(away)
 
-    tree.update([darkroom_path(BATCH)])  # must not raise
+    tree.update([darkroom_path(CAMERA)])  # must not raise
 
     away.rename(darkroom_root)
-    write(batch / "new.jpg")
+    write(camera / "new.jpg")
     assert tree.kept() == fresh(current_core)
 
 
-def test_update_before_any_read_reads_nothing(current_core, batch):
+def test_update_before_any_read_reads_nothing(current_core, camera):
     tree = CurrentTree(current_core)
 
-    tree.update([darkroom_path(BATCH)])
+    tree.update([darkroom_path(CAMERA)])
 
     assert tree.kept() == fresh(current_core)

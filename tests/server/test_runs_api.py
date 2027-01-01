@@ -13,7 +13,7 @@ from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.server import start_server
 
-WALK = "Camera/2026/2026-10 Walk"
+WALK = "2026/2026-10 Walk/Camera"
 
 
 class Gate:
@@ -41,11 +41,11 @@ def gate(monkeypatch) -> Gate:
 
 @pytest.fixture
 def walk(set_up, darkroom_root):
-    batch = darkroom_root / WALK
-    batch.mkdir(parents=True)
+    camera = darkroom_root / WALK
+    camera.mkdir(parents=True)
     for name in ("a.jpg", "b.jpg", "c.jpg"):
-        (batch / name).write_text(name)
-    return batch
+        (camera / name).write_text(name)
+    return camera
 
 
 def start(client, choice="skip", path=WALK):
@@ -117,7 +117,7 @@ def test_a_run_from_start_to_report(client, walk, gate):
         "running",
         "tidy",
         WALK,
-        "2026-10 Walk",
+        "2026-10 Walk / Camera",
     )
     assert (run["done"], run["total"]) == (0, 3)
     going_on = client.get("/api/run-going-on").json()
@@ -141,12 +141,12 @@ def test_the_kept_tree_has_the_new_numbers(client, walk):
 
 
 def test_a_second_start_is_refused_as_busy(client, walk, gate, darkroom_root):
-    other = darkroom_root / "Phone" / "2026" / "2026-10 Walk"
+    other = darkroom_root / "2026" / "2026-10 Walk" / "Phone"
     other.mkdir(parents=True)
     (other / "p.jpg").write_text("p")
     first = start(client).json()["run"]
 
-    answer = start(client, path="Phone/2026/2026-10 Walk")
+    answer = start(client, path="2026/2026-10 Walk/Phone")
 
     assert answer.status == 409
     assert answer.json()["kind"] == "RunInProgress"

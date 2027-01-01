@@ -1,11 +1,12 @@
 <!--
   One batch: the same counts and buttons as its row, larger, each area with a
-  line of text, and its folders as tree rows. Which of its folders are open is
-  kept here, apart from the tree's. Back, Escape and the mouse's back button
-  leave it.
+  line of text, and its folders as tree rows, the devices' and any other, with
+  what is done to each. While the tree shows one device, so does this page: only
+  that device's folder, and what is hidden is named and can be shown. Which folders are open is kept here, apart from the
+  tree's. Back, Escape and the mouse's back button leave it.
 -->
 <script lang="ts">
-  import { ArrowLeft, File, Image, Video } from "@lucide/svelte";
+  import { ArrowLeft, Camera, File, Image, Video } from "@lucide/svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import { FolderAction } from "$blocks/action";
@@ -22,10 +23,12 @@
     archiveLine,
     darkroomLine,
     foldersDownTo,
+    hiddenOf,
     showroomLine,
   } from "$tree/batch-page";
   import { rowButtons, type RowButton } from "$tree/buttons";
-  import { countWords } from "$tree/folders";
+  import { joinedWith } from "$tree/device-view";
+  import { countWords, listed, looseWords } from "$tree/folders";
   import { treeRows, type Row } from "$tree/rows";
   import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
@@ -33,6 +36,8 @@
   let {
     darkroom,
     path,
+    device,
+    whole = $bindable(),
     reading,
     problem,
     whereabouts,
@@ -45,6 +50,10 @@
   }: {
     darkroom: FolderWithActions;
     path: string;
+    /** The one that the tree shows; `null`: all. */
+    device: string | null;
+    /** Show all devices here, whatever the tree shows. */
+    whole: boolean;
     reading: boolean;
     problem: string;
     whereabouts: Whereabouts;
@@ -58,9 +67,13 @@
   } = $props();
 
   const trail = $derived(foldersDownTo(darkroom, path));
-  const batch = $derived(
+  const all = $derived(
     trail.at(-1)?.kind === "batch" ? trail.at(-1) : undefined,
   );
+  const only = $derived(whole ? null : device);
+  const batch = $derived(all && only !== null ? joinedWith(all, only) : all);
+  const hidden = $derived(batch ? hiddenOf(batch) : []);
+  const hidesSome = $derived(!!hidden.length || (!!all && !!looseWords(all)));
   const buttons = $derived(batch && rowButtons(batch, whereabouts, lock));
 
   const choices = new SvelteMap<string, boolean>();
@@ -80,14 +93,16 @@
 
   const inColumn = (slots: (RowButton | null)[] = []) =>
     slots.filter((button) => button !== null);
-  // Open comes last here, after what is done to the shoot.
   const darkroomButtons = $derived(
-    ["tidy", "cull", "edit", "open"].flatMap((action) =>
-      inColumn(buttons?.darkroom).filter((b) => b.action === action),
+    inColumn(buttons?.darkroom).filter(
+      ({ action }) => action !== "rename" && action !== "add_device",
     ),
   );
   const rename = $derived(
     inColumn(buttons?.darkroom).find((b) => b.action === "rename"),
+  );
+  const addDevice = $derived(
+    inColumn(buttons?.darkroom).find((b) => b.action === "add_device"),
   );
 
   function leaveOnEscape(event: KeyboardEvent) {
@@ -133,7 +148,13 @@
       <ArrowLeft aria-hidden="true" />Darkroom
     </Button>
   </div>
-  {#if !batch}
+  {#if all && !batch}
+    <Notice title="{all.name} has no folder of {only}">
+      <Button variant="outline" onclick={() => (whole = true)}>
+        Show all devices
+      </Button>
+    </Notice>
+  {:else if !batch}
     <Notice title="This batch is no longer there">
       <p>
         <code class="wrap-anywhere">{path}</code> was renamed, moved or removed.
@@ -152,10 +173,30 @@
             .map((folder) => folder.name)
             .join(" / ")}
         </p>
+        {#if device !== null}
+          <p class="mt-1.5 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
+            {#if only !== null}
+              <span class="flex items-center gap-1.5 font-semibold">
+                <Camera class="size-4.5" aria-hidden="true" />{only} only
+              </span>
+            {/if}
+            {#if only !== null && hidden.length}
+              <span class="text-muted-foreground">
+                {listed(hidden)}
+                {hidden.length > 1 ? "are" : "is"} hidden
+              </span>
+            {/if}
+            {#if only === null || hidesSome}
+              <Button variant="outline" size="sm" onclick={() => (whole = !whole)}>
+                {only === null ? `Show ${device} only` : "Show all devices"}
+              </Button>
+            {/if}
+          </p>
+        {/if}
       </div>
       {#if rename}
         <div class="[--area:var(--darkroom)]">
-          <FolderAction button={rename} {path} {acting} size="large" />
+          <FolderAction button={rename} {acting} size="large" />
         </div>
       {/if}
     </div>
@@ -177,14 +218,21 @@
           <p class="mb-3 text-[13px] wrap-anywhere">{line}</p>
           <div class="flex flex-wrap gap-2">
             {#each slots as button (button.action)}
-              <FolderAction {button} {path} {acting} size="large" />
+              <FolderAction {button} {acting} size="large" />
             {/each}
           </div>
         </Section>
       {/each}
     </div>
     <div>
-      <h3 class="mb-2 text-lg font-semibold">Folders</h3>
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <h3 class="text-lg font-semibold">Folders</h3>
+        {#if addDevice}
+          <div class="[--area:var(--darkroom)]">
+            <FolderAction button={addDevice} {acting} size="large" />
+          </div>
+        {/if}
+      </div>
       {#each rows as row (row.folder.path)}
         <TreeRow
           {row}
@@ -196,7 +244,7 @@
         />
       {:else}
         <p class="text-muted-foreground">
-          No folders yet. Tidy makes PHOTOS and VIDEOS.
+          There is no folder here.
         </p>
       {/each}
     </div>

@@ -24,11 +24,11 @@ def _events(log_file: Path) -> list[str]:
 
 def test_a_run_gets_its_own_file_named_after_it(tmp_path: Path) -> None:
     runs = FileRunLog(tmp_path / "runs")
-    with runs.start("archive", PurePath("Camera/2026/2026-10 Walk")) as run_log:
+    with runs.start("archive", PurePath("2026/2026-10 Walk/Camera")) as run_log:
         run_log.info("archive started", files=3)
     assert run_log.path is not None
     assert run_log.path.parent == tmp_path / "runs"
-    assert run_log.path.name.endswith("_archive_Camera-2026-2026-10-Walk.log")
+    assert run_log.path.name.endswith("_archive_2026-2026-10-Walk-Camera.log")
     line = run_log.path.read_text(encoding="utf-8")
     assert "event='archive started'" in line
     assert "files=3" in line and "level='info'" in line and "timestamp=" in line
@@ -100,8 +100,8 @@ def test_the_run_log_stays_out_of_the_app_log(
         ("scan", "", "2026-11-07_143012_scan.log"),
         (
             "archive",
-            "Camera/2026/2026-10 Walk",
-            "2026-11-07_143012_archive_Camera-2026-2026-10-Walk.log",
+            "2026/2026-10 Walk/Camera",
+            "2026-11-07_143012_archive_2026-2026-10-Walk-Camera.log",
         ),
         ("tidy", 'a: b"c?  d', "2026-11-07_143012_tidy_a-b-c-d.log"),
         ("tidy", "x" * 100, f"2026-11-07_143012_tidy_{'x' * 60}.log"),

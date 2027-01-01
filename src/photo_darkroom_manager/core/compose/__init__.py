@@ -102,7 +102,8 @@ def build_core(
     """
     if problems := settings.problems():
         raise NotReady(problems)
-    darkroom = Darkroom(settings.darkroom)
+    devices = settings.devices.names if settings.devices else ()
+    darkroom = Darkroom(settings.darkroom, devices)
     showroom = Showroom(settings.showroom)
     archive = Archive(settings.archive)
     recipe = TidyRecipe(darkroom)

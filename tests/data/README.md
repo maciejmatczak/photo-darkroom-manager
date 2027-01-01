@@ -6,7 +6,7 @@ here changes. `create_test_data_fixtures.py` writes them again if they are
 lost.
 
 ```text
-darkroom/DEVICE/YEAR/BATCH/
+darkroom/YEAR/BATCH/DEVICE/
 showroom/YEAR/ALBUM/
 archive/YEAR/BATCH/DEVICE/
 ```
@@ -15,7 +15,7 @@ The only device is `Camera`. Files are empty, except one in the archive that
 must differ from its namesake in the darkroom. A `.gitkeep` holds a folder Git
 would drop; tests remove them.
 
-## Batches in `darkroom/Camera/2026/`
+## Batches in `darkroom/2026/`
 
 Some folder names say "will fail" or "overwrite": they are older than the
 present rules. The table says what happens now.

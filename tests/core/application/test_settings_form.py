@@ -1,5 +1,6 @@
 """Tests for the settings as a form works with them: text, good or bad."""
 
+import dataclasses
 import os
 import stat
 from pathlib import Path
@@ -15,6 +16,7 @@ from photo_darkroom_manager.core.application.setting_up import (
     SettingsHaveProblems,
     SettingUp,
 )
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.runs import RunInProgress
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
@@ -353,3 +355,78 @@ def test_the_guard_refuses_a_link_into_the_darkroom(
 
     with pytest.raises(AreasOverlap):
         require_apart_from_darkroom("archive", link, areas.darkroom)
+
+
+def _with_devices(texts: SettingTexts, devices: str) -> SettingTexts:
+    return dataclasses.replace(texts, devices=devices)
+
+
+def test_the_devices_are_stored_as_one_line(
+    setting_up: SettingUp, config: Path, texts: SettingTexts
+) -> None:
+    saved = setting_up.save_texts(_with_devices(texts, "  Camera, Phone "))
+
+    assert saved.settings.devices == DeviceNames("Camera, Phone")
+    assert stored(config)["devices"] == "Camera, Phone"
+    assert setting_up.to_edit().texts.devices == "Camera, Phone"
+
+    setting_up.save_texts(_with_devices(texts, " "))
+    assert "devices" not in stored(config)
+
+
+def test_a_wrong_device_is_a_problem_and_hides_no_other(
+    setting_up: SettingUp, config: Path, texts: SettingTexts
+) -> None:
+    wrong = dataclasses.replace(
+        texts, showroom="relative", devices="Camera, a:b", cull_command="view {nope}"
+    )
+
+    checked = setting_up.check_texts(wrong)
+
+    assert list(checked.problems) == ["showroom", "devices"]
+    assert checked.problems["devices"].startswith('"a:b" cannot be used')
+    assert list(checked.warnings) == ["cull_command"]
+    with pytest.raises(SettingsHaveProblems):
+        setting_up.save_texts(_with_devices(texts, "a:b"))
+    assert not config.exists()
+
+
+def test_a_wrong_device_written_by_hand_stops_the_app(
+    setting_up: SettingUp, config: Path, texts: SettingTexts
+) -> None:
+    setting_up.save_texts(texts)
+    write(config, stored(config) | {"devices": "Camera, a:b"})
+
+    state = setting_up.state()
+
+    # Without the names, other folders would be taken for a device's.
+    assert not state.ready
+    assert list(state.problems) == ["devices"]
+    assert setting_up.to_edit().texts.devices == "Camera, a:b"
+
+
+def test_devices_written_as_a_list_are_not_saved_with_its_brackets(
+    setting_up: SettingUp, config: Path, texts: SettingTexts
+) -> None:
+    setting_up.save_texts(texts)
+    write(config, stored(config) | {"devices": ["Camera", "Phone"]})
+
+    form = setting_up.to_edit()
+
+    assert "with commas" in form.checked.problems["devices"]
+    setting_up.save_texts(_with_devices(form.texts, "Camera, Phone"))
+    assert stored(config)["devices"] == "Camera, Phone"
+
+
+def test_a_device_that_reads_as_a_number_only_warns(
+    setting_up: SettingUp, config: Path, texts: SettingTexts
+) -> None:
+    setting_up.save_texts(texts)
+    write(config, stored(config) | {"devices": 360})
+
+    form = setting_up.to_edit()
+
+    assert (form.texts.devices, form.checked.problems) == ("360", {})
+    assert list(form.checked.warnings) == ["devices"]
+    assert setting_up.save_texts(form.texts).settings.devices == DeviceNames("360")
+    assert setting_up.state().ready

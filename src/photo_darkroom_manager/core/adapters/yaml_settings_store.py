@@ -6,6 +6,7 @@ write it by hand::
     darkroom: D:/Photos/darkroom
     showroom: //nas/photos
     archive: //nas/archive
+    devices: Camera, Phone
     cull_command: '"C:/Program Files/Viewer/viewer.exe" "{folder}"'
 
 Settings are read and written field by field from ``Settings`` itself, so

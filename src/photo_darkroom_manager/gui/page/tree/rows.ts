@@ -1,8 +1,10 @@
 // The rows the tree shows, in order: which a filter and a search keep, how
-// they are ordered, and what is open. Rows are hidden, never moved.
+// they are ordered, and what is open. Rows are hidden, never moved. Work waits
+// in a device's folder, so that is what a filter for it finds.
 
-import type { FolderWithActions } from "$server/types";
+import type { FolderKind } from "$server/types";
 
+import type { ShownFolder } from "./device-view";
 import { filesToPublish } from "./folders";
 import { isOpen } from "./open-folders";
 
@@ -14,20 +16,27 @@ export interface Criteria {
 }
 
 export interface Row {
-  folder: FolderWithActions;
-  parent: FolderWithActions;
-  /** 0 for a device. */
+  folder: ShownFolder;
+  parent: ShownFolder;
+  /** 0 for a year. */
   depth: number;
   open: boolean;
   /** Above a match, so shown open for the filter or search. */
   aboveMatch: boolean;
 }
 
-const MATCHES: Record<Filter, (folder: FolderWithActions) => boolean> = {
-  untidy: (folder) => folder.kind === "batch" && folder.untidy_total > 0,
-  publish: (folder) => folder.kind === "batch" && filesToPublish(folder) > 0,
+const MATCHES: Record<Filter, (folder: ShownFolder) => boolean> = {
+  untidy: (folder) => folder.kind === "device" && folder.untidy_total > 0,
+  publish: (folder) => folder.kind === "device" && filesToPublish(folder) > 0,
   odd: (folder) => folder.kind === "unrecognised",
 };
+
+const FOUND_BY_SEARCH: ReadonlySet<FolderKind> = new Set<FolderKind>([
+  "batch",
+  "device",
+  "project",
+  "unrecognised",
+]);
 
 const BY_NAME = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
@@ -46,37 +55,45 @@ export interface View {
   closedWhileNarrowed: ReadonlySet<string>;
 }
 
-export function treeRows(darkroom: FolderWithActions, view: View): Row[] {
+export function treeRows(darkroom: ShownFolder, view: View): Row[] {
   const { criteria, reversed, choices, closedWhileNarrowed } = view;
   const narrowed = isNarrowed(criteria);
   const needle = criteria.search.trim().toLowerCase();
 
-  // A search finds what a filter does: batches and folders that are not one.
-  const matches = (folder: FolderWithActions) =>
-    (folder.kind === "batch" || folder.kind === "unrecognised") &&
-    (criteria.filter === null || MATCHES[criteria.filter](folder)) &&
+  const named = (folder: ShownFolder) =>
     folder.name.toLowerCase().includes(needle);
+  // A search finds batches and all that is in one. A device is
+  // also found by its batch's name, as a filter may keep only some of them.
+  const matches = (folder: ShownFolder, inNamedBatch: boolean) =>
+    (criteria.filter === null
+      ? FOUND_BY_SEARCH.has(folder.kind)
+      : MATCHES[criteria.filter](folder)) &&
+    (inNamedBatch || named(folder));
 
-  // The folders above a match; a batch's own folders come with their batch.
-  const aboveAMatch = new Set<FolderWithActions>();
-  const holdsAMatch = (folder: FolderWithActions): boolean => {
-    if (folder.kind === "batch") return false;
+  // The matches, and the folders above one; what is in a match comes with it.
+  const matched = new Set<ShownFolder>();
+  const aboveAMatch = new Set<ShownFolder>();
+  const lookIn = (folder: ShownFolder, inNamedBatch: boolean): boolean => {
     let found = false;
     for (const child of folder.children) {
-      // Both must run, to fill the set below matches too.
-      const below = holdsAMatch(child);
-      found = matches(child) || below || found;
+      if (matches(child, inNamedBatch)) {
+        matched.add(child);
+        found = true;
+      } else if (child.kind !== "device") {
+        const inNamed = child.kind === "batch" && named(child);
+        found = lookIn(child, inNamed) || found;
+      }
     }
     if (found) aboveAMatch.add(folder);
     return found;
   };
-  if (narrowed) holdsAMatch(darkroom);
+  if (narrowed) lookIn(darkroom, false);
 
   const rows: Row[] = [];
   const addChildren = (
-    parent: FolderWithActions,
+    parent: ShownFolder,
     depth: number,
-    inMatchedBatch: boolean,
+    inAMatch: boolean,
   ) => {
     const children = [...parent.children].sort((a, b) =>
       BY_NAME.compare(a.name, b.name),
@@ -85,20 +102,14 @@ export function treeRows(darkroom: FolderWithActions, view: View): Row[] {
 
     for (const folder of children) {
       const above = aboveAMatch.has(folder);
-      const matched = matches(folder);
-      if (narrowed && !inMatchedBatch && !matched && !above) continue;
+      const shownWhole = inAMatch || matched.has(folder);
+      if (narrowed && !shownWhole && !above) continue;
 
       const open = above
         ? !closedWhileNarrowed.has(folder.path)
         : isOpen(choices, folder);
       rows.push({ folder, parent, depth, open, aboveMatch: above });
-      if (open) {
-        addChildren(
-          folder,
-          depth + 1,
-          inMatchedBatch || folder.kind === "batch",
-        );
-      }
+      if (open) addChildren(folder, depth + 1, shownWhole);
     }
   };
   addChildren(darkroom, 0, false);

@@ -32,40 +32,75 @@ every action needed a selection first.
 
 ## The tree
 
-One row per folder: device, year, batch, and the folders in a batch.
+One row per folder: year, batch, device or project folder, and the folders in a
+device's folder.
+A batch holds the name; the work is done in its devices' folders.
 
 | Part of the row | Shows |
 | --- | --- |
 | Name | An icon for the kind of folder, and an arrow to open it |
 | Counts | Photos, videos and other files, in it and below it, `PUBLISH` left out; the photos' tooltip says how many sidecars come along. For a batch, a bar with its size next to the biggest batch |
-| Darkroom | Open; rename, tidy, cull, edit; new batch on a device |
-| Showroom | Publish; open the album |
-| Archive | Archive; open the folder in the archive |
+| Darkroom | Batch: open, rename, add device, tidy. Device and below: open, tidy, cull, edit |
+| Showroom | Batch: publish, open the album. Device: publish |
+| Archive | Batch, project folder, device and below: archive. A batch and a device also open their archive folder |
 
 - Which buttons a row has comes from `core.overview.actions`. Cull and edit
   are left out when their command is not set.
+- A batch's tidy, publish and archive work on all its devices, as one run. Cull
+  and edit are a device's only: a program opens one folder of photos.
 - **Order:** by name, A to Z. Clicking the heading reverses it.
 - **Top:** totals for the darkroom, then open all, close all, refresh,
   settings and new batch.
-- **Filters:** untidy, to publish, not a batch, each with its number of
-  batches, and a search by name. A filter hides rows; it never moves them.
-- Devices and years start open, batches closed. A folder stays open or closed
+- **One device alone:** a button for each device and one for all, above the
+  tree. It starts at the main device, or at all when none is named. See
+  [below](#one-device-alone).
+- **Filters:** untidy, to publish, not recognised. Each has the number of
+  device folders, or of folders not recognised, that it finds. A search by name
+  finds batches and the folders in them. A filter hides rows; it never moves
+  them.
+- Years and batches start open, devices closed. A folder stays open or closed
   when a part of the tree is read again. This is not kept between starts.
-- **A folder that is not a batch** stays in its place, marked, with what is
-  wrong and only the open button. It has no counts: the core does not look
-  inside it.
+- **A project folder**, one in a batch that is none of the user's devices, has
+  an icon of its own, the counts of all it holds, and only open and archive. It
+  cannot be opened up in the tree.
+- **A folder that is not recognised** stays in its place, marked, with what is
+  wrong and only the open button: one that is not a year, not a batch, or a
+  `PHOTOS`, `VIDEOS` or `PUBLISH` directly in a batch. It has no counts: the
+  core does not look inside it.
+- **Photos and videos directly in a batch** are in no device's folder. The
+  batch's row says how many; nothing moves them but the user.
+
+### One device alone
+
+With a device chosen, nothing of another device is in the tree, so that no click
+can reach it.
+
+- **A batch and the device's folder are one row**, with the batch's name and the
+  device's icon. Its counts and its open, tidy, cull, edit, publish and archive
+  are the device's. Rename, add device and opening the album are the batch's;
+  the rename dialog names every device it covers.
+- Batches without the device are hidden, and a line under the tree says how
+  many. So are project folders, and the note about photos directly in a batch.
+- A folder that is not recognised still shows: it may be anyone's, and has to
+  be put right.
+- The totals, the other filters and the search count only what is shown.
+- **A batch's page** does the same. It names what is hidden, and "Show all
+  devices" shows it on this page until you leave it.
+- **Archive** says in its preview, and in the line at the end, which folders of
+  the batch stay in the darkroom.
 
 ## One batch
 
 The same information and buttons as its row, larger: counts, the three
-sections with a line of text each, and its folders as tree rows. It adds the
-name of another device that shares the album. The archive section says so when
-`PUBLISH` still holds files. Back (the button, Escape or the mouse's back
-button) returns to the tree as it was left.
+sections with a line of text each, and its folders as tree rows, to work on one
+device alone. The archive section says so when a `PUBLISH` still holds files.
+Back (the button, Escape or the mouse's back button) returns to the tree as it
+was left.
 
 ## Opening the album and the archive folder
 
-A batch has a button for each. It is faded, with the reason in its tooltip,
+A batch has a button for each; a device has one for its own archive folder. A
+button is faded, with the reason in its tooltip,
 when the folder is not there or its area cannot be reached. The app asks about
 this beside reading the darkroom, so a slow drive never holds up the tree.
 
@@ -105,13 +140,22 @@ clash: if either changes, the run is refused with the new preview. A file
 rewritten with the same size and its old date put back is not noticed.
 
 **Publish's preview** names the album with its full path, the files already
-there, and the other devices that share the album. **Archive's preview** says
-above the main button when `PUBLISH` still holds files: they go to the
-archive, not to the showroom.
+there, and the other devices that the batch has in the darkroom, as they share
+the album. **Archive's preview** says above the main button when `PUBLISH` still
+holds files: they go to the archive, not to the showroom.
 
-**After archiving a whole batch** from its page, you are back in the tree, as
-you left it, with the line at the bottom. A result leads to the folders it
-touched: the batch's, and the album or the archive folder.
+**For a whole batch** both previews name the devices, archive's also the project
+folders, and files are shown with
+the device they are in. Left alone are two devices' files with one name in
+`PUBLISH`, which are published from one device at a time, and for archive
+whatever is in the batch but in no folder that it archives.
+
+**After archiving a device** from its batch's page, you are on that page again,
+with the line at the bottom. When nothing at all is left in the batch it is
+removed, and then the year; you are in the tree instead. So you are when the
+page showed that device alone: it must not turn into the other devices' page
+under your hand. A result leads to the folders it touched: the device's, and the
+album or the archive folder.
 
 **During a run** you can leave its screen. A bar at the bottom shows the
 progress on every other screen. Open, cull and edit still work; anything that
@@ -141,37 +185,50 @@ Two small dialogs over the tree or a batch's page. Each is one step, so there
 is no preview, progress or result screen: the dialog shows what will happen,
 and its button is the confirmation.
 
-- **New batch** opens from the top bar and from a device's row, which chooses
-  that device. The device is a button for each known one, or "Another" with a
-  text field; from the top bar none is chosen unless there is only one. The
-  date is today's (`YYYY-MM-DD`, or `YYYY-MM` for a month) and the title is
-  optional. Under the fields is the path that will be made, and a note when it
-  makes a new device, so that a typing mistake is seen.
-- **Rename** opens from a batch's row and from its page, filled in with the
-  name as the core reads it. The device cannot change. Emptying the title
-  removes it. It shows the old and the new path, and while the name is the one
-  the batch has, the button does nothing and says so.
+- **New batch** opens from the top bar. "New" has a date, today's at first
+  (`YYYY-MM-DD`, or `YYYY-MM` for a month), and a title, which is optional.
+  "Existing" has the batches, newest first, each with its devices, and a field
+  to find one.
+- **Devices** are boxes to tick, any number: the user's devices, or those found
+  in the darkroom when none are named, and "Another" with a text field. For a
+  new batch the device that the tree shows starts ticked, else the main one, or
+  the only one there is. What the
+  batch has already is ticked and stays so. Under the fields is each folder that
+  will be made, and a note when it makes a new device, so that a typing mistake
+  is seen. When the settings name the devices, the new one is added to them, and
+  the note says that.
+- **Add device**, on a batch's row and page, opens the same dialog with that
+  batch chosen.
+- **Typing the name of a batch that exists** is not refused: the dialog turns
+  into "Add devices", and a note says what is added to it. When it has all the
+  devices, the button does nothing and says so.
+- **Rename** opens from a batch's row and from its page, filled in with the name
+  as the core reads it. It names the devices it covers. Emptying the title
+  removes it. When the batch has an album or an archive folder, a note says that
+  they keep the old name. It shows the old and the new path, and while the name
+  is the one the batch has, the button does nothing and says so.
 - **As you type**, after a short pause, the core is asked what the fields would
   do. A name that cannot be used shows the core's reason at its field (a taken
   name at the path), except for a field not yet touched and still empty.
 - **Pressing the button** acts on the fields as they are. If the answer brings
-  a new-device note that was not shown yet, nothing happens until it is pressed
+  a note that was not shown yet, nothing happens until it is pressed
   again. A change on the disk, a run under way or a folder another program
   holds is said in the dialog, and what was typed stays.
 - **Afterwards**, a new batch's page opens; going back finds its row. A rename
-  from the tree shows the renamed row, its folders open; from the batch's page
-  you stay on it. The line at the bottom says what was done. A filter or search
-  that hides the row is cleared, and the line says so.
+  or an added device from the tree shows the batch's row, its folders open; from
+  the batch's page you stay on it. The line at the bottom says what was done. A
+  filter, search or chosen device that hides the batch is cleared, and the line
+  says so.
 - Escape, Cancel and the mouse's back button close the dialog, not the screen
   under it.
 
 ## Settings
 
-Darkroom, showroom and archive under "Folders", then "Cull with" and "Edit
-with" under "Programs". Each field has a hint, and its reason right under it. A
-wrong value keeps its text; the other values stay. It opens from the bar's
-Settings, and is the first screen when the app is not set up or a required
-setting has a problem: then there is no Back.
+Darkroom, showroom and archive under "Folders", "Your devices" under "Devices",
+then "Cull with" and "Edit with" under "Programs". Each field has a hint, and
+its reason right under it. A wrong value keeps its text; the other values stay.
+It opens from the bar's Settings, and is the first screen when the app is not
+set up or a required setting has a problem: then there is no Back.
 
 - **As you type**, after a short pause, the core is asked what is wrong. At the
   first setup, a field not yet touched and still empty shows nothing until Save
@@ -179,6 +236,9 @@ setting has a problem: then there is no Back.
 - **Problems block Save** (missing, overlapping, the darkroom is not a folder):
   pressing it shows them all and focuses the first. **Warnings do not**: a
   showroom or archive that is not there now, or a broken command.
+- **Your devices** is one line of names with commas between them, the main
+  device first; its hint says what becomes of other folders in a batch. It may
+  be empty. A wrong name, or one there twice, is a problem.
 - **Folders are full paths** (`~` allowed). Quotes around a pasted path and
   outer spaces are dropped.
 - **Looking for the showroom and archive** can take long on a network, so it is
@@ -198,5 +258,5 @@ setting has a problem: then there is no Back.
 
 ## What waits to be published
 
-All the files directly in the batch's `PUBLISH` folder, which the tree already
-has.
+All the files directly in a device's `PUBLISH`, and for a batch those of all its
+devices. The tree already has them.

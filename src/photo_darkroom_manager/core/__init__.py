@@ -57,6 +57,7 @@ from photo_darkroom_manager.core.application.setting_up import (
     TextsChecked,
 )
 from photo_darkroom_manager.core.application.starting_batch import (
+    KnownDevices,
     NewBatchPreview,
     NewBatchReport,
 )
@@ -67,6 +68,7 @@ from photo_darkroom_manager.core.application.tidying import (
 from photo_darkroom_manager.core.application.whereabouts import (
     AreaFolder,
     BatchWhereabouts,
+    DeviceWhereabouts,
 )
 from photo_darkroom_manager.core.compose import (
     Core,
@@ -92,12 +94,15 @@ from photo_darkroom_manager.core.domain.darkroom import (
     NameTaken,
     NoSuchFolder,
     NotABatch,
+    NotADeviceFolder,
+    title_of,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import (
     DARKROOM,
     DarkroomPath,
     darkroom_path,
 )
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.fingerprint import (
     Fingerprint,
 )
@@ -167,10 +172,12 @@ __all__ = [
     "BatchDate",
     "BatchWhereabouts",
     "CommandTemplate",
+    "DeviceNames",
     "Core",
     "Counts",
     "DARKROOM",
     "DarkroomPath",
+    "DeviceWhereabouts",
     "Failure",
     "Fingerprint",
     "FolderKind",
@@ -184,12 +191,14 @@ __all__ = [
     "LinkedOutside",
     "NameTaken",
     "NoAreaFolder",
+    "KnownDevices",
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",
     "NoSuchFile",
     "NoSuchFolder",
     "NotABatch",
+    "NotADeviceFolder",
     "NotConfigured",
     "NotReady",
     "PlanChanged",
@@ -227,4 +236,5 @@ __all__ = [
     "darkroom_path",
     "folder_from_text",
     "open_setup",
+    "title_of",
 ]

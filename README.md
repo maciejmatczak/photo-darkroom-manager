@@ -50,18 +50,30 @@ first photo.
 
 ## What you can do
 
-A **batch** is a dated folder of work from one device. Its row and its page
-have these actions:
+A **batch** is the dated folder of one event. In it, each device has a folder
+of its own, where the work is done. Tidy, publish and archive work on one
+device, or on the whole batch for all its devices.
+
+Say what your devices are in the settings ("Your devices"). Any other folder in
+a batch, like `Resolve` for a video project, is then a **project folder**: the
+app shows and archives it, and never tidies or publishes what is in it. Until
+you name your devices, every folder in a batch is taken for a device's.
+
+The app starts with your main device alone, the first you named: each batch is
+one row, and every button works on that device only. The buttons above the list
+show another device, or all.
+
+The actions are:
 
 | Action | What it does |
 | --- | --- |
-| New batch | Creates a batch with its `PUBLISH` folder |
+| New batch | Creates a batch with a folder for each device you tick, or adds devices to one |
 | Rename | Changes a batch's date or title, in the darkroom only |
 | Open | Opens the folder, its album or its folder in the archive |
 | Cull, Edit | Starts your program on the folder |
 | Tidy | Sorts photos into `PHOTOS`, videos into `VIDEOS` |
 | Publish | Moves the files in `PUBLISH` to the showroom |
-| Archive | Moves the batch to the archive |
+| Archive | Moves the folder to the archive |
 
 A photo is one picture, however many files it has: `A.raf`, `A.jpg` and
 `A.xmp` are one photo ([what a photo is](BIG_PICTURE.md#what-a-photo-is)).
@@ -72,19 +84,18 @@ between two files. Closing the window during a run asks first.
 
 ## Folders
 
-A **batch** is a dated folder (`YYYY-MM[-DD][ title]`) of work from one
-device. The darkroom is organized by device. The showroom holds **albums**,
-each named after its batch and shared by all devices. The archive is organized
-by batch, with one folder per device inside:
+A batch is named `YYYY-MM[-DD][ title]` and sits in the folder of its year. The
+darkroom and the archive have one folder per device in it. The showroom holds
+**albums**, each named after its batch and shared by its devices:
 
 ```text
-darkroom/Camera/2026/2026-10 Walk/PUBLISH/
+darkroom/2026/2026-10 Walk/Camera/PUBLISH/
 showroom/2026/2026-10 Walk/
 archive/2026/2026-10 Walk/Camera/
 ```
 
-Versions before batches used `darkroom/YEAR/ALBUM/DEVICE/`. Move such folders
-to `darkroom/DEVICE/YEAR/BATCH/` by hand; the app does not migrate them.
+Put photos into a device's folder, not directly into the batch: the app counts
+and marks files that are in no device's folder, and never moves them.
 
 ## Command line
 
@@ -93,16 +104,17 @@ not found, run `uv tool update-shell` and open a new terminal.
 
 ```powershell
 darkroom config set darkroom D:/Photos/darkroom showroom D:/Photos/showroom archive D:/Photos/archive
+darkroom config set devices "Camera, Phone"
 ```
 
-Then, for each batch of photos:
+Then, for each event (add `/Camera` to an id to work on that device alone):
 
 ```bash
-darkroom new-batch Camera --date 2026-10 --title Walk
-darkroom inspect "id:Camera/2026/2026-10 Walk"
-darkroom tidy "id:Camera/2026/2026-10 Walk"
-darkroom publish "id:Camera/2026/2026-10 Walk"
-darkroom archive "id:Camera/2026/2026-10 Walk"
+darkroom new-batch Camera Phone --date 2026-10 --title Walk
+darkroom inspect "id:2026/2026-10 Walk"
+darkroom tidy "id:2026/2026-10 Walk"
+darkroom publish "id:2026/2026-10 Walk"
+darkroom archive "id:2026/2026-10 Walk"
 ```
 
 A command that changes files first shows its plan and the command that carries

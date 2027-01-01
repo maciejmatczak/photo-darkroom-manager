@@ -107,3 +107,31 @@ test("the result gives the report's numbers", () => {
   );
   expect(partly.failed[0].names).toEqual(["PUBLISH/x.jpg"]);
 });
+
+test("a whole batch names its devices, and each file with its own", async () => {
+  const batch = "2026/2026-10 Walk";
+  const opened: string[] = [];
+  const shown = previewWords(
+    samplePublishPreview({
+      path: batch,
+      devices: ["Camera", "Phone"],
+      clashes: [
+        {
+          ...sampleClash("a.jpg"),
+          file: `${batch}/Phone/PUBLISH/a.jpg`,
+          folder: `${batch}/Phone`,
+        },
+      ],
+      left_alone: [{ file: `${batch}/Camera/PUBLISH/b.jpg`, reason: "twice" }],
+    }),
+    "2026-10 Walk",
+    [],
+    { ...open, mine: async (folder, name) => opened.push(folder, name) },
+  );
+
+  expect(shown.from.title).toBe("PUBLISH of Camera, Phone");
+  expect(shown.pairs?.items[0].name).toBe("Phone/PUBLISH/a.jpg");
+  expect(shown.leftAlone[0].names).toEqual(["Camera/PUBLISH/b.jpg"]);
+  await shown.pairs?.items[0].sides[0].open();
+  expect(opened).toEqual([`${batch}/Phone`, "a.jpg"]);
+});

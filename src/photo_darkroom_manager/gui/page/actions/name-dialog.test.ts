@@ -13,7 +13,11 @@ import {
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const FIELDS: Fields = { device: "Camera", date: "2026-10", title: "" };
+interface Given extends Fields {
+  devices: string[];
+}
+
+const FIELDS: Given = { devices: ["Camera"], date: "2026-10", title: "" };
 
 const refused = (kind: string, part: "date" | "title" | "device" | null) =>
   new Refused({ kind, message: "the title is wrong", part });
@@ -39,7 +43,7 @@ function make(fields = FIELDS) {
     resolve(more?: Partial<Answer>): Answer;
     reject(error: Error): void;
   }[] = [];
-  const form: NameForm = {
+  const form: NameForm<Given> = {
     title: "New batch",
     button: "Create batch",
     folderNotChanged: "The folder is held.",
@@ -107,7 +111,7 @@ test("a press before the answer acts on the fields as they are", async () => {
 
 test("a note not shown yet is read first, then a second press does it", async () => {
   const { model, asked } = make();
-  model.type("device", "Drone");
+  model.chooseDevices({ devices: ["Drone"] });
 
   const pressed = model.press();
   await settle();
@@ -129,8 +133,8 @@ test("a button with nothing to do does nothing", async () => {
   expect(events.done).not.toHaveBeenCalled();
 });
 
-test("a reason is shown at its place, not at an untouched empty field", async () => {
-  const { model, asked } = make({ ...FIELDS, device: "" });
+test("a reason is shown at its place, but not before the field was touched", async () => {
+  const { model, asked } = make({ ...FIELDS, devices: [] });
   asked[0].reject(refused("InvalidName", "device"));
   await settle();
   expect(model.reasonAt("device")).toBe("");

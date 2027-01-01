@@ -1,11 +1,14 @@
 """The tidy recipe: what is untidy in a folder and where each file belongs.
 
-A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one:
-the bucket of the folder it is in, or the sibling bucket when it sits in
-the wrong one. What a photo or video is, and which files are its own, is
-``media``'s to say. It moves whole, with its sidecars, or not at all.
-``PUBLISH`` is never tidied. All three names count in any letter case, and
-an existing bucket is used as it is spelled.
+A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one: the
+bucket of the folder it is in, or the sibling bucket when it sits in the wrong
+one. Only what is in a device folder is tidied: files directly in a batch have
+no device, so they are left alone with a reason (``no_device``), and a project
+folder or one the darkroom does not recognise is never walked into; asked for
+itself, a project folder is refused. What a photo or video
+is, and which files are its own, is ``media``'s to say. It moves whole, with
+its sidecars, or not at all. ``PUBLISH`` is never tidied. All three names
+count in any letter case, and an existing bucket is used as it is spelled.
 
 A photo's or video's sidecars are moved before its image or video files,
 and those files wait for them. A run can stop or fail between any two
@@ -34,12 +37,14 @@ from photo_darkroom_manager.core.domain.darkroom import (
     own_folder_in,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
+from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.media import (
     MediaKind,
     Medium,
     media_in,
 )
 from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.runs import LeftAlone
 from photo_darkroom_manager.core.filesystem.names import name_key, same_name
 
@@ -56,6 +61,9 @@ TAKEN = "taken"
 """A clash: another file already has the target's name."""
 WANTED_TWICE = "wanted twice"
 """A clash: another file of this plan goes to the same target."""
+
+_WHERE_WORK_IS = (FolderKind.DEVICE, FolderKind.BUCKET, FolderKind.SUBFOLDER)
+"""The kinds of folder whose photos and videos are tidied."""
 
 _BUCKET = {MediaKind.PHOTO: PHOTOS_FOLDER, MediaKind.VIDEO: VIDEOS_FOLDER}
 
@@ -156,8 +164,10 @@ class TidyRecipe:
 
         Raises:
             NoSuchFolder: There is no folder at *path*.
+            NotADeviceFolder: *path* is a project folder or in one.
         """
         path = self.darkroom.spelled_as_on_disk(path)
+        self.darkroom.refuse_project_folder(path)
         if _in_publish(path):
             return TidyPlan(path)
         folder = self.darkroom.require_folder(path)
@@ -167,14 +177,14 @@ class TidyRecipe:
 
     def untidy_media_in(self, path: DarkroomPath) -> int:
         """How many photos and videos directly in *path* are not where they
-        belong.
+        belong; 0 for a folder that is not in a device folder.
 
-        One whose target is not free counts too: it still waits. So for a
-        folder of a batch, this summed over the folder and those below it is
+        One whose target is not free counts too: it still waits. So in a
+        device folder, this summed over the folder and those below it is
         what ``plan`` would move or report as clashes. ``PUBLISH``, a
         missing folder and an unreadable one give 0.
         """
-        if _in_publish(path):
+        if self.darkroom.kind_of(path) not in _WHERE_WORK_IS or _in_publish(path):
             return 0
         folder = self.darkroom.on_disk(path)
         try:
@@ -196,6 +206,7 @@ class _Planner:
     """Collects one plan; a new one for each call of ``TidyRecipe.plan``."""
 
     def __init__(self, darkroom: Darkroom) -> None:
+        self._darkroom = darkroom
         self._id_of = darkroom.id_finder()
         self.moves: dict[MediaKind, list[tuple[Move, ...]]] = {k: [] for k in MediaKind}
         self.clashes: list[TidyClash] = []
@@ -205,14 +216,20 @@ class _Planner:
         self._listings: dict[Path, dict[str, str]] = {}
 
     def walk(self, folder: Path) -> None:
+        path = self._id_of(folder)
+        kind = self._darkroom.kind_of(path)
+        if kind in (FolderKind.UNRECOGNISED, FolderKind.PROJECT):
+            return
         try:
             media = media_in(folder)
             subfolders = _subfolders(folder)
+            if kind is FolderKind.BATCH:
+                self.left_alone += without_device(self._darkroom, path)
         except OSError as error:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
             return
         for things in (media.photos, media.videos):
-            if not things:
+            if not things or kind not in _WHERE_WORK_IS:
                 continue
             # Asked once for the kind: finding a target lists the folder.
             target_folder = _target_folder(folder, things[0].kind)

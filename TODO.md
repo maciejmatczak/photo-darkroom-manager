@@ -24,6 +24,13 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] **Albums in the showroom**: a batch keeps its album in a `batch.yaml`,
       chosen at the first publish. The questions are in
       [showroom-albums.md](docs/research/showroom-albums.md).
+- [ ] **Archived events in New batch**: when photos arrive after their event
+      was archived, offer its name instead of having it typed from memory.
+      Typing it again works until then. The archive can be slow or away, so
+      this is a good first use for a cache or small database of known batches,
+      filled by scanning the areas. To decide then: whether it is worth having,
+      and when it is scanned again. It must be safe to delete and rebuild: the
+      folders stay the truth.
 
 ## Small improvements
 
@@ -36,18 +43,14 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] A folder with only empty folders left in it cannot be archived away:
       there is nothing to move, so nothing removes them. This can follow an
       archive run that could not remove a folder.
-- [ ] Archiving a whole batch leaves its empty `DEVICE/YEAR/` folders in the
-      darkroom. Remove them, or hide empty ones in the overview?
 - [ ] Let the user hide a folder from the app, for example with a
       `.darkroom-ignore` file in it.
 - [ ] Open the archive folder of a folder inside a batch. The old GUI offered
-      it (and one in the showroom); the window does for a batch only.
+      it (and one in the showroom); the window does for a batch and a device.
 - [ ] Tidy: a video in a subfolder of `PHOTOS`, or a photo in one of `VIDEOS`,
       is left alone. How can it move without losing its folders?
-- [ ] Tidy: do files in a subfolder of a batch belong in that subfolder's
-      `PHOTOS` and `VIDEOS`, or in the batch's own?
-- [ ] An album counts as shared only with devices whose batch is still in the
-      darkroom. Should a device whose batch is already archived be named too?
+- [ ] Tidy: do files in a subfolder of a device's folder belong in that
+      subfolder's `PHOTOS` and `VIDEOS`, or in the device's own?
 - [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
       photo of its own by its extension. Should such files be other files?
 

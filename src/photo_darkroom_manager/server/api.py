@@ -65,12 +65,15 @@ from photo_darkroom_manager.core import (
     AreaLook,
     BatchDate,
     BatchWhereabouts,
+    Core,
     DarkroomPath,
     Fingerprint,
     FolderView,
     InvalidName,
+    KnownDevices,
     NameChange,
     NamePart,
+    NewBatchPreview,
     NewBatchReport,
     PublishPreview,
     PublishReport,
@@ -87,6 +90,7 @@ from photo_darkroom_manager.core import (
     TidyReport,
     darkroom_path,
     folder_from_text,
+    title_of,
 )
 from photo_darkroom_manager.server.access import Access
 from photo_darkroom_manager.server.closing import Closing, ClosingState
@@ -106,10 +110,12 @@ __all__ = ["create_api", "describe_api"]
 
 @dataclass(frozen=True, kw_only=True)
 class FolderWithActions(FolderView):
-    """The core's ``FolderView``, plus its name and what can be done to it."""
+    """The core's ``FolderView``, plus its name, what to call it where it
+    stands alone, and what can be done to it."""
 
     # Shadows the core's property, which would not be sent as a field.
     name: str = ""
+    title: str = ""
     actions: frozenset[Action]
     children: tuple[FolderWithActions, ...] = ()
 
@@ -198,9 +204,9 @@ class ClashFileRequest:
 
 @dataclass(frozen=True)
 class NewBatchRequest:
-    """A batch to start: what was typed."""
+    """A batch to start, or to add devices to: what was typed."""
 
-    device: str
+    devices: list[str]
     date: str
     title: str
 
@@ -213,20 +219,43 @@ class NewBatchCreateRequest(NewBatchRequest):
 
 
 @dataclass(frozen=True)
+class AddDevicesRequest:
+    """Devices to add to the batch at *path*."""
+
+    path: str
+    devices: list[str]
+
+
+@dataclass(frozen=True)
+class AddDevicesRunRequest(AddDevicesRequest):
+    """Add the devices that were previewed, and agreed to."""
+
+    fingerprint: str
+
+
+@dataclass(frozen=True)
 class NewBatchPreviewReply:
-    """Where the batch would be, and whether that makes a new device."""
+    """Where the batch would be or is, and which devices it would get.
+
+    See the core's ``NewBatchPreview``.
+    """
 
     path: DarkroomPath
-    device: str
-    new_device: bool
+    new_batch: bool
+    devices: tuple[str, ...]
+    adds: tuple[str, ...]
+    new_devices: tuple[str, ...]
+    joins_settings: tuple[str, ...]
     fingerprint: Fingerprint
 
 
 @dataclass(frozen=True)
 class NewBatchReply:
-    """The batch that was created."""
+    """The batch that was created, or got devices."""
 
     path: DarkroomPath
+    new_batch: bool
+    added: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -251,7 +280,7 @@ class RenamePreviewReply:
 
     path: DarkroomPath
     new_path: DarkroomPath
-    device: str
+    devices: tuple[str, ...]
     date: str
     title: str | None
     unchanged: bool
@@ -514,29 +543,58 @@ def create_api(
                 lambda watch: archiving.run(path, agreed, request.choice, watch),
             )
 
+    @api.get("/api/new-batch/devices", responses={409: {"model": RefusalReply}})
+    def read_known_devices() -> KnownDevices:
+        return current_core.core().starting_batch.known_devices()
+
     @api.post("/api/new-batch/preview", responses={409: {"model": RefusalReply}})
     def preview_new_batch(request: NewBatchRequest) -> NewBatchPreviewReply:
         date = BatchDate.parse(request.date)
         starting = current_core.core().starting_batch
-        preview = starting.prepare(request.device, date, request.title)
-        return NewBatchPreviewReply(
-            preview.path,
-            preview.batch.device,
-            preview.new_device,
-            preview.fingerprint,
-        )
+        preview = starting.prepare(request.devices, date, request.title)
+        return _new_batch_preview(preview)
 
     @api.post("/api/new-batch/create", responses={409: {"model": RefusalReply}})
     def create_batch(request: NewBatchCreateRequest) -> NewBatchReply:
         date = BatchDate.parse(request.date)
         agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            starting = current_core.core().starting_batch
-            report = _changing_a_folder(
-                tree,
-                lambda: starting.run(request.device, date, request.title, agreed),
+        return _start_batch(
+            lambda core: core.starting_batch.run(
+                request.devices, date, request.title, agreed
             )
-        return NewBatchReply(report.path)
+        )
+
+    @api.post("/api/add-devices/preview", responses={409: {"model": RefusalReply}})
+    def preview_add_devices(request: AddDevicesRequest) -> NewBatchPreviewReply:
+        path = _folder_id(request.path)
+        starting = current_core.core().starting_batch
+        return _new_batch_preview(starting.prepare_adding(path, request.devices))
+
+    @api.post("/api/add-devices/run", responses={409: {"model": RefusalReply}})
+    def add_devices(request: AddDevicesRunRequest) -> NewBatchReply:
+        path = _folder_id(request.path)
+        agreed = Fingerprint(request.fingerprint)
+        return _start_batch(
+            lambda core: core.starting_batch.run_adding(path, request.devices, agreed)
+        )
+
+    def _start_batch(run: Callable[[Core], NewBatchReport]) -> NewBatchReply:
+        with current_core.changing:
+            core = current_core.core()
+            report = _changing_a_folder(tree, lambda: run(core))
+            if report.joins_settings:
+                _add_devices(report.joins_settings)
+        return NewBatchReply(report.path, report.new_batch, report.added)
+
+    def _add_devices(devices: tuple[str, ...]) -> None:
+        """Store new devices, and have the next request know them."""
+        try:
+            changed = current_core.setup.add_devices(devices)
+        except OSError as error:
+            raise _SettingsNotWritten(error.strerror or str(error)) from error
+        settings = current_core.setup.current()
+        if changed and settings is not None:
+            current_core.renew(settings.darkroom)
 
     @api.post("/api/rename/preview", responses={409: {"model": RefusalReply}})
     def preview_rename(request: RenameRequest) -> RenamePreviewReply:
@@ -547,7 +605,7 @@ def create_api(
         return RenamePreviewReply(
             preview.path,
             preview.new_path,
-            batch.device,
+            preview.devices,
             str(batch.date),
             batch.title,
             preview.unchanged,
@@ -733,6 +791,18 @@ class _FolderNotChanged(Exception):
     """The system would not create or rename a folder; the message is its."""
 
 
+def _new_batch_preview(preview: NewBatchPreview) -> NewBatchPreviewReply:
+    return NewBatchPreviewReply(
+        preview.path,
+        preview.new_batch,
+        preview.devices,
+        preview.adds,
+        preview.new_devices,
+        preview.joins_settings,
+        preview.fingerprint,
+    )
+
+
 def _changing_a_folder[Report: (NewBatchReport, RenameReport)](
     tree: CurrentTree, change: Callable[[], Report]
 ) -> Report:
@@ -792,7 +862,7 @@ def _then_read_again(tree: CurrentTree, run: Callable[[], _Report]) -> _Report:
 
 def _run_reply(run: RunSnapshot) -> RunReply:
     values = {f.name: getattr(run, f.name) for f in fields(run)}
-    return _RUN_REPLIES[run.action](**values, name=run.path.name)
+    return _RUN_REPLIES[run.action](**values, name=title_of(run.path))
 
 
 def _with_actions(
@@ -802,7 +872,12 @@ def _with_actions(
     values["children"] = tuple(
         _with_actions(child, actions_of) for child in folder.children
     )
-    return FolderWithActions(**values, name=folder.name, actions=actions_of(folder))
+    return FolderWithActions(
+        **values,
+        name=folder.name,
+        title=title_of(folder.path),
+        actions=actions_of(folder),
+    )
 
 
 def _serve_page(api: FastAPI, page: Path) -> None:

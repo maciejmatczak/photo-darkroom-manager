@@ -23,22 +23,33 @@ import {
 import { compared, fileFacts } from "./file-words";
 import { files, plural } from "./run-words";
 
-/** Opens one side of the clash of the file *name*. */
+/** Opens one side of the clash of the file *name* of a device's *folder*. */
 export interface OpenClash {
-  mine(name: string): Promise<unknown>;
-  album(name: string): Promise<unknown>;
+  mine(folder: string, name: string): Promise<unknown>;
+  album(folder: string, name: string): Promise<unknown>;
 }
 
-const ends = (path: string, album: string): Ends => ({
-  from: { title: "PUBLISH", detail: path },
+/** Names a file in PUBLISH; for a whole batch with the device it is from. */
+const inPublish = (path: string, file: string) =>
+  file.toLowerCase().startsWith(`${path}/publish/`.toLowerCase())
+    ? file.slice(`${path}/publish/`.length)
+    : below(path, file);
+
+const ends = (path: string, album: string, devices: string[]): Ends => ({
+  from: {
+    title:
+      devices.length > 1 ? `PUBLISH of ${devices.join(", ")}` : "PUBLISH",
+    detail: path,
+  },
   to: { title: "The album in the showroom", detail: album },
 });
 
-function pair(clash: PublishClash, open: OpenClash): Pair {
-  const { name, ours, theirs } = clash;
+function pair(path: string, clash: PublishClash, open: OpenClash): Pair {
+  const { file, folder, name, ours, theirs } = clash;
+  const shown = inPublish(path, file);
   const [mine, album] = fileFacts(ours, theirs);
   return {
-    name,
+    name: shown,
     compared: compared(ours, theirs, {
       mine: "Yours",
       other: "the album's",
@@ -47,14 +58,14 @@ function pair(clash: PublishClash, open: OpenClash): Pair {
       {
         title: "Yours, in PUBLISH",
         facts: mine,
-        openName: `Open yours, ${name}`,
-        open: () => open.mine(name),
+        openName: `Open yours, ${shown}`,
+        open: () => open.mine(folder, name),
       },
       {
         title: "In the album now",
         facts: album,
         openName: `Open the album's ${name}`,
-        open: () => open.album(name),
+        open: () => open.album(folder, name),
       },
     ],
   };
@@ -118,7 +129,7 @@ export function previewWords(
     : [];
 
   return {
-    ...ends(path, showroom_path),
+    ...ends(path, showroom_path, preview.devices),
     title: `Publish ${name}?`,
     count: moving ? files(moving) : null,
     nothing: preview.needs_confirmation
@@ -133,12 +144,12 @@ export function previewWords(
           title: one
             ? "1 file has a name that is taken in the album"
             : `${files(clashing)} have a name that is taken in the album`,
-          items: clashes.map((clash) => pair(clash, open)),
+          items: clashes.map((clash) => pair(path, clash, open)),
         }
       : undefined,
     choices,
     leftAlone: left_alone.map(({ file, reason }) => ({
-      names: [below(`${path}/PUBLISH`, file)],
+      names: [inPublish(path, file)],
       why: [reason],
     })),
     start: publish,
@@ -198,7 +209,7 @@ export function resultWords(run: PublishRunReply): ResultWords {
       why: [reason],
     })),
     leftAlone: report.left_alone.map(({ file, reason }) => ({
-      names: [below(`${path}/PUBLISH`, file)],
+      names: [inPublish(path, file)],
       why: [reason],
     })),
     log: report.log,
@@ -219,8 +230,8 @@ export const publishing = (
   async preview(path, folderName): Promise<Previewed> {
     const preview = await server.previewPublish(path);
     const open: OpenClash = {
-      mine: (name) => server.openPublishFile(preview.path, name),
-      album: (name) => server.openAlbumFile(preview.path, name),
+      mine: server.openPublishFile,
+      album: server.openAlbumFile,
     };
     return {
       path: preview.path,

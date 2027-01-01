@@ -8,7 +8,7 @@ with is in [stack.md](stack.md).
 | `core/` | Core (exists) | Decides and does everything about photos | Know who uses it |
 | `server/` | `CurrentRun` | Runs a changing use case on its own thread and remembers its progress, the stop request and the result | Decide whether a run may start |
 | `server/` | API | Translates: a request into a core call, the answer into JSON | Decide anything |
-| `gui/` | Page | Draws the screens; remembers open folders, filter and search | Build paths, or judge what is allowed |
+| `gui/` | Page | Draws the screens; remembers open folders, device, filter and search | Build paths, or judge what is allowed |
 | `gui/` | Window | Starts the server, shows the page, stops the server on closing | Do anything else |
 
 Imports point down: `gui` > `server` > `core`. The CLI stays directly on the
@@ -60,7 +60,7 @@ times a second.
 | `page/design/` | Design values: colours, sizes, spacing |
 | `page/blocks/` | Building blocks: button, dialog, section, tree row |
 | `page/screens/` | The tree, one batch, preview, run, result, settings |
-| `page/tree/` | Works out what the tree and a batch show: order, filters, buttons |
+| `page/tree/` | Works out what the tree and a batch show: one device alone, order, filters, buttons |
 | `page/actions/` | Actions under way, and the words for what went wrong |
 | `page/server/` | Talks to the server; holds the generated types |
 | `built/` | The finished page, made by Vite; never edited or committed |

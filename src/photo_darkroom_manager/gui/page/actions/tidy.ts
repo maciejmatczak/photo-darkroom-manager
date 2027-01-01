@@ -3,7 +3,6 @@
 
 import * as server from "$server/api";
 import type {
-  LeftAlone,
   TidyClash,
   TidyPreview,
   TidyRunReply,
@@ -11,6 +10,7 @@ import type {
 
 import {
   below,
+  leftAlone,
   errorResult,
   type ChangingAction,
   type Ends,
@@ -39,12 +39,6 @@ const ends = (path: string): Ends => ({
   from: { title: "Loose photos and videos", detail: path },
   to: { title: "PHOTOS and VIDEOS", detail: "next to where they are" },
 });
-
-const leftAlone = (folder: string, left: LeftAlone[]): Listed[] =>
-  left.map(({ file, reason }) => ({
-    names: [below(folder, file)],
-    why: [reason],
-  }));
 
 function clash(folder: string, { files, taken }: TidyClash): Listed {
   return {

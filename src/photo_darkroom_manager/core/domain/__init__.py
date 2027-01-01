@@ -4,7 +4,8 @@ Owns the knowledge the use cases share: where a batch lives in each area
 (``darkroom``, ``showroom``, ``archive``), a batch's name (``batch``),
 what a photo, a video and a sidecar are (``media``), the two recipes that plan
 work (``tidy_recipe``, ``publish_recipe``), the folder tree a client shows
-(``folder_view``), command templates (``command_template``), the settings
+(``folder_view``), command templates (``command_template``), the user's
+devices (``device_names``), the settings
 and their rules (``settings``), how a folder is named across the core
 (``darkroom_path``), the base of every refusal (``refusal``), and the
 vocabulary of every run (``move``, ``fingerprint``, ``runs``). It reads

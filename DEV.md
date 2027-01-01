@@ -88,10 +88,13 @@ uv run darkroom status
 
 The three folders must exist. Use throwaway ones: see below.
 
-The first `config set` must give all three areas together; later ones can
-change any setting alone. `config list` shows every setting and
-`config get KEY` one value. The settings are `darkroom`, `showroom`,
-`archive`, `cull_command`, `edit_command` and `transfer`. Only `builtin`
+The first `config set` must give all three areas together; later ones can change
+any setting alone. `config list` shows every setting and `config get KEY` one
+value. The settings are `darkroom`, `showroom`, `archive`, `devices`,
+`cull_command`, `edit_command` and `transfer`. `devices` is one line of names,
+like `"Camera, Phone"`, the main one first; an empty value, as for a command,
+removes the setting. The names decide which folders in a batch are a device's: a
+wrong one in the file means the app is not ready. For `transfer`, only `builtin`
 works until the rclone adapter exists: `config set` refuses `rclone`, and
 `status` reports a settings file that already has it. `config set` is refused
 while a run goes on. It replaces the file in one step, and keeps a copy of a
@@ -137,21 +140,33 @@ where they would be without it.
 | `open`, `cull`, `edit TARGET` | Open the folder, or the configured app |
 | `tidy`, `publish`, `archive TARGET` | Move files; preview first |
 | `rename TARGET [--date D] [--title T \| --no-title]` | Rename a batch |
-| `new-batch DEVICE --date D [--title T]` | Create a batch for a device |
+| `new-batch [DEVICE...] --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
-title when one is not given.
+title when one is not given. `tidy`, `publish` and `archive` take a device's
+folder, or a batch for every device in it. `tidy` also takes a year, and `tidy`
+and `archive` a folder inside a device's.
+
+Publishing a batch leaves files alone when two devices' `PUBLISH` hold the same
+name; publish the devices one by one to settle it. Archiving also removes the
+batch, and then the year, when nothing at all is left in it. Another device's
+folder stays, even an empty one.
+
+With `devices` set, any other folder in a batch is a project folder: `open` and
+`archive` take it, every other command refuses it, and one on the whole batch
+only archives it. `new-batch` without a device is for the main one; with one
+that is not in `devices`, it adds it there, after the question.
 
 ### Targets
 
 A TARGET is an id or a folder in the darkroom:
 
-- `id:Camera/2026/2026-10 Walk` is an id, the path below the darkroom;
+- `id:2026/2026-10 Walk/Camera` is an id, the path below the darkroom;
   `id:` alone is the darkroom itself.
 - An absolute path, or one starting with `.`, is a path from the current
-  folder: `darkroom archive .` inside a batch archives that batch.
-- A bare name is tried as both. `2026-10 Walk` inside `Camera/2026` and
-  `Camera/2026` from anywhere both work. If it names two different
+  folder: `darkroom archive .` inside a device's folder archives it.
+- A bare name is tried as both. `Camera` inside `2026/2026-10 Walk` and
+  `2026/2026-10 Walk` from anywhere both work. If it names two different
   folders, the command is refused; write `id:` or `./` to choose.
 - Paths outside the darkroom are refused.
 
@@ -170,13 +185,13 @@ nothing:
 
 ```text
 $ darkroom archive .
-Archive Camera/2026/2026-10 Walk: 2 files, 0 already there, 1 clashes, 0 blocked
+Archive 2026/2026-10 Walk/Camera: 2 files, 0 already there, 1 clashes, 0 blocked
 To:   ...\archive\2026\2026-10 Walk\Camera
 Clashes: 1
-  Camera/2026/2026-10 Walk/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
+  2026/2026-10 Walk/Camera/c.jpg (taken by ...\2026-10 Walk\Camera\c.jpg)
 
 plan ee4cdb266279
-run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
+run it: darkroom archive "id:2026/2026-10 Walk/Camera" --confirm ee4cdb266279
 ```
 
 - `--confirm FINGERPRINT` runs the plan only if it is still the one shown;
