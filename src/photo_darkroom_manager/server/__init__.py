@@ -5,7 +5,8 @@
 gives the description the page's types are generated from.
 
 Promises: only a holder of this start's key gets anything from ``/api``
-(``access``). Stopping returns only when the thread has ended.
+(``access``). Stopping ends a followed run between two files, ends the event
+streams at once, and returns only when the threads have ended.
 
 May import: ``photo_darkroom_manager.core`` (the front door, nothing inside
 it), FastAPI, Starlette and uvicorn; never ``gui`` or ``cli``.
@@ -23,9 +24,14 @@ import uvicorn
 from photo_darkroom_manager.core import SettingUp
 from photo_darkroom_manager.server.access import HOST, Access
 from photo_darkroom_manager.server.api import create_api, describe_api
+from photo_darkroom_manager.server.closing import Closing
 from photo_darkroom_manager.server.current_core import CurrentCore
+from photo_darkroom_manager.server.current_run import CurrentRun
 
 __all__ = ["BUILT_PAGE", "RunningServer", "describe_api", "start_server"]
+
+_SHUTDOWN_TIMEOUT_S = 5
+"""Requests that have not ended by then are cut off; runs are not requests."""
 
 BUILT_PAGE = Path(__file__).parents[1] / "gui" / "built"
 """Where Vite puts the finished page: inside ``gui``, which owns its source."""
@@ -39,11 +45,17 @@ class RunningServer:
         server: uvicorn.Server,
         listening: socket.socket,
         access: Access,
+        runs: CurrentRun,
+        closing: Closing,
     ) -> None:
         host, port = listening.getsockname()
         self.address = f"http://{host}:{port}"
         self.opening_address = access.opening_address(self.address)
         self._server = server
+        self.runs = runs
+        """The run followed for the page."""
+        self.closing = closing
+        """Whether the window may close; the window asks it."""
         self._thread = threading.Thread(
             target=server.run,
             kwargs={"sockets": [listening]},
@@ -58,7 +70,8 @@ class RunningServer:
             self._thread.join(0.2)
 
     def stop(self) -> None:
-        """Finish the requests under way, then end the thread."""
+        """End the run between two files, then the requests and the thread."""
+        self.runs.close()
         self._server.should_exit = True
         self._thread.join()
 
@@ -83,15 +96,23 @@ def start_server(
         The server, already answering.
     """
     access = Access()
-    api = create_api(CurrentCore(setup), access, page)
+    runs = CurrentRun()
+    closing = Closing(runs)
+    api = create_api(CurrentCore(setup), runs, closing, access, page)
     # Bound here, so the port is known and nothing can take it in between.
     listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listening.bind((HOST, 0))
     server = uvicorn.Server(
         # No log_config: uvicorn's own would write to a console that a
         # windowed program does not have. Its records reach the app's log.
-        uvicorn.Config(api, log_config=None, access_log=False, ws="none")
+        uvicorn.Config(
+            api,
+            log_config=None,
+            access_log=False,
+            ws="none",
+            timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
+        )
     )
-    running = RunningServer(server, listening, access)
+    running = RunningServer(server, listening, access, runs, closing)
     running._start_and_wait_until_answering()
     return running

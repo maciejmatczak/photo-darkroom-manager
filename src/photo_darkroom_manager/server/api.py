@@ -8,6 +8,11 @@ page asks and never guesses, and its name, so the page takes no path apart.
 A request that opens something names a folder by its darkroom path (its
 id), in the request's body, never as a full path.
 
+A run is started by a request that answers once the core has accepted it;
+from then on ``/api/run`` says how it is, and ``/api/run/events`` sends the
+same as server-sent events: the present state first, then each change, at
+most ten times a second, until the server stops.
+
 Promises: nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, and an
 ``AppFailed`` (the core tried, and a program did not work) a 502 with what
@@ -15,32 +20,49 @@ failed, each in one place. A path that is not a darkroom path is a 422,
 before the core is asked. Every request under ``/api`` goes through
 ``Access``.
 
-May import: ``photo_darkroom_manager.core`` (the front door only), FastAPI.
+May import: ``photo_darkroom_manager.core`` (the front door only), FastAPI,
+pydantic.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import asyncio
+from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, dataclass, fields
+from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import TypeAdapter
 
 from photo_darkroom_manager.core import (
     Action,
     AppFailed,
     BatchWhereabouts,
     DarkroomPath,
+    Fingerprint,
     FolderView,
     Refusal,
+    RunWatch,
     SetupState,
+    StopOrSkip,
+    TidyPreview,
+    TidyReport,
     darkroom_path,
 )
 from photo_darkroom_manager.server.access import Access
+from photo_darkroom_manager.server.closing import Closing, ClosingState
 from photo_darkroom_manager.server.current_core import CurrentCore
+from photo_darkroom_manager.server.current_run import (
+    CurrentRun,
+    Phase,
+    RunsClosed,
+    RunSnapshot,
+)
+from photo_darkroom_manager.server.current_tree import CurrentTree
 
 __all__ = ["create_api", "describe_api"]
 
@@ -90,14 +112,86 @@ class FolderReply:
     path: DarkroomPath
 
 
+@dataclass(frozen=True)
+class RunGoingOnReply:
+    """A changing run under way: ours, another window's or the CLI's."""
+
+    action: str
+    since: datetime
+
+
+@dataclass(frozen=True)
+class TidyStartRequest:
+    """Start the tidy that was previewed, and agreed to."""
+
+    path: str
+    fingerprint: str
+    choice: StopOrSkip
+
+
+@dataclass(frozen=True)
+class RunRequest:
+    """Which followed run a request is about."""
+
+    id: str
+
+
+@dataclass(frozen=True)
+class CloseRequest:
+    """The page's answer to closing the window during a run."""
+
+    answer: Literal["keep", "stop"]
+
+
+@dataclass(frozen=True)
+class RunReply:
+    """The run started from here, as it is now.
+
+    ``current`` is the name of the file finished last. ``report`` comes with
+    ``finished``, ``error`` with ``failed``.
+    """
+
+    id: str
+    action: Literal["tidy"]
+    path: DarkroomPath
+    name: str
+    phase: Phase
+    done: int
+    total: int
+    current: str | None
+    stopping: bool
+    report: TidyReport | None
+    error: str | None
+
+
+@dataclass(frozen=True)
+class RunState:
+    """What there is to say about runs and closing; also each event."""
+
+    run: RunReply | None
+    closing: ClosingState
+
+
+_EVENT = TypeAdapter(RunState)
+_EVENT_EVERY_S = 0.1
+_QUIET_EVENTS_UNTIL_COMMENT = 150
+"""A comment every 15 s, so that a page that is gone is noticed."""
+
 _REPLIES: dict[int | str, dict[str, Any]] = {
     409: {"model": RefusalReply},
     502: {"model": AppFailedReply},
 }
 
 
-def create_api(current_core: CurrentCore, access: Access, page: Path) -> FastAPI:
+def create_api(
+    current_core: CurrentCore,
+    runs: CurrentRun,
+    closing: Closing,
+    access: Access,
+    page: Path,
+) -> FastAPI:
     """The app uvicorn serves: the requests, and the built page at *page*."""
+    tree = CurrentTree(current_core)
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     api.middleware("http")(access.guard)
 
@@ -118,10 +212,93 @@ def create_api(current_core: CurrentCore, access: Access, page: Path) -> FastAPI
     def read_setup() -> SetupState:
         return current_core.setup_state()
 
+    def shown(folder: FolderView) -> FolderWithActions:
+        return _with_actions(folder, current_core.core().overview.actions)
+
     @api.get("/api/darkroom", responses={409: {"model": RefusalReply}})
     def read_darkroom() -> FolderWithActions:
-        overview = current_core.core().overview
-        return _with_actions(overview.darkroom(), overview.actions)
+        """Everything, read again."""
+        return shown(tree.read())
+
+    @api.get("/api/darkroom/kept", responses={409: {"model": RefusalReply}})
+    def read_kept_darkroom() -> FolderWithActions:
+        """The tree as last read, with what runs changed read again."""
+        return shown(tree.kept())
+
+    @api.get("/api/run-going-on", responses={409: {"model": RefusalReply}})
+    def read_run_going_on() -> RunGoingOnReply | None:
+        going_on = current_core.core().run_status.going_on()
+        if going_on is None:
+            return None
+        return RunGoingOnReply(going_on.action, going_on.since)
+
+    @api.post("/api/tidy/preview", responses={409: {"model": RefusalReply}})
+    def preview_tidy(request: FolderRequest) -> TidyPreview:
+        path = _folder_id(request.path)
+        return current_core.core().tidying.prepare(path)
+
+    @api.post("/api/tidy/start", responses={409: {"model": RefusalReply}})
+    def start_tidy(request: TidyStartRequest) -> RunState:
+        path = _folder_id(request.path)
+        tidying = current_core.core().tidying
+        agreed = Fingerprint(request.fingerprint)
+
+        def work(watch: RunWatch) -> TidyReport:
+            return _then_read_again(
+                tree, lambda: tidying.run(path, agreed, request.choice, watch)
+            )
+
+        try:
+            runs.start("tidy", path, work)
+        except RunsClosed:
+            raise HTTPException(503, "the app is closing") from None
+        return run_state()
+
+    def run_state() -> RunState:
+        run = runs.snapshot()
+        return RunState(_run_reply(run) if run else None, closing.state)
+
+    @api.get("/api/run")
+    def read_run() -> RunState:
+        return run_state()
+
+    @api.get("/api/run/events", include_in_schema=False)
+    async def follow_run() -> StreamingResponse:
+        async def events() -> AsyncIterator[bytes]:
+            sent, quiet = b"", 0
+            while not runs.closed:
+                state = _EVENT.dump_json(run_state())
+                if state != sent:
+                    sent, quiet = state, 0
+                    yield b"data: " + state + b"\n\n"
+                elif (quiet := quiet + 1) >= _QUIET_EVENTS_UNTIL_COMMENT:
+                    quiet = 0
+                    yield b": still here\n\n"
+                await asyncio.sleep(_EVENT_EVERY_S)
+
+        return StreamingResponse(
+            events(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @api.post("/api/run/stop")
+    def stop_run(request: RunRequest) -> RunState:
+        runs.stop(request.id)
+        return run_state()
+
+    @api.post("/api/run/dismiss")
+    def dismiss_run(request: RunRequest) -> RunState:
+        runs.dismiss(request.id)
+        return run_state()
+
+    @api.post("/api/close")
+    def answer_closing(request: CloseRequest) -> RunState:
+        if request.answer == "keep":
+            closing.keep_running()
+        else:
+            closing.stop_and_close()
+        return run_state()
 
     @api.get("/api/whereabouts", responses={409: {"model": RefusalReply}})
     def read_whereabouts() -> tuple[BatchWhereabouts, ...]:
@@ -129,27 +306,27 @@ def create_api(current_core: CurrentCore, access: Access, page: Path) -> FastAPI
 
     @api.post("/api/open", responses=_REPLIES)
     def open_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request)
+        path = _folder_id(request.path)
         return FolderReply(current_core.core().opening.in_file_manager(path))
 
     @api.post("/api/cull", responses=_REPLIES)
     def cull_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request)
+        path = _folder_id(request.path)
         return FolderReply(current_core.core().opening.for_culling(path))
 
     @api.post("/api/edit", responses=_REPLIES)
     def edit_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request)
+        path = _folder_id(request.path)
         return FolderReply(current_core.core().opening.for_editing(path))
 
     @api.post("/api/open-album", responses=_REPLIES)
     def open_album(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request)
+        path = _folder_id(request.path)
         return FolderReply(current_core.core().opening.album_in_file_manager(path))
 
     @api.post("/api/open-archive-folder", responses=_REPLIES)
     def open_archive_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request)
+        path = _folder_id(request.path)
         opening = current_core.core().opening
         return FolderReply(opening.archive_folder_in_file_manager(path))
 
@@ -157,9 +334,9 @@ def create_api(current_core: CurrentCore, access: Access, page: Path) -> FastAPI
     return api
 
 
-def _folder_id(request: FolderRequest) -> DarkroomPath:
+def _folder_id(text: str) -> DarkroomPath:
     try:
-        return darkroom_path(request.path)
+        return darkroom_path(text)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
 
@@ -167,13 +344,33 @@ def _folder_id(request: FolderRequest) -> DarkroomPath:
 def describe_api() -> dict[str, Any]:
     """The OpenAPI description the page's types are generated from."""
     # Describing calls no request, so nothing is read and the page is not needed.
-    description = create_api(CurrentCore(), Access(), Path()).openapi()
+    runs = CurrentRun()
+    api = create_api(CurrentCore(), runs, Closing(runs), Access(), Path())
+    description = api.openapi()
     # Replies are always sent whole, but a field with a default is described
     # as optional, which would hide a renamed field from the page's check.
     for schema in description["components"]["schemas"].values():
         if "properties" in schema:
             schema["required"] = list(schema["properties"])
     return description
+
+
+def _then_read_again(tree: CurrentTree, run: Callable[[], TidyReport]) -> TidyReport:
+    """Run, then read what it changed, before the run is said to have ended."""
+    try:
+        report = run()
+    except Refusal:
+        raise
+    except Exception:
+        tree.forget()  # what it changed before it broke off is unknown
+        raise
+    tree.update(report.changed)
+    return report
+
+
+def _run_reply(run: RunSnapshot) -> RunReply:
+    values = {f.name: getattr(run, f.name) for f in fields(run)}
+    return RunReply(**values, name=run.path.name)
 
 
 def _with_actions(
