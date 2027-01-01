@@ -7,13 +7,16 @@ Promises: every ``Batch`` and ``BatchDate`` that exists is valid, so its
 ``name`` can be created as a folder; anything else is refused with
 ``InvalidName``, which says which part is wrong (``part``) and why, in
 words fit to be read next to where that part was typed. A title holds
-ASCII letters, digits, spaces, hyphens and underscores only. Nothing here
-reads the disk.
+letters of any language, digits, spaces, hyphens and underscores only. A
+title that is typed is written in composed Unicode form (NFC), so the same
+title always makes the same name; one read from a folder keeps the form it
+has there, so ``name`` still finds that folder. Nothing here reads the disk.
 """
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
@@ -58,7 +61,14 @@ _DATE = re.compile(r"^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$")
 _FOLDER_NAME = re.compile(r"^(\d{4})-(\d{2})(?:-(\d{2}))?(?:\s+(.+))?$")
 """A batch folder's name: two-digit month and day, then a title."""
 
-_TITLE = re.compile(r"^[a-zA-Z0-9_\- ]+$")
+
+def _fits_title(character: str) -> bool:
+    """True for a letter, an accent on one (as in NFD), a digit, or ``_- ``."""
+    return character in "_- " or unicodedata.category(character) in {
+        *("Lu", "Ll", "Lt", "Lm", "Lo"),
+        *("Mn", "Mc"),
+        "Nd",
+    }
 
 
 @dataclass(frozen=True, order=True)
@@ -102,13 +112,18 @@ def _title(title: str | None) -> str | None:
     if title is None or not title.strip():
         return None
     title = title.strip()
-    if not _TITLE.fullmatch(title):
+    if not all(_fits_title(c) for c in title):
         raise InvalidName(
             "title",
-            "a title can hold only the letters a to z, digits, spaces, "
-            "hyphens and underscores",
+            "a title can hold only letters, digits, spaces, hyphens and underscores",
         )
     return title
+
+
+def _typed_title(title: str | None) -> str | None:
+    """``_title`` of what a user typed, in composed Unicode form."""
+    checked = _title(title)
+    return None if checked is None else unicodedata.normalize("NFC", checked)
 
 
 @dataclass(frozen=True)
@@ -168,7 +183,7 @@ class Batch:
             InvalidName: The device is not one safe folder name, or the title
                 holds a character a title may not.
         """
-        return cls(device.strip(), date, _title(title))
+        return cls(device.strip(), date, _typed_title(title))
 
     @classmethod
     def named(cls, device: str, name: str) -> Batch:
@@ -187,7 +202,7 @@ class Batch:
             )
         year, month, day, title = match.groups()
         date = BatchDate(int(year), int(month), int(day) if day else None)
-        return cls.new(device, date, title)
+        return cls(device.strip(), date, _title(title))
 
     @property
     def year(self) -> str:
@@ -200,11 +215,17 @@ class Batch:
         return f"{self.date} {self.title}" if self.title else str(self.date)
 
     def renamed(self, change: NameChange) -> Batch:
-        """This batch with *change* applied; the device never changes."""
+        """This batch with *change* applied; the device never changes.
+
+        A title that differs from this one only in Unicode form is the same
+        title, and keeps the form it has.
+        """
         if change.drop_title:
             title = None
         elif change.title is not None:
-            title = _title(change.title)
+            title = _typed_title(change.title)
+            if title == _typed_title(self.title):
+                title = self.title
         else:
             title = self.title
         return Batch(self.device, change.date or self.date, title)

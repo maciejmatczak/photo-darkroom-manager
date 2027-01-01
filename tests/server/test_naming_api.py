@@ -45,6 +45,17 @@ def test_a_batch_is_previewed_created_and_in_the_tree(client, walk, darkroom_roo
     assert "Camera/2026/2026-11" in names(client)
 
 
+def test_a_title_with_polish_letters_is_created(client, walk, darkroom_root):
+    body = new_batch(title="Zażółć")
+    preview = client.post(NEW, body).json()
+    answer = client.post(
+        "/api/new-batch/create", body | {"fingerprint": preview["fingerprint"]}
+    )
+
+    assert answer.json() == {"path": "Camera/2026/2026-11 Zażółć"}
+    assert (darkroom_root / "Camera/2026/2026-11 Zażółć/PUBLISH").is_dir()
+
+
 def test_a_new_device_is_said_and_shows_in_the_tree(client, walk):
     body = new_batch("Drone")
     preview = client.post(NEW, body).json()
@@ -60,7 +71,7 @@ def test_a_new_device_is_said_and_shows_in_the_tree(client, walk):
     [
         (new_batch(date="2026-13"), "date"),
         (new_batch(date=""), "date"),
-        (new_batch(title="Zażółć"), "title"),
+        (new_batch(title="Trip & Co"), "title"),
         (new_batch(title="x" * 300), "title"),
         (new_batch(device=""), "device"),
         (new_batch(device="a/b"), "device"),
