@@ -5,6 +5,11 @@ its own that is never switched to, the app started on it, its page reached over
 the browser engine's debugging connection, and a close message to the real
 window. Windows only.
 
+With ``DARKROOM_SHOW_WINDOW=1`` the app starts on the desktop in use instead,
+where everyone sees it. Only GitHub sets it: everything there runs as
+administrator, and then WebView2 works on no desktop but that one ("invalid
+window handle", MicrosoftEdge/WebView2Feedback issues 2005 and 960).
+
 It starts the app from this checkout, or any program given to it, such as an
 installed one.
 
@@ -16,7 +21,7 @@ also ends them if this process dies.
 
 Run it by hand from the repository root to look at the window::
 
-    uv run python -m click_through.hidden_window --home DIR --shots DIR
+    uv run python -m tests.end_to_end.hidden_window --home DIR --shots DIR
 
 ``--program PATH`` starts an installed ``darkroom-gui.exe`` instead.
 """
@@ -46,12 +51,15 @@ from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 
 assert sys.platform == "win32", "the hidden window needs Windows desktops"
 
+SHOW_VARIABLE = "DARKROOM_SHOW_WINDOW"
+
 WINDOW_TITLE = "Darkroom"
 """What ``gui/window.py`` calls its window."""
 
 _APP_MODULE = "photo_darkroom_manager.gui.window"
-_REPOSITORY = Path(__file__).parents[1]
-"""Where the app is started, so it can run a module of ``click_through``."""
+_DRIVEN_APP = "tests.end_to_end.driven_app"
+_REPOSITORY = Path(__file__).parents[2]
+"""Where the app is started, so it can run a module of ``tests.end_to_end``."""
 
 START_WITHIN_S = 30.0
 PAGE_WITHIN_MS = 10_000
@@ -189,6 +197,7 @@ def _checked[T](result: T) -> T:
 
 class HiddenWindow:
     """The app running on a desktop that is not shown; ``hidden_window`` makes it.
+    Without a desktop of its own it is on the one in use.
 
     Attributes:
         page: The page in the window, to drive like any Playwright page.
@@ -196,7 +205,7 @@ class HiddenWindow:
 
     page: Page
 
-    def __init__(self, desktop: int, process: int) -> None:
+    def __init__(self, desktop: int | None, process: int) -> None:
         self._desktop = desktop
         self._process = process
 
@@ -235,7 +244,8 @@ class HiddenWindow:
 
         def post() -> None:
             try:
-                _checked(_user32.SetThreadDesktop(self._desktop))
+                if self._desktop:
+                    _checked(_user32.SetThreadDesktop(self._desktop))
                 _checked(_user32.PostMessageW(window, _WM_CLOSE, 0, 0))
             except OSError as error:
                 failures.append(error)
@@ -256,7 +266,8 @@ class HiddenWindow:
                 found.append(handle)
             return True
 
-        # The desktop is the app's own, so no other window can be meant.
+        # The desktop is the app's own, so no other window can be meant. Without
+        # one, Windows looks at the desktop in use.
         _user32.EnumDesktopWindows(self._desktop, _EnumWindowsProc(look), 0)
         return found[0] if found else None
 
@@ -276,15 +287,19 @@ def hidden_window(
     Args:
         playwright: The one Playwright of this process.
         home: Holds the app's settings, logs and data.
-        arguments: What to run with this Python; the app's window when not
-            given.
-        program: A program to start instead of this Python.
+        arguments: The module to run with this Python and its arguments, or
+            those of *program*; the app's window when not given.
+        program: A program to start instead of this Python. It must not run as
+            administrator (see ``driven_app``).
         folder: The current folder to start in; the repository when not given.
     """
     port = _free_port()
-    environment = {
-        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS": f"--remote-debugging-port={port}"
-    }
+    environment = {}
+    if program:
+        option = f"--remote-debugging-port={port}"
+        environment["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = option
+    else:
+        arguments = ["-m", _DRIVEN_APP, str(port), *(arguments or [_APP_MODULE])]
     with hidden_program(
         home, arguments, program=program, folder=folder, environment=environment
     ) as window:
@@ -322,17 +337,27 @@ def hidden_program(
         command = [str(program), *(arguments or [])]
     else:
         command = [sys.executable, *(arguments or ["-m", _APP_MODULE])]
+    with _desktop() as (desktop, name), _job() as job:
+        process = _start(command, variables, name, job, folder or _REPOSITORY)
+        try:
+            yield HiddenWindow(desktop, process)
+        finally:
+            _kernel32.TerminateJobObject(job, 1)
+            _kernel32.WaitForSingleObject(process, 10_000)
+            _kernel32.CloseHandle(process)
+
+
+@contextmanager
+def _desktop() -> Iterator[tuple[int | None, str | None]]:
+    """A new desktop that is not shown, and its name; neither when the window is
+    to be shown."""
+    if os.environ.get(SHOW_VARIABLE) == "1":
+        yield None, None
+        return
     name = f"darkroom-hidden-{uuid.uuid4().hex}"
     desktop = _checked(_user32.CreateDesktopW(name, None, None, 0, _GENERIC_ALL, None))
     try:
-        with _job() as job:
-            process = _start(command, variables, name, job, folder or _REPOSITORY)
-            try:
-                yield HiddenWindow(desktop, process)
-            finally:
-                _kernel32.TerminateJobObject(job, 1)
-                _kernel32.WaitForSingleObject(process, 10_000)
-                _kernel32.CloseHandle(process)
+        yield desktop, name
     finally:
         _user32.CloseDesktop(desktop)
 
@@ -360,11 +385,12 @@ def _job() -> Iterator[int]:
 def _start(
     command: list[str],
     environment: dict[str, str],
-    desktop: str,
+    desktop: str | None,
     job: int,
     folder: Path,
 ) -> int:
-    """Start *command* on *desktop* inside *job*; returns the process handle."""
+    """Start *command* on *desktop*, or the one in use, inside *job*; returns the
+    process handle."""
     startup = _StartupInfo()
     startup.cb = ctypes.sizeof(startup)
     startup.lpDesktop = desktop
@@ -411,18 +437,32 @@ def _attach(
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     address = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + START_WITHIN_S
+    engine = "not asked yet"
     while time.monotonic() < deadline:
         if (code := window.exit_code()) is not None:
-            raise RuntimeError(f"the app ended with {code}; see {home / 'logs'}")
+            raise RuntimeError(f"the app ended with {code}\n{_app_log(home)}")
         try:
             with opener.open(f"{address}/json/list", timeout=1) as reply:
                 targets = json.load(reply)
-        except OSError:
+            engine = f"it shows {[t.get('url') for t in targets]}"
+        except OSError as error:
             targets = []
+            engine = f"no answer: {error}"
         if any(t.get("url", "").startswith("http://127.0.0.1") for t in targets):
             return playwright.chromium.connect_over_cdp(address)
         time.sleep(0.1)
-    raise RuntimeError(f"the window did not show the page; see {home / 'logs'}")
+    texts = window.texts() if window.window_is_there() else "no window"
+    raise RuntimeError(
+        f"the window did not show the page within {START_WITHIN_S:.0f} s\n"
+        f"browser engine: {engine}\nwindow: {texts}\n{_app_log(home)}"
+    )
+
+
+def _app_log(home: Path) -> str:
+    """What the app logged: on GitHub nobody can open the file afterwards."""
+    logs = sorted((home / "logs").glob("*.log"))
+    text = "\n".join(log.read_text("utf-8", errors="replace") for log in logs)
+    return f"app log:\n{text or 'nothing'}"
 
 
 def _page_of(browser: Browser) -> Page:

@@ -1,5 +1,5 @@
 """A window that cannot start says why. No window and no message box is shown:
-the window itself is checked by ``click_through``."""
+the window itself is checked by ``tests/end_to_end``."""
 
 import sys
 from pathlib import Path
