@@ -89,6 +89,7 @@ class BuiltinTransfer:
         moved: list[Move] = []
         replaced: list[Move] = []
         failed: list[TransferFailure] = []
+        failed_sources: set[Path] = set()
         total = len(moves)
         watch.progress(0, total, None)
         for index, move in enumerate(moves):
@@ -98,11 +99,15 @@ class BuiltinTransfer:
                     moved, replaced, failed, list(moves[index:]), cancelled=True
                 )
             fields = {"source": str(move.source), "target": str(move.target)}
-            try:
-                outcome = _make(move, run_id, cleaned, run_log)
-            except OSError as error:
-                reason = _reason(error)
+            reason = _waited_in_vain(move, failed_sources)
+            if reason is None:
+                try:
+                    outcome = _make(move, run_id, cleaned, run_log)
+                except OSError as error:
+                    reason = _reason(error)
+            if reason is not None:
                 failed.append(TransferFailure(move, reason))
+                failed_sources.add(move.source)
                 run_log.warning("step_failed", reason=reason, **fields)
             else:
                 if outcome is _Outcome.REPLACED:
@@ -136,6 +141,14 @@ class BuiltinTransfer:
 def partial_path(target: Path, run_id: str) -> Path:
     """The hidden temporary file a copy to *target* is written to first."""
     return target.with_name(f".{target.name}{PARTIAL_MARK}{run_id}")
+
+
+def _waited_in_vain(move: Move, failed_sources: set[Path]) -> str | None:
+    """Why *move* may not be tried: a move it needs failed; else ``None``."""
+    for needed in move.needs:
+        if needed in failed_sources:
+            return f"kept with {needed.name}, which could not be moved"
+    return None
 
 
 def _make(move: Move, run_id: str, cleaned: set[Path], run_log: RunLogger) -> _Outcome:

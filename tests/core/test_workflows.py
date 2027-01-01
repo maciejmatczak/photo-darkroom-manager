@@ -7,6 +7,7 @@ same batch published and archived under each device, a rename that leaves
 the other areas alone, and a tidy that keeps ``PUBLISH``.
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -88,7 +89,8 @@ def test_a_new_batch_is_seen_from_the_darkroom_down(core: Core, areas: Settings)
         darkroom_path("Camera/2026"),
         path,
     ]
-    assert all(v.total == Counts(photos=1) for v in (view, device, year, batch))
+    one_photo = Counts(photos=1, files=1)
+    assert all(v.total == one_photo for v in (view, device, year, batch))
     assert all(v.untidy_total == 1 for v in (view, device, year, batch))
 
 
@@ -109,6 +111,10 @@ def test_the_untidy_count_is_what_tidy_would_move_or_clash(core: Core, areas: Se
         "VIDEOS/twice.jpg",
         "live.heic",
         "live.mov",
+        "loose.raf",
+        "loose.xmp",
+        "shot.raf.dop",
+        "orphan.xmp",
         "PUBLISH/edit.jpg",
         "PUBLISH/sub/edit.jpg",
         "sub/PUBLISH/edit.jpg",
@@ -125,7 +131,8 @@ def test_the_untidy_count_is_what_tidy_would_move_or_clash(core: Core, areas: Se
         preview = core.tidying.prepare(view.path)
         waiting = preview.photos + preview.videos + len(preview.clashes)
         assert view.untidy_total == waiting, view.path
-    assert views[0].untidy_total == 11
+    # live.heic and live.mov are two; shot and loose are one each.
+    assert views[0].untidy_total == 12
 
 
 def test_devices_share_an_album_and_archive_apart(core: Core, areas: Settings):
@@ -202,3 +209,203 @@ def test_tidying_loose_media_keeps_publish(core: Core, areas: Settings):
     for name in ("shot.cr3", "shot.jpg", "shot.xmp", "other.jpg"):
         assert (folder / "PHOTOS" / name).is_file()
     assert (folder / "VIDEOS/clip.mp4").is_file()
+
+
+# -- tidying photos of several files -------------------------------------------
+
+MESSY = (
+    "2026.10.12 Walk.jpg",
+    "2026.10.12 Walk.xmp",
+    "A.raf",
+    "A.jpg",
+    "A.xmp",
+    "A.raf.dop",
+    "IMG_1.jpg",
+    "IMG_1.edit.jpg",
+    "IMG_1.edit.xmp",
+    "live.heic",
+    "live.mov",
+    "live.xmp",
+    "live.mov.xmp",
+    "join.raf",
+    "PHOTOS/join.jpg",
+    "VIDEOS/wrong.jpg",
+    "VIDEOS/wrong.xmp",
+    "PHOTOS/clip.mp4",
+    "PHOTOS/clip.xmp",
+    "sub/deep/b.cr3",
+    "sub/deep/b.xmp",
+    "orphan.xmp",
+    "notes.txt",
+    "PUBLISH/A.jpg",
+)
+
+TIDIED = (
+    "PHOTOS/2026.10.12 Walk.jpg",
+    "PHOTOS/2026.10.12 Walk.xmp",
+    "PHOTOS/A.raf",
+    "PHOTOS/A.jpg",
+    "PHOTOS/A.xmp",
+    "PHOTOS/A.raf.dop",
+    "PHOTOS/IMG_1.jpg",
+    "PHOTOS/IMG_1.edit.jpg",
+    "PHOTOS/IMG_1.edit.xmp",
+    "PHOTOS/live.heic",
+    "VIDEOS/live.mov",
+    "PHOTOS/live.xmp",
+    "VIDEOS/live.mov.xmp",
+    "PHOTOS/join.raf",
+    "PHOTOS/join.jpg",
+    "PHOTOS/wrong.jpg",
+    "PHOTOS/wrong.xmp",
+    "VIDEOS/clip.mp4",
+    "VIDEOS/clip.xmp",
+    "sub/deep/PHOTOS/b.cr3",
+    "sub/deep/PHOTOS/b.xmp",
+    "orphan.xmp",
+    "notes.txt",
+    "PUBLISH/A.jpg",
+)
+
+MOVING = [
+    source for source, target in zip(MESSY, TIDIED, strict=True) if source != target
+]
+
+
+def _messy_batch(core: Core, areas: Settings, names=MESSY):
+    path = _new_batch(core, "Camera", BatchDate(2026, 10), "Walk")
+    folder = areas.darkroom / path
+    for name in names:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(name.encode())
+    return path, folder
+
+
+def _contents(folder):
+    """Every file below *folder* and what it holds."""
+    return {
+        p.relative_to(folder).as_posix(): p.read_bytes()
+        for p in folder.rglob("*")
+        if p.is_file()
+    }
+
+
+EVERYTHING_TIDIED = {
+    target: s.encode() for s, target in zip(MESSY, TIDIED, strict=True)
+}
+
+
+class _StopAfter:
+    def __init__(self, files: int) -> None:
+        self.files, self.done = files, 0
+
+    def progress(self, done: int, total: int, current) -> None:
+        self.done = done
+
+    def cancelled(self) -> bool:
+        return self.done >= self.files
+
+
+def test_tidying_a_messy_batch_loses_and_overwrites_nothing(
+    core: Core, areas: Settings
+):
+    path, folder = _messy_batch(core, areas)
+    preview = core.tidying.prepare(path)
+    assert (preview.photos, preview.videos, preview.files) == (8, 2, len(MOVING))
+    assert preview.clashes == preview.left_alone == ()
+    report = _tidy(core, path)
+    assert (report.photos_moved, report.videos_moved) == (8, 2)
+    assert (report.files_moved, report.failed) == (len(MOVING), ())
+    assert _contents(folder) == EVERYTHING_TIDIED
+    assert core.tidying.prepare(path).files == 0
+
+
+def test_clashes_keep_every_file_as_it_was(core: Core, areas: Settings):
+    taken = ("PHOTOS/A.raf.dop", "VIDEOS/live.mov.xmp", "PHOTOS/wrong.jpg")
+    path, folder = _messy_batch(core, areas, (*MESSY, *taken))
+    before = _contents(folder)
+    preview = core.tidying.prepare(path)
+    assert len(preview.clashes) == 3
+    report = core.tidying.run(path, preview.fingerprint, StopOrSkip.SKIP, QUIET)
+    assert (report.skipped, report.failed) == (3, ())
+    after = _contents(folder)
+    assert sorted(after.values()) == sorted(before.values())
+    # Each clashing photo or video is where it was, whole.
+    for clash in preview.clashes:
+        for file in clash.files:
+            name = file.relative_to(path).as_posix()
+            assert after[name] == before[name]
+
+
+@pytest.mark.parametrize("files", range(len(MOVING) + 1))
+def test_stopped_after_any_file_the_next_tidy_brings_all_together(
+    core: Core, areas: Settings, files: int
+):
+    path, folder = _messy_batch(core, areas)
+    preview = core.tidying.prepare(path)
+    core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, _StopAfter(files))
+    _tidy(core, path)
+    assert _contents(folder) == EVERYTHING_TIDIED
+
+
+@pytest.mark.parametrize("failing", MOVING)
+def test_after_any_file_fails_the_next_tidy_brings_all_together(
+    core: Core, areas: Settings, failing: str, monkeypatch: pytest.MonkeyPatch
+):
+    path, folder = _messy_batch(core, areas)
+    locked = folder / failing
+    rename = os.rename
+
+    def rename_unless_locked(source, target):
+        if Path(source) == locked:
+            raise PermissionError(13, "the file is in use")
+        rename(source, target)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(os, "rename", rename_unless_locked)
+        report = _tidy(core, path)
+    assert report.failed
+    assert report.files_moved + len(report.failed) == len(MOVING)
+    assert sorted(_contents(folder).values()) == sorted(EVERYTHING_TIDIED.values())
+    _tidy(core, path)
+    assert _contents(folder) == EVERYTHING_TIDIED
+
+
+def test_the_untidy_count_is_what_tidy_would_move_or_clash_everywhere(
+    core: Core, areas: Settings
+):
+    taken = ("PHOTOS/A.raf.dop", "VIDEOS/live.mov.xmp", "PHOTOS/wrong.jpg")
+    path, _ = _messy_batch(core, areas, (*MESSY, *taken))
+    views = [core.overview.folder(path)]
+    for view in views:
+        views.extend(view.children)
+    for view in views:
+        preview = core.tidying.prepare(view.path)
+        waiting = preview.photos + preview.videos + len(preview.clashes)
+        assert view.untidy_total == waiting, view.path
+
+
+@pytest.mark.parametrize(
+    ("there", "arriving", "together"),
+    [
+        (
+            "PHOTOS/A.mov",
+            ("A.heic", "A.xmp"),
+            {"VIDEOS/A.mov", "PHOTOS/A.heic", "PHOTOS/A.xmp"},
+        ),
+        (
+            "VIDEOS/A.heic",
+            ("A.mov", "A.xmp"),
+            {"PHOTOS/A.heic", "VIDEOS/A.mov", "VIDEOS/A.xmp"},
+        ),
+    ],
+)
+@pytest.mark.parametrize("files", range(4))
+def test_a_misplaced_namesake_never_takes_an_arriving_sidecar(
+    core: Core, areas: Settings, there, arriving, together, files: int
+):
+    path, folder = _messy_batch(core, areas, (there, *arriving))
+    preview = core.tidying.prepare(path)
+    core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, _StopAfter(files))
+    _tidy(core, path)
+    assert set(_contents(folder)) == together

@@ -14,7 +14,8 @@ Promises, kept by every adapter (the transfer contract suite in
   interrupted: the move is finished by removing the source.
 - Any other file at the target, taken since the preview, is a failure,
   never an overwrite, unless ``Move.replace``.
-- A failed file never stops the others.
+- A failed file never stops the others, except a move that ``needs`` it:
+  that one is not tried, and is a failure saying which file it waited for.
 - The watch is asked ``cancelled()`` only between files; once it says
   stop, the rest are not reached and stay where they were.
 - Each file's outcome is written to the run logger; temporary files are

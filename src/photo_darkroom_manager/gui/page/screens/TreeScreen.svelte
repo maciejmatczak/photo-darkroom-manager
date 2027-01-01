@@ -116,7 +116,7 @@
 >
   <Count icon={Image} value={totals.photos} label="photos" />
   <Count icon={Video} value={totals.videos} label="videos" />
-  <Count icon={BrushCleaning} value={totals.untidy} label="untidy files" />
+  <Count icon={BrushCleaning} value={totals.untidy} label="untidy photos and videos" />
   <Count icon={Upload} value={totals.toPublish} label="files to publish" />
   <div class="ml-auto flex flex-wrap items-center gap-2 max-mid:ml-0">
     {#each FILTERS as { key, label, icon, tone } (key)}

@@ -58,10 +58,13 @@ def test_the_whole_tree_has_a_kind_for_every_folder(
 
 def test_counts_are_here_and_in_total(overview: Overview, tree: Areas) -> None:
     batch = overview.folder(BATCH)
-    assert batch.here == Counts(photos=0, videos=0, other=1)
-    assert batch.total == Counts(photos=2, videos=1, other=2)
+    assert batch.here == Counts(other=1, files=1)
+    # PUBLISH's export is not in the totals above it.
+    assert batch.total == Counts(photos=1, videos=1, sidecars=1, other=1, files=4)
     photos = overview.folder(BATCH / "PHOTOS")
-    assert photos.here == Counts(photos=1, videos=0, other=1)
+    assert photos.here == Counts(photos=1, sidecars=1, files=2)
+    exports = overview.folder(BATCH / "PUBLISH")
+    assert exports.here == exports.total == Counts(photos=1, files=1)
 
 
 def test_an_unrecognised_folder_has_a_name_and_kind_only(
@@ -71,10 +74,22 @@ def test_an_unrecognised_folder_has_a_name_and_kind_only(
     assert misc.kind is FolderKind.UNRECOGNISED
     assert (misc.here, misc.total, misc.children) == (None, None, ())
     assert (misc.untidy_here, misc.untidy_total) == (0, 0)
-    assert overview.darkroom().total == Counts(photos=2, videos=1, other=2)
+    assert overview.darkroom().total == Counts(1, 1, 1, 1, 4)
 
 
-def test_untidy_files_are_counted_up_the_tree(overview: Overview, tree: Areas) -> None:
+@pytest.mark.parametrize(
+    "path", ["", "Camera", "Camera/2026", "Camera/2026/2026-10 Walk"]
+)
+def test_publish_is_left_out_of_every_total_above_it(
+    overview: Overview, tree: Areas, path: str
+) -> None:
+    before = overview.folder(darkroom_path(path)).total
+    write(tree.darkroom / BATCH / "PUBLISH" / "more.jpg")
+    write(tree.darkroom / BATCH / "PUBLISH" / "sub" / "deeper.jpg")
+    assert overview.folder(darkroom_path(path)).total == before
+
+
+def test_the_untidy_are_counted_up_the_tree(overview: Overview, tree: Areas) -> None:
     write(tree.darkroom / BATCH / "new.jpg")
     view = overview.darkroom()
     batch = overview.folder(BATCH)

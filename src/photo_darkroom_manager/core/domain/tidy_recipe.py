@@ -2,21 +2,27 @@
 
 A photo belongs in a ``PHOTOS`` folder and a video in a ``VIDEOS`` one:
 the bucket of the folder it is in, or the sibling bucket when it sits in
-the wrong one. Files sharing a name before the first dot (a photo and its
-``.xmp``) form a group and go together, to the group's bucket. ``PUBLISH``
-is never tidied. All three names count in any letter case, and an existing
-bucket is used as it is spelled.
+the wrong one. What a photo or video is, and which files are its own, is
+``media``'s to say. It moves whole, with its sidecars, or not at all.
+``PUBLISH`` is never tidied. All three names count in any letter case, and
+an existing bucket is used as it is spelled.
 
-Promises: ``plan`` never changes the disk; a file it cannot place (a
-photo and a video sharing a name, an unreadable folder) is left alone with
-a reason, never guessed; a target already taken, or wanted by two files,
-is a clash, never a move; names are compared by the same-name rule; the
-same folder gives the same plan.
+A photo's or video's sidecars are moved before its image or video files,
+and those files wait for them. A run can stop or fail between any two
+files: an image left behind is found again by the next tidy, which brings
+it to its sidecars, while a sidecar left behind alone would be an other
+file, and stay for ever. For the same reason what sits in the wrong bucket
+moves out first: staying there, it could take a sidecar that arrives for a
+photo or video of the same name.
+
+Promises: ``plan`` never changes the disk; an unreadable folder is left
+alone with a reason; a target already taken, or wanted by two files, is a
+clash of the whole photo or video, never a move; names are compared by the
+same-name rule; the same folder gives the same plan.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,12 +34,23 @@ from photo_darkroom_manager.core.domain.darkroom import (
     own_folder_in,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
-from photo_darkroom_manager.core.domain.media import MediaKind, is_photo, is_video
+from photo_darkroom_manager.core.domain.media import (
+    MediaKind,
+    Medium,
+    media_in,
+)
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.runs import LeftAlone
 from photo_darkroom_manager.core.filesystem.names import name_key, same_name
 
-__all__ = ["TAKEN", "WANTED_TWICE", "TidyClash", "TidyPlan", "TidyRecipe"]
+__all__ = [
+    "TAKEN",
+    "WANTED_TWICE",
+    "TakenTarget",
+    "TidyClash",
+    "TidyPlan",
+    "TidyRecipe",
+]
 
 TAKEN = "taken"
 """A clash: another file already has the target's name."""
@@ -44,8 +61,8 @@ _BUCKET = {MediaKind.PHOTO: PHOTOS_FOLDER, MediaKind.VIDEO: VIDEOS_FOLDER}
 
 
 @dataclass(frozen=True)
-class TidyClash:
-    """A file the recipe would move, but its target is not free.
+class TakenTarget:
+    """One file of a clash whose target is not free.
 
     Args:
         file: The file, in the darkroom.
@@ -62,50 +79,51 @@ class TidyClash:
 
 
 @dataclass(frozen=True)
-class TidyPlan:
-    """The work of tidying a folder and everything below it, file by file.
+class TidyClash:
+    """A photo or video the recipe would move, but cannot: it stays whole.
 
     Args:
-        path: The folder tidied.
-        photos: Photos and their group, each to a free target.
-        videos: Videos and their group, each to a free target.
-        clashes: Files that stay, because their target is not free.
-        left_alone: Files the recipe does not know where to put.
+        kind: Photo or video.
+        files: All its files, which all stay; sidecars first.
+        taken: Those of them whose target is not free; at least one.
     """
 
-    path: DarkroomPath
-    photos: tuple[Move, ...] = ()
-    videos: tuple[Move, ...] = ()
-    clashes: tuple[TidyClash, ...] = ()
-    left_alone: tuple[LeftAlone, ...] = ()
+    kind: MediaKind
+    files: tuple[DarkroomPath, ...]
+    taken: tuple[TakenTarget, ...]
 
 
 @dataclass(frozen=True)
-class _Group:
-    """Files of one folder sharing a name before the first dot."""
+class TidyPlan:
+    """The work of tidying a folder and everything below it.
 
-    files: tuple[Path, ...]
-    kind: MediaKind | None
-    """``None`` for a group that is a photo and a video at once."""
-
-
-def _groups(folder: Path) -> Iterator[_Group]:
-    """The groups of photos or videos in *folder* that hold a media file.
-
-    Raises:
-        OSError: *folder* cannot be listed.
+    Args:
+        path: The folder tidied.
+        photos: For each photo to move, the moves of its files, each to a
+            free target, in the order they are made.
+        videos: The same for each video.
+        clashes: Photos and videos that stay, as a target is not free.
+        left_alone: What the recipe could not look into.
     """
-    by_stem: dict[str, list[Path]] = {}
-    for item in sorted(folder.iterdir()):
-        if item.is_file():
-            by_stem.setdefault(name_key(item.name.split(".")[0]), []).append(item)
-    for files in by_stem.values():
-        extensions = [f.name.split(".", 1)[-1] for f in files]
-        photo, video = is_photo(extensions), is_video(extensions)
-        if photo and video:
-            yield _Group(tuple(files), None)
-        elif photo or video:
-            yield _Group(tuple(files), MediaKind.PHOTO if photo else MediaKind.VIDEO)
+
+    path: DarkroomPath
+    photos: tuple[tuple[Move, ...], ...] = ()
+    videos: tuple[tuple[Move, ...], ...] = ()
+    clashes: tuple[TidyClash, ...] = ()
+    left_alone: tuple[LeftAlone, ...] = ()
+
+    @property
+    def moves(self) -> tuple[Move, ...]:
+        """Every file's move, in the order to make them: first out of the
+        wrong buckets, and each photo's and video's sidecars first."""
+        things = sorted(
+            self.photos + self.videos, key=lambda thing: not _in_a_bucket(thing[0])
+        )
+        return tuple(move for thing in things for move in thing)
+
+
+def _in_a_bucket(move: Move) -> bool:
+    return any(same_name(move.source.parent.name, b) for b in _BUCKET.values())
 
 
 def _target_folder(folder: Path, kind: MediaKind) -> Path | None:
@@ -147,25 +165,27 @@ class TidyRecipe:
         planner.walk(folder)
         return planner.plan(path)
 
-    def untidy_files_in(self, path: DarkroomPath) -> int:
-        """How many files directly in *path* are not where they belong.
+    def untidy_media_in(self, path: DarkroomPath) -> int:
+        """How many photos and videos directly in *path* are not where they
+        belong.
 
-        Every file of a group counts, sidecars too, and so does a file whose
-        target is not free: it still waits. Files left alone do not count:
-        tidying could not change them. ``PUBLISH``, a missing folder and an
-        unreadable one give 0.
+        One whose target is not free counts too: it still waits. So for a
+        folder of a batch, this summed over the folder and those below it is
+        what ``plan`` would move or report as clashes. ``PUBLISH``, a
+        missing folder and an unreadable one give 0.
         """
         if _in_publish(path):
             return 0
         folder = self.darkroom.on_disk(path)
         try:
-            return sum(
-                len(g.files)
-                for g in _groups(folder)
-                if g.kind is not None and _target_folder(folder, g.kind) is not None
-            )
+            media = media_in(folder)
         except OSError:
             return 0
+        return sum(
+            1
+            for thing in media.photos + media.videos
+            if _target_folder(folder, thing.kind) is not None
+        )
 
 
 class _Planner:
@@ -173,33 +193,25 @@ class _Planner:
 
     def __init__(self, darkroom: Darkroom) -> None:
         self.darkroom = darkroom
-        self.moves: dict[MediaKind, list[Move]] = {k: [] for k in MediaKind}
+        self.moves: dict[MediaKind, list[tuple[Move, ...]]] = {k: [] for k in MediaKind}
         self.clashes: list[TidyClash] = []
         self.left_alone: list[LeftAlone] = []
         self._wanted: dict[tuple[Path, str], Path] = {}
+        """Each target a move of this plan goes to, and the file that moves."""
         self._listings: dict[Path, dict[str, str]] = {}
 
     def walk(self, folder: Path) -> None:
         try:
-            groups = list(_groups(folder))
+            media = media_in(folder)
             subfolders = _subfolders(folder)
         except OSError as error:
             self._leave(folder, f"cannot be read: {error.strerror or error}")
             return
-        target_folders = {
-            kind: _target_folder(folder, kind)
-            for kind in {group.kind for group in groups}
-            if kind is not None
-        }
-        for group in groups:
-            if group.kind is None:
-                for file in group.files:
-                    self._leave(file, "a photo and a video share its name")
-                continue
-            target_folder = target_folders[group.kind]
-            if target_folder is not None:
-                for file in group.files:
-                    self._place(file, target_folder / file.name, group.kind)
+        for things in (media.photos, media.videos):
+            for thing in things:
+                target_folder = _target_folder(folder, thing.kind)
+                if target_folder is not None:
+                    self._place(thing, target_folder)
         for subfolder in subfolders:
             if not is_publish_name(subfolder.name):
                 self.walk(subfolder)
@@ -215,18 +227,36 @@ class _Planner:
             tuple(self.left_alone),
         )
 
-    def _place(self, file: Path, target: Path, kind: MediaKind) -> None:
-        key = (target.parent, name_key(target.name))
-        first = self._wanted.get(key)
-        if first is not None:
-            self._clash(file, target, first, WANTED_TWICE)
+    def _place(self, thing: Medium, target_folder: Path) -> None:
+        """Plan moving *thing* whole into *target_folder*, or its clash."""
+        wanted: dict[tuple[Path, str], Path] = {}
+        taken: list[TakenTarget] = []
+        for file in thing.files:
+            target = target_folder / file.name
+            key = (target_folder, name_key(file.name))
+            first = self._wanted.get(key) or wanted.get(key)
+            there = self._listing(target_folder).get(name_key(file.name))
+            if first is not None:
+                taken.append(self._taken(file, target, first, WANTED_TWICE))
+            elif there is not None:
+                taken.append(self._taken(file, target, target_folder / there, TAKEN))
+            else:
+                wanted[key] = file
+        if taken:
+            files = tuple(self.darkroom.id_of(f) for f in thing.files)
+            self.clashes.append(TidyClash(thing.kind, files, tuple(taken)))
             return
-        self._wanted[key] = file
-        there = self._listing(target.parent).get(name_key(target.name))
-        if there is not None:
-            self._clash(file, target, target.parent / there, TAKEN)
-            return
-        self.moves[kind].append(Move(file, target))
+        self._wanted.update(wanted)
+        self.moves[thing.kind].append(
+            tuple(
+                Move(
+                    file,
+                    target_folder / file.name,
+                    needs=thing.sidecars if file in thing.media_files else (),
+                )
+                for file in thing.files
+            )
+        )
 
     def _listing(self, folder: Path) -> dict[str, str]:
         if folder not in self._listings:
@@ -237,10 +267,11 @@ class _Planner:
             self._listings[folder] = {name_key(n): n for n in names}
         return self._listings[folder]
 
-    def _clash(self, file: Path, target: Path, taken_by: Path, reason: str) -> None:
+    def _taken(
+        self, file: Path, target: Path, taken_by: Path, reason: str
+    ) -> TakenTarget:
         id_of = self.darkroom.id_of
-        clash = TidyClash(id_of(file), id_of(target), id_of(taken_by), reason)
-        self.clashes.append(clash)
+        return TakenTarget(id_of(file), id_of(target), id_of(taken_by), reason)
 
     def _leave(self, file: Path, reason: str) -> None:
         self.left_alone.append(LeftAlone(self.darkroom.id_of(file), reason))

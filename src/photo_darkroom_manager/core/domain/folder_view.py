@@ -1,13 +1,15 @@
 """The folder view: the darkroom tree as a client shows it, and its sums.
 
 Owns what each kind of folder allows (``FolderKind.allows``), and how
-counts of files, untidy ones too, add up the tree.
+counts of what folders hold, the untidy too, add up the tree.
 
 Promises: a view is immutable; its ``total`` is always its own counts plus
 its children's totals, and ``untidy_total`` its own ``untidy_here`` plus
-theirs, however the tree was assembled. An unrecognised folder has no
-counts and no untidy files, and adds nothing to its parent. Nothing here
-reads the disk.
+theirs, however the tree was assembled. A batch's ``PUBLISH`` holds
+exports of photos already counted, so it adds nothing to the totals above
+it; its own view has its counts. An unrecognised folder has no counts and
+nothing untidy, and adds nothing to its parent. Nothing here reads the
+disk.
 """
 
 from __future__ import annotations
@@ -72,17 +74,29 @@ _ALLOWS: dict[FolderKind, frozenset[Action]] = {
 
 @dataclass(frozen=True)
 class Counts:
-    """How many photos, videos and other files a folder holds."""
+    """What a folder holds.
+
+    Args:
+        photos: Photos, each one or more image files.
+        videos: Videos, each one or more video files.
+        sidecars: Files that go with a photo or video.
+        other: Files that belong to neither.
+        files: Every file, whatever it is.
+    """
 
     photos: int = 0
     videos: int = 0
+    sidecars: int = 0
     other: int = 0
+    files: int = 0
 
     def __add__(self, other: Counts) -> Counts:
         return Counts(
             self.photos + other.photos,
             self.videos + other.videos,
+            self.sidecars + other.sidecars,
             self.other + other.other,
+            self.files + other.files,
         )
 
 
@@ -96,10 +110,12 @@ class FolderView:
     Args:
         path: The folder's id in the darkroom.
         kind: What the folder is; ``kind.allows`` says what can be done.
-        here: Files directly in it; ``None`` when unrecognised.
-        total: Files in it and below; ``None`` when unrecognised.
-        untidy_here: Files directly in it that are not where they belong.
-        untidy_total: Such files in it and below.
+        here: What is directly in it; ``None`` when unrecognised.
+        total: What is in it and below, ``PUBLISH`` folders below left out;
+            ``None`` when unrecognised.
+        untidy_here: Photos and videos directly in it that are not where
+            they belong.
+        untidy_total: Such photos and videos in it and below.
         children: The folders directly in it, by name.
     """
 
@@ -125,7 +141,7 @@ class FolderView:
         total = here
         if total is not None:
             for child in children:
-                if child.total is not None:
+                if child.kind is not FolderKind.PUBLISH and child.total is not None:
                     total += child.total
         untidy_total = untidy_here + sum(c.untidy_total for c in children)
         return cls(path, kind, here, total, untidy_here, untidy_total, children)

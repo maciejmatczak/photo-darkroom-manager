@@ -22,8 +22,9 @@ every action needed a selection first.
 - **Three sections, always in this order:** darkroom, showroom, archive. Each
   has its own colour and icon, on every screen.
 - **A button's look says its state.** Filled: something waits, with the number
-  of files. Outlined: available. Faded: nothing to do, with the reason in its
-  tooltip.
+  that waits. Outlined: available. Faded: nothing to do, with the reason in
+  its tooltip. Tidy counts photos and videos, publish counts files; the
+  tooltip says which.
 - **No invented workflow.** The app shows counts from the disk. It never says
   what stage a batch is in, and never sorts by it.
 - **Icons with words.** A narrow window may drop the words, never the tooltip.
@@ -36,7 +37,7 @@ One row per folder: device, year, batch, and the folders in a batch.
 | Part of the row | Shows |
 | --- | --- |
 | Name | An icon for the kind of folder, and an arrow to open it |
-| Counts | Photos, videos and other files, in it and below it; for a batch, a bar with its size next to the biggest batch |
+| Counts | Photos, videos and other files, in it and below it, `PUBLISH` left out; the photos' tooltip says how many sidecars come along. For a batch, a bar with its size next to the biggest batch |
 | Darkroom | Open; rename, tidy, cull, edit; new batch on a device |
 | Showroom | Publish; open the album |
 | Archive | Archive; open the folder in the archive |
@@ -67,7 +68,9 @@ Tidy, publish and archive share one flow:
 
 1. **Preview.** From where to where, how many files, and the files left alone
    with the reason. Clashes are listed. The main button names the number:
-   "Publish 8 files".
+   "Publish 8 files". Tidy also says how many photos and videos those files
+   are, like "12 photos (31 files)", and its clashes are whole photos or
+   videos: all their files, and which target is taken by what.
 2. **Run.** The count, the file being moved, one tile per file (a bar when
    there are too many), and "Stop after this file".
 3. **End.** If every file moved, back to where you started, with a line at the
@@ -117,5 +120,5 @@ first screen when the app is not set up yet.
 | Opening a photo of a clash, ours or the showroom's | Only darkroom folders open | B4 |
 | Date and size of both files in a clash | Only their paths | B4 |
 
-The files waiting to be published are the count of the batch's `PUBLISH`
-folder, which the tree already has.
+The files waiting to be published are all the files directly in the batch's
+`PUBLISH` folder, which the tree already has.

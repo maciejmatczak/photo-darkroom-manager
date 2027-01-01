@@ -10,19 +10,21 @@ const NOT_BUILT = " (not built yet)";
 
 export const notBuilt = (tooltip: string): string => tooltip + NOT_BUILT;
 
-/** The actions that show a number of waiting files. */
+/** What an action that counts shows about what waits for it. */
 export interface Waiting {
   /** Filled: something waits. Faded: nothing to do. */
   state: "due" | "faded";
-  files: number;
+  count: number;
+  /** The count with what it counts, like "3 files". */
+  counted: string;
 }
 
 export interface RowButton {
   action: Action;
   label: string;
-  /** "outline" unless the button counts waiting files. */
+  /** "outline" unless the button counts what waits. */
   state: "outline" | "due" | "faded";
-  files: number;
+  count: number;
   iconOnly: boolean;
   tooltip: string;
   /** For screen readers: the action and the folder it works on. */
@@ -39,6 +41,8 @@ export interface RowButtons {
 }
 
 const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
+const photosAndVideos = (count: number) =>
+  count === 1 ? "1 photo or video" : `${count} photos and videos`;
 
 export function rowButtons(folder: FolderWithActions): RowButtons {
   const allowed = new Set(folder.actions);
@@ -53,17 +57,29 @@ export function rowButtons(folder: FolderWithActions): RowButtons {
       action,
       label,
       state: waiting?.state ?? "outline",
-      files: waiting?.files ?? 0,
+      count: waiting?.count ?? 0,
       iconOnly,
       tooltip: notBuilt(tooltip),
-      name: `${label} ${folder.name}`,
+      name: waiting?.count
+        ? `${label} ${folder.name}, ${waiting.counted}`
+        : `${label} ${folder.name}`,
     };
   };
 
-  const counting = (action: Action, label: string, count: number, none: string) =>
+  const counting = (
+    action: Action,
+    label: string,
+    count: number,
+    words: (count: number) => string,
+    none: string,
+  ) =>
     button(action, label, {
-      tooltip: count ? `${label} ${files(count)}` : none,
-      waiting: { state: count ? "due" : "faded", files: count },
+      tooltip: count ? `${label} ${words(count)}` : none,
+      waiting: {
+        state: count ? "due" : "faded",
+        count,
+        counted: words(count),
+      },
     });
 
   const darkroom: Slot[] = [];
@@ -79,7 +95,13 @@ export function rowButtons(folder: FolderWithActions): RowButtons {
   }
   if (allowed.has("tidy")) {
     darkroom.push(
-      counting("tidy", "Tidy", folder.untidy_total, "Nothing to tidy"),
+      counting(
+        "tidy",
+        "Tidy",
+        folder.untidy_total,
+        photosAndVideos,
+        "Nothing to tidy",
+      ),
     );
   }
   if (allowed.has("cull")) darkroom.push(button("cull", "Cull"));
@@ -96,6 +118,7 @@ export function rowButtons(folder: FolderWithActions): RowButtons {
             "publish",
             "Publish",
             filesToPublish(folder),
+            files,
             "Nothing in PUBLISH",
           ),
         ]

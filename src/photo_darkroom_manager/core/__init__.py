@@ -94,6 +94,9 @@ from photo_darkroom_manager.core.domain.folder_view import (
     FolderKind,
     FolderView,
 )
+from photo_darkroom_manager.core.domain.media import (
+    MediaKind,
+)
 from photo_darkroom_manager.core.domain.publish_recipe import (
     PublishClash,
 )
@@ -117,6 +120,7 @@ from photo_darkroom_manager.core.domain.settings import (
     TransferKind,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import (
+    TakenTarget,
     TidyClash,
 )
 from photo_darkroom_manager.core.ports.external_apps import (
@@ -150,6 +154,7 @@ __all__ = [
     "FolderView",
     "InvalidName",
     "LeftAlone",
+    "MediaKind",
     "NOT_SET_UP",
     "NameChange",
     "LinkedOutside",
@@ -178,6 +183,7 @@ __all__ = [
     "SetupState",
     "StopOrSkip",
     "StopSkipOrReplace",
+    "TakenTarget",
     "TemplateBroken",
     "TidyClash",
     "TidyPreview",

@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import type { FolderWithActions } from "$server/types";
 
 import { rowButtons } from "./buttons";
-import { darkroomTotals } from "./folders";
+import { countWords, darkroomTotals, filesToPublish } from "./folders";
 import { folder, sampleDarkroom } from "./sample-darkroom";
 
 const find = (
@@ -18,8 +18,11 @@ test("tidy and publish count the waiting files", () => {
   const buttons = rowButtons(find("Camera/2026/2026-10-12 Walk")!);
   const tidy = buttons.darkroom.find((b) => b?.action === "tidy");
 
-  expect(tidy).toMatchObject({ state: "due", files: 12 });
-  expect(buttons.showroom[0]).toMatchObject({ state: "due", files: 9 });
+  expect(tidy).toMatchObject({ state: "due", count: 12 });
+  expect(tidy?.tooltip).toContain("Tidy 12 photos and videos");
+  expect(tidy?.name).toBe("Tidy 2026-10-12 Walk, 12 photos and videos");
+  expect(buttons.showroom[0]).toMatchObject({ state: "due", count: 9 });
+  expect(buttons.showroom[0]?.tooltip).toContain("Publish 9 files");
 });
 
 test("with nothing waiting they are faded and say why", () => {
@@ -53,8 +56,32 @@ test("without rename its place is kept", () => {
   ]);
 });
 
-test("the totals count files and the folders each filter keeps", () => {
+test("publish counts every file in PUBLISH", () => {
+  const batch = folder("A/2026/2026-01", "batch", {}, [
+    folder("A/2026/2026-01/PUBLISH", "publish", {
+      photos: 1,
+      sidecars: 1,
+      other: 1,
+      files: 4,
+    }),
+  ]);
+
+  expect(filesToPublish(batch)).toBe(4);
+  expect(batch.total).toMatchObject({ photos: 0, files: 0 });
+});
+
+test("the photos' tooltip names the sidecars that come along", () => {
+  const counts = { photos: 2, videos: 0, sidecars: 0, other: 0, files: 2 };
+
+  expect(countWords(counts).photos).toBe("photos");
+  expect(countWords({ ...counts, sidecars: 1 }).photos).toBe(
+    "photos; 1 sidecar comes with the photos and videos",
+  );
+});
+
+test("the totals add up the tree and the folders each filter keeps", () => {
   expect(darkroomTotals(sampleDarkroom)).toMatchObject({
+    photos: 451,
     untidy: 12,
     toPublish: 14,
     biggestBatch: 376,

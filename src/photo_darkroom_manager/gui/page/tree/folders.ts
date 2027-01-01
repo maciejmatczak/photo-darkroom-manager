@@ -1,19 +1,30 @@
 // What the page shows about one folder, worked out from what the server sent.
 
-import type { FolderWithActions } from "$server/types";
+import type { Counts, FolderWithActions } from "$server/types";
 
 /** The files waiting to be published: those directly in a batch's PUBLISH. */
 export function filesToPublish(folder: FolderWithActions): number {
   let files = 0;
   for (const child of folder.children) {
     if (child.kind !== "publish" || !child.here) continue;
-    files += child.here.photos + child.here.videos + child.here.other;
+    files += child.here.files;
   }
   return files;
 }
 
+/** What each of a row's counts is, for its tooltip. */
+export function countWords({ sidecars }: Counts) {
+  const along =
+    sidecars === 1 ? "1 sidecar comes" : `${sidecars} sidecars come`;
+  return {
+    photos: sidecars ? `photos; ${along} with the photos and videos` : "photos",
+    videos: "videos",
+    other: "other files",
+  };
+}
+
 /** What a batch's size bar measures: its photos and videos. */
-export function mediaFiles(folder: FolderWithActions): number {
+export function photosAndVideos(folder: FolderWithActions): number {
   return folder.total ? folder.total.photos + folder.total.videos : 0;
 }
 
@@ -41,7 +52,7 @@ export function darkroomTotals(darkroom: FolderWithActions) {
       toPublish += waiting;
       if (waiting > 0) batches.publish += 1;
       if (folder.untidy_total > 0) batches.untidy += 1;
-      biggestBatch = Math.max(biggestBatch, mediaFiles(folder));
+      biggestBatch = Math.max(biggestBatch, photosAndVideos(folder));
       return;
     }
     folder.children.forEach(visit);

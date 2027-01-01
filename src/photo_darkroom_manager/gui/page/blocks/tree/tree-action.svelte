@@ -1,6 +1,6 @@
 <!--
   One button of a row, in the colour of the column it is in. A filled button
-  has files waiting; a faded one has nothing to do, and can still be focused
+  has something waiting; a faded one has nothing to do, and can still be focused
   to read why. None of them acts yet.
 -->
 <script lang="ts">
@@ -46,7 +46,7 @@
     WIDTHS[button.action],
   ]}
   data-tooltip={button.tooltip}
-  aria-label={button.files ? `${button.name}, ${button.files} files` : button.name}
+  aria-label={button.name}
   aria-disabled={button.state === "faded" || undefined}
 >
   <Icon
@@ -58,7 +58,7 @@
       {button.label}
     </span>
   {/if}
-  {#if button.files}
-    <span class="tabular-nums">{NUMBER.format(button.files)}</span>
+  {#if button.count}
+    <span class="tabular-nums">{NUMBER.format(button.count)}</span>
   {/if}
 </button>

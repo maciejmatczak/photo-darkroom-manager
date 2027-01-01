@@ -36,7 +36,13 @@ def test_tree_with_counts_and_actions(client, set_up, darkroom_root):
 
     device = tree["children"][0]
     walk = device["children"][0]["children"][0]
-    assert tree["total"] == {"photos": 1, "videos": 0, "other": 0}
+    assert tree["total"] == {
+        "photos": 1,
+        "videos": 0,
+        "sidecars": 0,
+        "other": 0,
+        "files": 1,
+    }
     assert tree["untidy_total"] == 1
     assert walk["path"] == "Camera/2026/2026-10 Walk"
     assert walk["kind"] == "batch"

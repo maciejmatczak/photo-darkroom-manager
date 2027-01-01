@@ -45,8 +45,10 @@ class FakeTransfer:
             if watch.cancelled():
                 result.not_reached.extend(moves[index:])
                 return replace(result, cancelled=True)
-            if move.source.name in self.fail:
-                failure = TransferFailure(move, self.fail[move.source.name])
+            waited = {f.move.source for f in result.failed} & set(move.needs)
+            if waited or move.source.name in self.fail:
+                reason = self.fail.get(move.source.name, "kept with a failed file")
+                failure = TransferFailure(move, reason)
                 result.failed.append(failure)
             else:
                 move.target.parent.mkdir(parents=True, exist_ok=True)

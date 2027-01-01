@@ -163,6 +163,7 @@ Paths are under `src/photo_darkroom_manager/`.
 | Change | Where |
 | --- | --- |
 | A tweak to the tidy recipe | `core/domain/tidy_recipe.py` only |
+| What counts as a photo, video or sidecar | `core/domain/media.py` only |
 | A darkroom layout rule | `core/domain/darkroom.py` |
 | A new folder kind, or what a kind allows | `core/domain/darkroom.py` (recognising it) and `core/domain/folder_view.py` (`FolderKind.allows`) |
 | A new use case | `core/application/<activity>.py`, with its preview and report; then `Core` and `build_core` in `core/compose/__init__.py`, and the front door |

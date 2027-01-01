@@ -6,10 +6,12 @@ import pytest
 
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
+from photo_darkroom_manager.core.domain.media import MediaKind
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.tidy_recipe import (
     TAKEN,
     WANTED_TWICE,
+    TakenTarget,
     TidyClash,
     TidyPlan,
     TidyRecipe,
@@ -35,24 +37,84 @@ def _plan(tmp_path: Path, path: str = BATCH) -> TidyPlan:
     return TidyRecipe(Darkroom(tmp_path)).plan(darkroom_path(path))
 
 
+def _all(things: tuple[tuple[Move, ...], ...]) -> list[Move]:
+    return [move for thing in things for move in thing]
+
+
+def _targets(things: tuple[tuple[Move, ...], ...], batch: Path) -> dict[str, str]:
+    return {
+        m.source.relative_to(batch).as_posix(): m.target.relative_to(batch).as_posix()
+        for m in _all(things)
+    }
+
+
 def test_a_photo_and_its_sidecar_go_to_photos(tmp_path: Path, batch: Path) -> None:
     _files(batch, "shot.jpg", "shot.xmp", "notes.txt")
     plan = _plan(tmp_path)
-    assert set(plan.photos) == {
-        Move(batch / "shot.jpg", batch / "PHOTOS" / "shot.jpg"),
-        Move(batch / "shot.xmp", batch / "PHOTOS" / "shot.xmp"),
-    }
+    sidecar = batch / "shot.xmp"
+    assert plan.photos == (
+        (
+            Move(sidecar, batch / "PHOTOS" / "shot.xmp"),
+            Move(batch / "shot.jpg", batch / "PHOTOS" / "shot.jpg", needs=(sidecar,)),
+        ),
+    )
     assert plan.videos == plan.clashes == plan.left_alone == ()
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ("a.raf",),
+        ("a.raf", "a.jpg"),
+        ("a.raf", "a.xmp", "a.raf.dop"),
+        ("a.jpg", "a.heic"),
+        ("A.RAF", "a.xmp"),
+        ("2026.10.12 Walk.jpg", "2026.10.12 Walk.xmp"),
+    ],
+)
+def test_one_photo_of_several_files_moves_whole(
+    tmp_path: Path, batch: Path, names: tuple[str, ...]
+) -> None:
+    _files(batch, *names)
+    (moves,) = _plan(tmp_path).photos
+    assert {m.source.name for m in moves} == set(names)
+    assert {m.target.parent for m in moves} == {batch / "PHOTOS"}
+
+
+def test_a_raw_file_joins_its_jpeg_in_photos(tmp_path: Path, batch: Path) -> None:
+    _files(batch, "a.raf", "PHOTOS/a.jpg")
+    plan = _plan(tmp_path)
+    assert _targets(plan.photos, batch) == {"a.raf": "PHOTOS/a.raf"}
+    assert plan.clashes == ()
+
+
+def test_a_sidecar_whose_photo_is_in_another_folder_stays(
+    tmp_path: Path, batch: Path
+) -> None:
+    _files(batch, "a.xmp", "PHOTOS/a.jpg", "sub/b.jpg", "b.xmp")
+    plan = _plan(tmp_path)
+    assert _targets(plan.photos, batch) == {"sub/b.jpg": "sub/PHOTOS/b.jpg"}
+    assert plan.videos == plan.clashes == ()
+
+
+def test_photos_with_longer_names_keep_their_own_sidecars(
+    tmp_path: Path, batch: Path
+) -> None:
+    _files(batch, "IMG_1.jpg", "IMG_1.edit.jpg", "IMG_1.xmp", "IMG_1.edit.xmp")
+    names = [[m.source.name for m in moves] for moves in _plan(tmp_path).photos]
+    assert names == [
+        ["IMG_1.edit.xmp", "IMG_1.edit.jpg"],
+        ["IMG_1.xmp", "IMG_1.jpg"],
+    ]
 
 
 def test_a_video_and_its_sidecar_go_to_videos(tmp_path: Path, batch: Path) -> None:
     _files(batch, "clip.mov", "clip.xmp", "PHOTOS/b.mp4", "PHOTOS/b.xmp")
-    targets = {m.source.name: m.target for m in _plan(tmp_path).videos}
-    assert targets == {
-        "clip.mov": batch / "VIDEOS" / "clip.mov",
-        "clip.xmp": batch / "VIDEOS" / "clip.xmp",
-        "b.mp4": batch / "VIDEOS" / "b.mp4",
-        "b.xmp": batch / "VIDEOS" / "b.xmp",
+    assert _targets(_plan(tmp_path).videos, batch) == {
+        "clip.mov": "VIDEOS/clip.mov",
+        "clip.xmp": "VIDEOS/clip.xmp",
+        "PHOTOS/b.mp4": "VIDEOS/b.mp4",
+        "PHOTOS/b.xmp": "VIDEOS/b.xmp",
     }
 
 
@@ -60,7 +122,7 @@ def test_a_photo_in_videos_goes_to_the_sibling_photos(
     tmp_path: Path, batch: Path
 ) -> None:
     _files(batch, "iPhone/VIDEOS/shot.jpg")
-    (move,) = _plan(tmp_path).photos
+    ((move,),) = _plan(tmp_path).photos
     assert move.target == batch / "iPhone" / "PHOTOS" / "shot.jpg"
 
 
@@ -71,61 +133,88 @@ def test_files_in_their_bucket_stay(tmp_path: Path, batch: Path) -> None:
 
 def test_every_subfolder_gets_its_own_buckets(tmp_path: Path, batch: Path) -> None:
     _files(batch, "nested/deep/a.jpg")
-    (move,) = _plan(tmp_path).photos
+    ((move,),) = _plan(tmp_path).photos
     assert move.target == batch / "nested" / "deep" / "PHOTOS" / "a.jpg"
 
 
 def test_publish_is_never_tidied(tmp_path: Path, batch: Path) -> None:
     _files(batch, "PUBLISH/ignore.jpg", "keep.jpg")
-    assert [m.source.name for m in _plan(tmp_path).photos] == ["keep.jpg"]
+    assert [m.source.name for m in _all(_plan(tmp_path).photos)] == ["keep.jpg"]
     assert _plan(tmp_path, f"{BATCH}/PUBLISH") == TidyPlan(
         darkroom_path(f"{BATCH}/PUBLISH")
     )
 
 
-def test_a_multi_dot_name_is_grouped_by_its_first_part(
+def test_a_photo_and_a_video_sharing_a_name_go_their_own_ways(
     tmp_path: Path, batch: Path
 ) -> None:
-    _files(batch, "IMG.0001.jpg", "IMG.0001.xmp")
-    assert _plan(tmp_path).photos == ()
-
-
-def test_a_photo_and_a_video_sharing_a_name_are_left_alone(
-    tmp_path: Path, batch: Path
-) -> None:
-    _files(batch, "live.heic", "live.mov")
+    _files(batch, "live.heic", "live.mov", "live.xmp", "live.mov.xmp", "live.heic.xmp")
     plan = _plan(tmp_path)
-    assert plan.photos == plan.videos == ()
-    assert [(a.file.name, a.reason) for a in plan.left_alone] == [
-        ("live.heic", "a photo and a video share its name"),
-        ("live.mov", "a photo and a video share its name"),
-    ]
+    assert _targets(plan.photos, batch) == {
+        "live.xmp": "PHOTOS/live.xmp",
+        "live.heic.xmp": "PHOTOS/live.heic.xmp",
+        "live.heic": "PHOTOS/live.heic",
+    }
+    assert _targets(plan.videos, batch) == {
+        "live.mov.xmp": "VIDEOS/live.mov.xmp",
+        "live.mov": "VIDEOS/live.mov",
+    }
+    assert plan.left_alone == plan.clashes == ()
 
 
-def test_a_taken_target_is_a_clash_naming_the_file_there(
-    tmp_path: Path, batch: Path
-) -> None:
-    _files(batch, "a.jpg", "b.jpg", "PHOTOS/A.JPG")
+def _id(name: str):
+    return darkroom_path(f"{BATCH}/{name}")
+
+
+def test_a_taken_target_keeps_the_whole_photo(tmp_path: Path, batch: Path) -> None:
+    _files(batch, "a.jpg", "a.raf", "a.xmp", "b.jpg", "PHOTOS/A.JPG")
     plan = _plan(tmp_path)
-    assert [m.source.name for m in plan.photos] == ["b.jpg"]
+    assert [m.source.name for m in _all(plan.photos)] == ["b.jpg"]
     assert plan.clashes == (
         TidyClash(
-            darkroom_path(f"{BATCH}/a.jpg"),
-            darkroom_path(f"{BATCH}/PHOTOS/a.jpg"),
-            darkroom_path(f"{BATCH}/PHOTOS/A.JPG"),
-            TAKEN,
+            MediaKind.PHOTO,
+            (_id("a.xmp"), _id("a.jpg"), _id("a.raf")),
+            (
+                TakenTarget(
+                    _id("a.jpg"), _id("PHOTOS/a.jpg"), _id("PHOTOS/A.JPG"), TAKEN
+                ),
+            ),
         ),
     )
 
 
-def test_two_files_for_one_target_clash(tmp_path: Path, batch: Path) -> None:
-    _files(batch, "a.jpg", "VIDEOS/a.jpg")
+def test_a_taken_sidecar_target_keeps_the_whole_video(
+    tmp_path: Path, batch: Path
+) -> None:
+    _files(batch, "a.mp4", "a.xmp", "VIDEOS/a.xmp")
     plan = _plan(tmp_path)
-    assert len(plan.photos) == 1
-    ((clash),) = plan.clashes
-    assert clash.reason == WANTED_TWICE
-    assert clash.file == darkroom_path(f"{BATCH}/VIDEOS/a.jpg")
-    assert clash.taken_by == darkroom_path(f"{BATCH}/a.jpg")
+    assert plan.videos == ()
+    (clash,) = plan.clashes
+    assert (clash.kind, clash.files) == (MediaKind.VIDEO, (_id("a.xmp"), _id("a.mp4")))
+    assert [t.file for t in clash.taken] == [_id("a.xmp")]
+
+
+def test_two_files_for_one_target_clash_as_whole_photos(
+    tmp_path: Path, batch: Path
+) -> None:
+    _files(batch, "a.jpg", "VIDEOS/a.jpg", "VIDEOS/a.raf")
+    plan = _plan(tmp_path)
+    assert [m.source for m in _all(plan.photos)] == [batch / "a.jpg"]
+    (clash,) = plan.clashes
+    assert clash.files == (_id("VIDEOS/a.jpg"), _id("VIDEOS/a.raf"))
+    (taken,) = clash.taken
+    assert (taken.file, taken.taken_by, taken.reason) == (
+        _id("VIDEOS/a.jpg"),
+        _id("a.jpg"),
+        WANTED_TWICE,
+    )
+
+
+def test_a_photo_that_clashes_claims_no_target(tmp_path: Path, batch: Path) -> None:
+    _files(batch, "a.jpg", "a.xmp", "PHOTOS/a.xmp", "VIDEOS/a.jpg")
+    plan = _plan(tmp_path)
+    assert [m.source for m in _all(plan.photos)] == [batch / "VIDEOS" / "a.jpg"]
+    assert [c.files for c in plan.clashes] == [(_id("a.xmp"), _id("a.jpg"))]
 
 
 def test_planning_changes_nothing_and_repeats(tmp_path: Path, batch: Path) -> None:
@@ -135,22 +224,24 @@ def test_planning_changes_nothing_and_repeats(tmp_path: Path, batch: Path) -> No
     assert sorted(tmp_path.rglob("*")) == before
 
 
-def test_every_file_that_waits_is_counted(tmp_path: Path, batch: Path) -> None:
-    _files(batch, "shot.jpg", "shot.xmp", "clip.mov", "notes.txt")
+def test_every_photo_and_video_that_waits_is_counted(
+    tmp_path: Path, batch: Path
+) -> None:
+    _files(batch, "shot.jpg", "shot.raf", "shot.xmp", "clip.mov", "notes.txt")
     _files(batch, "taken.jpg", "PHOTOS/taken.jpg", "live.heic", "live.mov")
     recipe = TidyRecipe(Darkroom(tmp_path))
-    assert recipe.untidy_files_in(darkroom_path(BATCH)) == 4
-    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/PHOTOS")) == 0
+    assert recipe.untidy_media_in(darkroom_path(BATCH)) == 5
+    assert recipe.untidy_media_in(darkroom_path(f"{BATCH}/PHOTOS")) == 0
 
 
 def test_untidy_looks_at_the_folder_itself_only(tmp_path: Path, batch: Path) -> None:
-    _files(batch, "sub/a.jpg", "PUBLISH/b.jpg", "x/live.jpg", "x/live.mov")
+    _files(batch, "sub/a.jpg", "PUBLISH/b.jpg", "x/only.xmp")
     recipe = TidyRecipe(Darkroom(tmp_path))
-    assert recipe.untidy_files_in(darkroom_path(BATCH)) == 0
-    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/sub")) == 1
-    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/PUBLISH")) == 0
-    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/x")) == 0
-    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/missing")) == 0
+    assert recipe.untidy_media_in(darkroom_path(BATCH)) == 0
+    assert recipe.untidy_media_in(darkroom_path(f"{BATCH}/sub")) == 1
+    assert recipe.untidy_media_in(darkroom_path(f"{BATCH}/PUBLISH")) == 0
+    assert recipe.untidy_media_in(darkroom_path(f"{BATCH}/x")) == 0
+    assert recipe.untidy_media_in(darkroom_path(f"{BATCH}/missing")) == 0
 
 
 @pytest.mark.parametrize("path", [BATCH, f"{BATCH}/publish"])
@@ -160,12 +251,16 @@ def test_publish_is_never_tidied_in_any_letter_case(
     _files(batch, "publish/edit.jpg")
     assert _plan(tmp_path, path) == TidyPlan(darkroom_path(path))
     recipe = TidyRecipe(Darkroom(tmp_path))
-    assert recipe.untidy_files_in(darkroom_path(f"{BATCH}/publish")) == 0
+    assert recipe.untidy_media_in(darkroom_path(f"{BATCH}/publish")) == 0
 
 
 def test_buckets_are_known_in_any_letter_case(tmp_path: Path, batch: Path) -> None:
     _files(batch, "a.jpg", "photos/b.jpg", "photos/c.mp4", "Videos/d.mp4")
     plan = _plan(tmp_path)
     # Compared as text: Windows paths are equal in any letter case.
-    assert [str(m.target) for m in plan.photos] == [str(batch / "photos" / "a.jpg")]
-    assert [str(m.target) for m in plan.videos] == [str(batch / "Videos" / "c.mp4")]
+    assert [str(m.target) for m in _all(plan.photos)] == [
+        str(batch / "photos" / "a.jpg")
+    ]
+    assert [str(m.target) for m in _all(plan.videos)] == [
+        str(batch / "Videos" / "c.mp4")
+    ]

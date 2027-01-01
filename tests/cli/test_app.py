@@ -224,8 +224,12 @@ def test_batch_with_depth_one(cli: Cli) -> None:
     assert "children" not in photos
 
     text = cli("inspect", "--depth", "1", cwd=batch).out
-    assert "  untidy: 1 file to tidy directly here, 2 with those below" in text
-    assert "0 videos, 0 other  needs attention: 1 file below" in text
+    assert (
+        "  untidy: 1 photo or video to tidy directly here, 2 with those below" in text
+    )
+    assert (
+        "0 videos, 0 other (2 files)  needs attention: 1 photo or video below" in text
+    )
     assert "PHOTOS  [bucket]  2 photos" in text
     assert "deep" not in text
     assert "… 1 more below" in text
@@ -364,7 +368,7 @@ def test_apply_tidy(cli: Cli) -> None:
     batch = cli.batch("a.jpg", "b.mp4")
     out = cli("tidy", ".", "--yes", cwd=batch)
     assert out.code == 0, out
-    assert "1 photos, 1 videos moved" in out.out
+    assert "1 photo, 1 video moved (2 files)" in out.out
     assert (batch / "PHOTOS/a.jpg").is_file()
     assert (batch / "VIDEOS/b.mp4").is_file()
 

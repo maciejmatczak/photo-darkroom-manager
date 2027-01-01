@@ -246,7 +246,11 @@ def build_parser() -> argparse.ArgumentParser:
         command.add_argument("target", help=_TARGET_HELP)
 
     for name, text in (
-        ("tidy", "move misplaced photos and videos into PHOTOS/ and VIDEOS/"),
+        (
+            "tidy",
+            "move misplaced photos and videos, with their sidecars, into "
+            "PHOTOS/ and VIDEOS/",
+        ),
         ("publish", "move a batch's PUBLISH/ files to the showroom"),
         ("archive", "move a batch or subfolder's files to the archive"),
     ):
@@ -257,7 +261,8 @@ def build_parser() -> argparse.ArgumentParser:
             choices=("skip", "replace"),
             help=(
                 "what to do with files whose target already exists: skip "
-                "them, or (publish only) replace them; default: refuse"
+                "them (tidy skips the whole photo or video), or (publish "
+                "only) replace them; default: refuse"
             ),
         )
         _add_run_options(command)

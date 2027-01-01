@@ -35,6 +35,8 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
       is left alone. How can it move without losing its folders?
 - [ ] Tidy: do files in a subfolder of a batch belong in that subfolder's
       `PHOTOS` and `VIDEOS`, or in the batch's own?
+- [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
+      photo of its own by its extension. Should such files be other files?
 - [ ] CI: install the built package on Windows and run `darkroom status`. A
       missing dependency crashed the installed app, and no check saw it.
 

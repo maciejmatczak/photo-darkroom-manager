@@ -12,7 +12,9 @@ export type FolderKind = "darkroom" | "device" | "year" | "batch" | "publish" | 
 export interface Counts {
   photos: number;
   videos: number;
+  sidecars: number;
   other: number;
+  files: number;
 }
 export interface FolderWithActions {
   path: string;

@@ -40,11 +40,14 @@ darkroom archive "id:Camera/2026/2026-10 Walk"
 | --- | --- |
 | `new-batch` | Creates a batch with its `PUBLISH` folder |
 | `inspect` | Shows a folder: its files, what is untidy, what you can do |
-| `tidy` | Sorts photos into `PHOTOS` and videos into `VIDEOS` |
+| `tidy` | Sorts photos into `PHOTOS` and videos into `VIDEOS`, each with its sidecars |
 | `publish` | Moves the files in `PUBLISH` to the showroom |
 | `archive` | Moves the batch to the archive |
 | `rename` | Changes a batch's date or title, in the darkroom only |
 | `open`, `cull`, `edit` | Opens a folder, or your culling or editing app |
+
+A photo is one picture, however many files it has: `A.raf`, `A.jpg` and
+`A.xmp` are one photo ([what a photo is](BIG_PICTURE.md#what-a-photo-is)).
 
 A command that changes files first shows its plan and the command that
 carries it out; nothing changes until you run that. `--yes` skips the

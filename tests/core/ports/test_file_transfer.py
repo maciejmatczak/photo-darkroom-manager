@@ -160,6 +160,36 @@ def test_a_failure_holds_full_paths_and_never_stops_the_others(
     assert not gone.target.exists()
 
 
+def test_a_move_that_needs_a_failed_one_is_not_tried(
+    tmp_path: Path, transfer: FileTransfer, watch, run_log: RunLogger
+) -> None:
+    gone = Move(tmp_path / "src" / "gone.xmp", tmp_path / "dst" / "gone.xmp")
+    image, after, free = _sources(tmp_path / "src", "gone.jpg", "gone.tif", "b.jpg")
+    waiting = Move(image, tmp_path / "dst" / image.name, needs=(gone.source,))
+    behind = Move(after, tmp_path / "dst" / after.name, needs=(image,))
+    (other,) = _into(tmp_path / "dst", [free])
+
+    result = transfer.run([gone, waiting, behind, other], watch, run_log)
+
+    assert [f.move for f in result.failed] == [gone, waiting, behind]
+    assert "gone.xmp" in result.failed[1].reason
+    assert result.moved == [other]
+    assert image.exists() and after.exists()
+    assert not waiting.target.exists()
+
+
+def test_a_move_whose_needed_one_was_made_is_made(
+    tmp_path: Path, transfer: FileTransfer, watch, run_log: RunLogger
+) -> None:
+    sidecar, image = _sources(tmp_path / "src", "a.xmp", "a.jpg")
+    first = Move(sidecar, tmp_path / "dst" / sidecar.name)
+    then = Move(image, tmp_path / "dst" / image.name, needs=(sidecar,))
+
+    result = transfer.run([first, then], watch, run_log)
+
+    assert result == TransferResult(moved=[first, then])
+
+
 def test_cancel_stops_between_files_and_leaves_the_rest_untouched(
     tmp_path: Path, transfer: FileTransfer, watch, run_log: RunLogger
 ) -> None:

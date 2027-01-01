@@ -188,6 +188,25 @@ run it: darkroom archive "id:Camera/2026/2026-10 Walk" --confirm ee4cdb266279
 - No command ever waits for input, so all are safe to run without a
   terminal.
 
+### What is counted
+
+`inspect` counts what a folder holds, and `tidy` what it moves. Photos,
+videos and sidecars are counted as things, `files` counts every file:
+
+```text
+  files total: 84 photos, 3 videos, 90 sidecars, 2 other (261 files)
+```
+
+A tidy preview reads `Tidy X: 12 photos, 3 videos (31 files)`. Its report
+says `skipped` in photos and videos, and `failed` and `not reached` in files.
+An image or video file whose sidecar could not be moved is not moved either,
+and is reported as failed; the next tidy takes them together.
+
+In `--json`, counts are `{photos, videos, sidecars, other, files}`. A tidy
+plan has `photos`, `videos`, `files` and `clashes`, each clash
+`{kind, files, taken: [{file, target, taken_by, reason}]}`. A tidy result
+has `photos_moved`, `videos_moved` and `files_moved`.
+
 ### Clashes
 
 A clash is a file whose target name is taken by different content. An
@@ -197,8 +216,10 @@ and running only removes the source, which finishes an interrupted move.
 With clashes, a run is refused (exit 3) and nothing moves, unless
 `--on-conflict` says what to do:
 
-- `skip` (tidy, publish, archive) moves the other files and leaves each
-  clashing file where it is.
+- `skip` (tidy, publish, archive) moves the rest and leaves each clashing
+  file where it is. Tidy works on whole photos and videos
+  ([what a photo is](BIG_PICTURE.md#what-a-photo-is)): if one of its files
+  has a clash, all of its files stay, and that is one clash.
 - `replace` (publish only) puts the new file in place of the one in the
   showroom. Look first: an album is shared by all devices, so that file may
   be another device's photo, not an older export of yours.
