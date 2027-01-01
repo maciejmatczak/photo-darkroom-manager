@@ -438,16 +438,20 @@ version in `pyproject.toml`, builds and proves the package as CI does
 in [README.md](README.md) takes that source package from the newest release, so
 keep its name, and don't mark a release "latest" that should not be installed.
 
-1. Merge `dev` into `main`. There, set the version: `uv version 0.2.0` (it
-   updates `uv.lock` too), and commit.
-2. Tag that commit and push both:
+1. On `dev`, set the version: `uv version 0.2.0` (it updates `uv.lock` too),
+   and commit.
+2. Merge `dev` into `main` with a pull request. Choose a merge commit, not a
+   squash: after a squash Git no longer knows that `main` holds those commits,
+   and the next release conflicts.
+3. Tag the merge on `main` and push the tag:
 
    ```bash
-   git tag v0.2.0
-   git push origin main v0.2.0
+   git fetch origin
+   git tag v0.2.0 origin/main
+   git push origin v0.2.0
    ```
 
-3. When the run is green, run the install command of the README once, into
+4. When the run is green, run the install command of the README once, into
    scratch folders as above.
 
 ## Package layout and import contracts

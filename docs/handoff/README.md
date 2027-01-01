@@ -36,7 +36,7 @@ Follow [DEV.md](../../DEV.md#one-time-setup). What differs on Linux:
 | Left behind | Needed? |
 | --- | --- |
 | `.dev/`: settings, logs and sample darkrooms of development runs | No. They hold made-up files; make new ones on throwaway folders |
-| Branches and worktrees of finished sessions | No, once they are merged into `gui` |
+| Branches and worktrees of finished sessions | No, once they are merged into `dev` |
 | The conversations | No. Decisions are in `docs/`, working rules below |
 | Claude's memories | They may not show up on another computer, so the rules are repeated below |
 
@@ -78,16 +78,17 @@ Limits:
 
 ## Before leaving the old computer
 
-- [ ] B7 is merged into `gui`, and `gui` is pushed.
-- [ ] If the new window should be installed on Windows first: merge `gui` into
-      `dev` and make the first release (TODO.md).
-- [ ] `git branch --no-merged gui` and `git stash list` show nothing to keep.
+- [x] The GUI is merged into `dev`, and `dev` is pushed.
+- [ ] The first release is made and installed on Windows (TODO.md).
+- [ ] `git branch --no-merged dev` and `git stash list` show nothing to keep.
+      `gui` and the branches of its steps are listed but can go: their commits
+      became one when the pull request was merged.
 - [ ] This page is still true: the section on Linux above all.
 
 ## First steps on the new one
 
-- [ ] Check out `gui` (or `dev`, if it is merged by then) and set up.
+- [ ] Check out `dev`, cut a branch from it for the work, and set up.
 - [ ] Run all checks in AGENTS.md. They should pass before anything changes.
-- [ ] Take the next item in TODO.md: after the merge and the first release,
-      running on Windows and Linux alike. Its first step, tests on GitHub's
+- [ ] Take the next item in TODO.md: after the first release, running on
+      Windows and Linux alike. Its first step, tests on GitHub's
       Windows, comes before any other work.
