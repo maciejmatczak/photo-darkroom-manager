@@ -93,7 +93,9 @@ change any setting alone. `config list` shows every setting and
 `config get KEY` one value. The settings are `darkroom`, `showroom`,
 `archive`, `cull_command`, `edit_command` and `transfer`. Only `builtin`
 works until the rclone adapter exists: `config set` refuses `rclone`, and
-`status` reports a settings file that already has it.
+`status` reports a settings file that already has it. `config set` is refused
+while a run goes on. It replaces the file in one step, and keeps a copy of a
+file it could not read as `config.broken.yaml`.
 
 Global options go before the command:
 
@@ -295,7 +297,8 @@ uv run darkroom-gui
 ```
 
 It opens a window on the built page, so build the page first (below). Set the
-app up with `darkroom config set`; the GUI has no settings screen yet. The
+app up on its settings screen, or with `darkroom config set`. The folder dialog
+needs the window; a browser has no "Choose…" button. The
 window keeps no browser profile: WebView2 gets a temporary folder, deleted on
 closing. Closing it during a run asks first, in the page; closing it a second
 time stops the run between two files without an answer.

@@ -124,7 +124,8 @@ shown in its folder.
 folders are when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`,
 else under `.dev/` in a source checkout, else the user's folders.
 
-- `open_setup(config_dir=None)` builds `SettingUp` on `YamlSettingsStore`.
+- `open_setup(config_dir=None, data_dir=None)` builds `SettingUp` on
+  `YamlSettingsStore` and the run lock.
 - `build_core(settings, log_dir=None, data_dir=None)` refuses settings with
   problems (`NotReady`), then builds the domain services, then the adapters,
   then the application services, and returns them as `Core`.
@@ -137,6 +138,22 @@ when the settings change.
 The transfer is `BuiltinTransfer`. An rclone transfer is planned (see
 [TODO.md](../TODO.md)); until then, `transfer: rclone` is a settings
 problem, and `SettingUp.store` refuses it (`SettingUnavailable`).
+
+## Settings
+
+`SettingUp` serves two kinds of client. One has whole settings (`current`,
+`store`); the other edits them as texts (`to_edit`, `check_texts`, `look`,
+`save_texts`), so one bad value never hides the others.
+
+- **Saving takes the run lock**: it is refused during a run, and no run starts
+  during a save. This holds for `config set` too.
+- **Checking never touches the showroom or archive**: on Windows, one look at a
+  network folder that is off takes about 40 s. Loading does not either. A link
+  from an area into the darkroom is found by `look`, and again before publish
+  and archive. An area written as another name for the same drive, such as
+  `\\localhost\C$`, is not recognised.
+- **The file is replaced in one step**, so it is the old one or the new one. A
+  file that cannot be read is copied aside before it is replaced.
 
 ## How a changing use case works
 

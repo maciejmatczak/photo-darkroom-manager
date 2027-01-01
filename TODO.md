@@ -65,6 +65,10 @@ taken up; link it here. Remove an item when it is done: Git keeps the history.
 - [ ] A `._NAME.jpg` file, which macOS leaves on shared drives, counts as a
       photo of its own by its extension. Should such files be other files?
 
+- [ ] Settings: an area written as another name for a folder, such as
+      `\\localhost\C$\...` for the darkroom, is not seen as overlapping it.
+- [ ] Settings: when the showroom is a parent of the darkroom, the reason is
+      shown at the darkroom and archive, not at the showroom being typed.
 - [ ] The page's focus colour is the colour of errors, so a focused field
       looks wrong. The dialogs of new batch and rename use a neutral one; the
       design should decide for the whole page.

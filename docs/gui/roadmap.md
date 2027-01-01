@@ -44,7 +44,7 @@ the later ones repeat it. Part 1 may change the details.
 - [x] **B5. New batch and rename.** Forms with the reason next to a bad date
       or title. After this step the goal is reached for an app that is
       already set up.
-- [ ] **B6. Settings.** First-time setup and later changes. One bad value
+- [x] **B6. Settings.** First-time setup and later changes. One bad value
       never hides the others.
 - [ ] **B7. Replace the old GUI.** Start command, install steps in the README,
       a check of the installed package on Windows, then delete

@@ -167,9 +167,34 @@ and its button is the confirmation.
 
 ## Settings
 
-Darkroom, showroom and archive, then the cull and edit commands. A wrong value
-keeps its text and shows its reason; the other values stay. This is also the
-first screen when the app is not set up yet.
+Darkroom, showroom and archive under "Folders", then "Cull with" and "Edit
+with" under "Programs". Each field has a hint, and its reason right under it. A
+wrong value keeps its text; the other values stay. It opens from the bar's
+Settings, and is the first screen when the app is not set up or a required
+setting has a problem: then there is no Back.
+
+- **As you type**, after a short pause, the core is asked what is wrong. At the
+  first setup, a field not yet touched and still empty shows nothing until Save
+  is pressed.
+- **Problems block Save** (missing, overlapping, the darkroom is not a folder):
+  pressing it shows them all and focuses the first. **Warnings do not**: a
+  showroom or archive that is not there now, or a broken command.
+- **Folders are full paths** (`~` allowed). Quotes around a pasted path and
+  outer spaces are dropped.
+- **Looking for the showroom and archive** can take long on a network, so it is
+  asked apart and holds up nothing.
+- **Choose…** opens the system's folder dialog. Without a window (a browser) the
+  button is not there.
+- **Transfer** has no field. A file that says `rclone` gets a button to use the
+  built-in one.
+- **A file that cannot be read** gives empty fields and says so. Saving keeps
+  the old file beside it, as `config.broken.yaml`.
+- **Saving waits for a run**, this app's or another program's.
+- **Afterwards** you are where you were. With another darkroom, everything about
+  the old one is forgotten. The line at the bottom says "Settings saved", with
+  any warning that remains.
+- **Leaving with unsaved text** (Back, Escape, the mouse's back button) asks
+  first. Closing the window does not.
 
 ## What waits to be published
 

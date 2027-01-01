@@ -41,8 +41,10 @@ will enforce both.
 | --- | --- |
 | `current_run.py` | The one run being followed: its thread, progress, stop request and result |
 | `closing.py` | Whether the window may close while that run goes on |
-| `current_core.py` | The core for today's settings; builds a new one when settings are saved |
+| `current_core.py` | The core for today's settings; builds a new one when settings are saved, and lets no change start while one is being saved |
 | `current_tree.py` | The darkroom's tree as last read, with changed folders swapped in |
+| `threads.py` | Work that may take long, on a thread that does not hold up closing |
+| `folder_chooser.py` | Asking for a folder, through what the window hands over; one dialog at a time |
 | `access.py` | Who may talk to the server: this computer, with the secret key |
 | `api.py` | The list of requests, and which core call each one makes |
 
@@ -54,7 +56,7 @@ times a second.
 
 | Part | What it holds |
 | --- | --- |
-| `window.py` | Starts the server, opens the window, asks before closing |
+| `window.py` | Starts the server, opens the window, asks before closing, shows the folder dialog |
 | `page/design/` | Design values: colours, sizes, spacing |
 | `page/blocks/` | Building blocks: button, dialog, section, tree row |
 | `page/screens/` | The tree, one batch, preview, run, result, settings |
@@ -86,6 +88,8 @@ requests (`tidy.ts`, `publish.ts`, `archive.ts`), and the session, the screens
 and `CurrentRun` know none of them. New batch and rename are the same:
 `new-batch.ts` and `rename.ts` hold their words and requests, and
 `name-dialog.svelte.ts` what they share, which asks the server as you type.
+The settings are `settings-form.svelte.ts`, with their words in
+`settings-words.ts`.
 
 ## Why the server is a folder of its own
 
@@ -129,9 +133,9 @@ number but never cause a wrong move.
 | Server | Python tests, with the real core on temporary folders |
 | Page | A type check on every commit |
 | Page's logic | Few tests of behaviour (Vitest) for `page/tree/` and `page/actions/` |
-| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload; new batch and rename |
+| Main flows | A few click-throughs in a real browser (`click_through/`): tidy, publish and archive, with a clash, a stop and a reload; new batch and rename; the settings |
 | Look | The page of building blocks, checked by eye |
-| Window | On Windows, on a desktop that is never shown: open, back, close, ask before closing |
+| Window | On Windows, on a desktop that is never shown: first start, open, back, close, ask before closing |
 
 Page components have no tests of their own: the page draws and asks, and
 decides nothing. Logic that appears there moves to the server or gets a test;
