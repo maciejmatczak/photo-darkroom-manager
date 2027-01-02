@@ -11,7 +11,7 @@ The parts between the core and the screen, and the one job of each.
 ## Rules
 
 - **The page asks and never guesses.** Which actions a folder has comes from the
-  core, and so do all sums.
+  core, and so do all sums and what one device sees.
 - **The API follows the use cases, not the screens.** A new layout does not
   change it.
 - **A run does not belong to the page.** If the page reloads, the run goes on
@@ -47,7 +47,13 @@ the job changed in the showroom and archive may be told later.
 No request waits for a reading or for the showroom and archive: the tree is
 answered as the core knows it, and reading it again is a request of its own.
 The server asks for one as it starts. The page replaces the tree it shows only
-when the version differs, and keeps what is open, searched for and focused.
+when the version or the device differs, and keeps what is open, searched for
+and focused.
+
+The page asks for the device it shows. The old tree stays until the new one is
+there, and an answer for a device no longer chosen is never shown. Where a
+batch's page or a dialog needs the devices that the view hides, it asks for
+them too.
 
 In the page one module, `actions/jobs.svelte.ts`, holds the jobs. News and
 answers can arrive in either order, and it never goes back to an older state.
@@ -71,7 +77,7 @@ Each module of `server/` says in its docstring what it knows.
 | `design/` | Design values: colours, sizes, spacing |
 | `blocks/` | Building blocks: button, dialog, section, tree row |
 | `screens/` | The tree, one batch, preview, run, result, settings |
-| `tree/` | What the tree and a batch show: one device alone, order, filters, buttons |
+| `tree/` | What the tree and a batch show: order, filters, buttons, words |
 | `actions/` | One file per action, with its words and requests; the session and the screens know none of them |
 | `server/` | Talking to the server; holds the generated types |
 

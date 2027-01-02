@@ -142,6 +142,32 @@ Owner: `domain/folder_view.py`
 Kind, not state: a rule such as "nothing to publish" would need the disk
 watched to stay true.
 
+## One device's view
+
+Owner: `domain/device_view.py`
+
+| Knowledge | Kind |
+| --- | --- |
+| A batch and the device's folder in it are one entry: that folder, carrying the batch | Policy |
+| Nothing of another device and no project folder is in it; sums are of what is | Rule |
+| A batch without the device is hidden; a folder that is not recognised stays, as it may be anyone's | Policy |
+| A batch never read stays, as it may have the device, without tidy, publish and archive | Rule |
+| A device nobody has sees an empty tree with every batch hidden; that is no refusal | Policy |
+| The devices to choose from are the user's, then any other found in a batch | Policy |
+
+## What cannot be read
+
+| Knowledge | Kind | Owner |
+| --- | --- | --- |
+| A folder that cannot be listed is unknown, never empty; one that is gone is gone | Rule | `application/overview.py` |
+| A project folder is unknown when anything in it is | Policy | `application/overview.py` |
+| A file that cannot be looked at is counted by its name | Policy | `application/overview.py` |
+| Sums are of what is known, and name what is not | Rule | `domain/folder_view.py` |
+| What was known of a folder stays, marked, while it cannot be read | Rule | `domain/folder_view.py` |
+| A darkroom that is away or cannot be read fails the reading, and all known stays | Rule | `application/overview.py` |
+| A plan that needs something unreadable is refused | Rule | `domain/unreadable.py` |
+| Tidy instead leaves an unreadable folder alone, and what would go into it | Policy | `domain/tidy_recipe.py` |
+
 ## The known darkroom
 
 Owner: `application/known_darkroom.py`

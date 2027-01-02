@@ -19,7 +19,8 @@ moves out first: staying there, it could take a sidecar that arrives for a
 photo or video of the same name.
 
 Promises: ``plan`` never changes the disk; an unreadable folder is left
-alone with a reason; a target already taken, or wanted by two files, is a
+alone with a reason, and so is what would go into one, as what it holds
+cannot be told; a target already taken, or wanted by two files, is a
 clash of the whole photo or video, never a move; names are compared by the
 same-name rule; the same folder gives the same plan.
 """
@@ -39,6 +40,7 @@ from photo_darkroom_manager.core.domain.darkroom import (
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.media import (
+    FolderMedia,
     MediaKind,
     Medium,
     media_in,
@@ -175,22 +177,26 @@ class TidyRecipe:
         planner.walk(folder)
         return planner.plan(path)
 
-    def untidy_media_in(self, path: DarkroomPath) -> int:
+    def untidy_media_in(
+        self, path: DarkroomPath, media: FolderMedia | None = None
+    ) -> int:
         """How many photos and videos directly in *path* are not where they
         belong; 0 for a folder that is not in a device folder.
 
         One whose target is not free counts too: it still waits. So in a
         device folder, this summed over the folder and those below it is
         what ``plan`` would move or report as clashes. ``PUBLISH``, a
-        missing folder and an unreadable one give 0.
+        missing folder and an unreadable one give 0. *media* is what is in
+        the folder, when the caller has listed it already.
         """
         if self.darkroom.kind_of(path) not in _WHERE_WORK_IS or _in_publish(path):
             return 0
         folder = self.darkroom.on_disk(path)
-        try:
-            media = media_in(folder)
-        except OSError:
-            return 0
+        if media is None:
+            try:
+                media = media_in(folder)
+            except OSError:
+                return 0
         return sum(
             len(things)
             for kind, things in (
@@ -234,6 +240,11 @@ class _Planner:
             # Asked once for the kind: finding a target lists the folder.
             target_folder = _target_folder(folder, things[0].kind)
             if target_folder is None:
+                continue
+            try:
+                self._listing(target_folder)
+            except OSError as error:
+                self._leave(target_folder, f"cannot be read: {error.strerror or error}")
                 continue
             for thing in things:
                 self._place(thing, target_folder)
@@ -287,8 +298,8 @@ class _Planner:
         if folder not in self._listings:
             try:
                 names = [p.name for p in folder.iterdir()]
-            except OSError:
-                names = []
+            except (FileNotFoundError, NotADirectoryError):
+                names = []  # it will be made, or a file is in the way
             self._listings[folder] = {name_key(n): n for n in names}
         return self._listings[folder]
 
@@ -299,4 +310,6 @@ class _Planner:
         return TakenTarget(id_of(file), id_of(target), id_of(taken_by), reason)
 
     def _leave(self, file: Path, reason: str) -> None:
-        self.left_alone.append(LeftAlone(self._id_of(file), reason))
+        left = LeftAlone(self._id_of(file), reason)
+        if left not in self.left_alone:
+            self.left_alone.append(left)

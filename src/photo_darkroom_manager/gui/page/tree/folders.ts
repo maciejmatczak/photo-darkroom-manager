@@ -1,8 +1,30 @@
 // What the page shows about one folder, worked out from what the server sent.
+//
+// In a device's view one entry is a batch and that device's folder in it: it
+// is the folder, and carries the batch (`batch`), under whose name it shows.
 
 import type { Counts, FolderWithActions } from "$server/types";
 
-import type { ShownFolder } from "./device-view";
+/** What a row is called: by the batch it stands for, else by its own name. */
+export const shownName = (folder: FolderWithActions): string =>
+  folder.batch?.name ?? folder.name;
+
+/** The batch that *folder* is, or stands for. */
+export const batchOf = (
+  folder: FolderWithActions,
+): FolderWithActions | undefined =>
+  folder.batch ?? (folder.kind === "batch" ? folder : undefined);
+
+/** Why the numbers of *folder* are not certain; empty: they are. */
+export function unreadWords({ unread }: FolderWithActions): string {
+  const named = unread
+    .slice(0, 3)
+    .map(({ path, reason }) => `${path} cannot be read: ${reason}`);
+  if (unread.length > named.length) {
+    named.push(`and ${unread.length - named.length} more`);
+  }
+  return named.join("; ");
+}
 
 /** What each of a row's counts is, for its tooltip. */
 export function countWords({ sidecars }: Counts) {
@@ -72,21 +94,18 @@ export function whyNotRecognised(parent: FolderWithActions): string {
 }
 
 /** The totals above the tree. */
-export function darkroomTotals(darkroom: ShownFolder) {
-  let toPublish = 0;
+export function darkroomTotals(darkroom: FolderWithActions) {
   let biggestBatch = 0;
   const devices = { untidy: 0, publish: 0 };
   let notRecognised = 0;
 
-  const visit = (folder: ShownFolder) => {
+  const visit = (folder: FolderWithActions) => {
     if (folder.kind === "unrecognised") notRecognised += 1;
-    if (folder.kind === "batch" || folder.joined) {
+    if (batchOf(folder)) {
       biggestBatch = Math.max(biggestBatch, photosAndVideos(folder));
     }
     if (folder.kind === "device") {
-      const waiting = folder.to_publish;
-      toPublish += waiting;
-      if (waiting > 0) devices.publish += 1;
+      if (folder.to_publish > 0) devices.publish += 1;
       if (folder.untidy_total > 0) devices.untidy += 1;
       return;
     }
@@ -98,7 +117,7 @@ export function darkroomTotals(darkroom: ShownFolder) {
     photos: darkroom.total?.photos ?? 0,
     videos: darkroom.total?.videos ?? 0,
     untidy: darkroom.untidy_total,
-    toPublish,
+    toPublish: darkroom.to_publish,
     biggestBatch,
     /** How many folders each filter keeps. */
     matching: { ...devices, odd: notRecognised },

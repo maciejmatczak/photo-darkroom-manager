@@ -118,10 +118,21 @@ def _untidy_text(view: FolderView, *, to_tidy_here: str, to_tidy_below: str) -> 
     return ""
 
 
+def _never_read(view: FolderView) -> bool:
+    """Whether nothing is known of what is in *view*."""
+    return view.problem is not None and view.here is None
+
+
+def _not_known(view: FolderView) -> list[str]:
+    """What keeps *view*'s numbers from being certain, a line for each folder."""
+    return [f"{shown(u.path)} cannot be read: {u.reason}" for u in view.unread]
+
+
 def view_data(
     view: FolderView, actions: Callable[[FolderView], frozenset[Action]], depth: int
 ) -> Data:
-    """A view with children down to *depth*; deeper levels only counted."""
+    """A view with children down to *depth*; deeper levels only counted. What
+    is not known is null, and then the view says why."""
     data: Data = {
         "id": ident(view.path),
         "name": view.name,
@@ -133,6 +144,14 @@ def view_data(
         "actions": sorted(actions(view)),
         "child_count": view.child_count,
     }
+    if _never_read(view):
+        data.update(untidy_here=None, untidy_total=None, child_count=None)
+    if view.problem:
+        data["problem"] = view.problem
+    if view.unread:
+        data["unread"] = [
+            {"id": ident(u.path), "reason": u.reason} for u in view.unread
+        ]
     if depth > 0:
         data["children"] = [view_data(c, actions, depth - 1) for c in view.children]
     return data
@@ -141,11 +160,16 @@ def view_data(
 def view_text(
     view: FolderView, actions: Callable[[FolderView], frozenset[Action]], depth: int
 ) -> str:
-    lines = [
-        f"{shown(view.path)}  [{view.kind.value}]",
-        f"  files here: {_counts_text(view.here)}",
-        f"  files total: {_counts_text(view.total)}",
-    ]
+    if _never_read(view):
+        counts = [f"  files here: ?  (cannot be read: {view.problem})"]
+        counts += ["  files total: ?"]
+    else:
+        counts = [
+            f"  files here: {_counts_text(view.here)}",
+            f"  files total: {_counts_text(view.total)}",
+            *_list("  not all known", _not_known(view)),
+        ]
+    lines = [f"{shown(view.path)}  [{view.kind.value}]", *counts]
     untidy = _untidy_text(
         view, to_tidy_here=" to tidy directly here", to_tidy_below=" to tidy below"
     )
@@ -163,9 +187,13 @@ def _tree_lines(view: FolderView, depth: int, indent: int, out: list[str]) -> No
     pad = "  " * indent
     untidy = _untidy_text(view, to_tidy_here="", to_tidy_below=" below")
     mark = f"  {untidy}" if untidy else ""
-    out.append(
-        f"{pad}{view.name}  [{view.kind.value}]  {_counts_text(view.total)}{mark}"
-    )
+    if _never_read(view):
+        counts = f"?  (cannot be read: {view.problem})"
+    else:
+        counts = _counts_text(view.total)
+        if view.unread:
+            counts += f"  (not all known: {'; '.join(_not_known(view))})"
+    out.append(f"{pad}{view.name}  [{view.kind.value}]  {counts}{mark}")
     if not view.child_count:
         return
     if depth > 0:

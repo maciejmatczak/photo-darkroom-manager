@@ -1,18 +1,22 @@
-"""The known darkroom: the tree as known, reading it again, and what of it has
-an album or an archive folder.
+"""The known darkroom: the tree as known, reading it again, what of it has an
+album or an archive folder, and handing it out for one device.
 
 Owns what is known of the darkroom; reading all or one folder again, at once or
-on a thread of its own, and swapping a folder in; and asking about the albums
-and archive folders, and keeping the answers. It alone knows where the tree
-comes from. It knows nothing of jobs or settings: it is given the function that
-reads a folder, the two that look in the showroom and the archive, and one to
-call before using what is known, which refuses when there is nothing to read
-with and calls ``forget`` when what was known no longer holds. The kept tree is
-only for showing: every change is planned from the disk.
+on a thread of its own, and swapping a folder in; what stays known of a folder
+that cannot be read any more; and asking about the albums and archive folders,
+and keeping the answers. It alone knows where the tree comes from. It knows
+nothing of jobs or settings: it is given the function that reads a folder, the
+two that look in the showroom and the archive, what tells the user's devices,
+and one to call before using what is known, which refuses when there is nothing
+to read with and calls ``forget`` when what was known no longer holds. The kept
+tree is only for showing: every change is planned from the disk.
 
 Promises:
 
 - ``known``, ``refresh`` and ``close`` never wait for a reading or a look.
+- A folder known once stays known when it cannot be read, marked with the
+  reason (``FolderView.remembering``). A reading that fails altogether, as of
+  a darkroom that is away, changes nothing known.
 - No stale data wins. A folder that changes while it is read is read again
   before that reading is taken. A reading begun before ``forget`` is never
   taken, and an older reading of a folder never lands on a newer one.
@@ -47,6 +51,10 @@ import structlog
 
 from photo_darkroom_manager.core.domain.darkroom import NoSuchFolder
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
+from photo_darkroom_manager.core.domain.device_view import (
+    devices_to_choose,
+    for_device,
+)
 from photo_darkroom_manager.core.domain.folder_view import (
     Action,
     AreaFolder,
@@ -79,17 +87,25 @@ class KnownTree:
 
     Args:
         tree: The folder asked for and what is below it, with its albums and
-            archive folders; ``None`` while nothing is known.
+            archive folders, as the device asked for sees it; ``None`` while
+            nothing is known.
         reading: A reading is under way or waiting.
         problem: Why the last reading failed; ``None``: it did not. What was
             known before it stays.
         version: The known darkroom's version then.
+        devices: The devices to choose from (``devices_to_choose``), whatever
+            the one asked for.
+        found: With a device, how many batches of ``tree`` have it.
+        hidden: With a device, how many are left out as they do not.
     """
 
     tree: FolderView | None
     reading: bool
     problem: str | None
     version: int
+    devices: tuple[str, ...] = ()
+    found: int = 0
+    hidden: int = 0
 
 
 class _Worker:
@@ -204,6 +220,7 @@ class KnownDarkroom:
         albums: Says which batches have their album; none: never asked.
         archive_folders: Says which batches and device folders the archive
             has; none: never asked.
+        devices: Gives the user's devices as set now; none: they named none.
     """
 
     def __init__(
@@ -214,10 +231,12 @@ class KnownDarkroom:
         *,
         albums: Look | None = None,
         archive_folders: Look | None = None,
+        devices: Callable[[], Sequence[str]] = tuple,
     ) -> None:
         self._read_folder = read_folder
         self._check = check
         self._actions = actions
+        self._devices = devices
         self._state = threading.Condition()
         """Guards what follows; never held while reading or looking."""
         self._tree: FolderView | None = None
@@ -259,7 +278,10 @@ class KnownDarkroom:
         return self._actions()
 
     def known(
-        self, path: DarkroomPath = DARKROOM, depth: int | None = None
+        self,
+        path: DarkroomPath = DARKROOM,
+        device: str | None = None,
+        depth: int | None = None,
     ) -> KnownTree:
         """What is known of the folder at *path*, without waiting. A reading of
         everything is asked for when nothing is known, none is under way and
@@ -267,17 +289,22 @@ class KnownDarkroom:
 
         Args:
             path: The folder wanted.
+            device: Show what this device sees of it (``device_view``); none:
+                all of it. A device nobody has gives an empty tree with every
+                batch hidden, not a refusal.
             depth: How many levels below it; none: all.
 
         Raises:
-            NoSuchFolder: A tree is known, and no such folder is in it.
+            NoSuchFolder: A tree is known, and no such folder is in it, or
+                nothing of it is the device's.
             NotReady: The settings are not good enough.
         """
         self._check()
+        named = self._devices()
         with self._state:
             if self._tree is None and not self._is_reading() and not self._problem:
                 self._asked.ask((DARKROOM,))
-            return self._snapshot(path, depth)
+            return self._snapshot(path, device, depth, named)
 
     def wait_for(
         self, met: Callable[[KnownTree], bool], timeout: float | None = None
@@ -393,16 +420,35 @@ class KnownDarkroom:
         return self._reading or self._asked.busy
 
     def _snapshot(
-        self, path: DarkroomPath = DARKROOM, depth: int | None = None
+        self,
+        path: DarkroomPath = DARKROOM,
+        device: str | None = None,
+        depth: int | None = None,
+        named: Sequence[str] = (),
     ) -> KnownTree:
         """Only under ``_state``."""
         tree = self._tree
+        devices: tuple[str, ...] = ()
+        found = hidden = 0
         if tree is not None:
-            tree = _at(tree, path)
+            devices = devices_to_choose(tree, named)
+            tree = self._with_areas(_at(tree, path))
+            if device is not None:
+                view = for_device(tree, device)
+                if view.folder is None:
+                    raise NoSuchFolder(path)
+                tree, found, hidden = view.folder, view.found, view.hidden
             if depth is not None:
                 tree = tree.cut(depth)
-            tree = self._with_areas(tree)
-        return KnownTree(tree, self._is_reading(), self._problem, self._version)
+        return KnownTree(
+            tree,
+            self._is_reading(),
+            self._problem,
+            self._version,
+            devices,
+            found,
+            hidden,
+        )
 
     def _with_areas(self, folder: FolderView) -> FolderView:
         """*folder* with what was found about its batches and devices."""
@@ -559,6 +605,7 @@ class KnownDarkroom:
 
     def _keep(self, tree: FolderView) -> None:
         """Only under ``_state``."""
+        tree = tree.remembering(self._tree)
         if tree == self._tree:
             return
         if self._tree is not None:

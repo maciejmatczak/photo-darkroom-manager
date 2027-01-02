@@ -78,9 +78,22 @@ export function folder(
     album: kind === "batch" ? NOT_LOOKED_AT : null,
     archive_folder:
       kind === "batch" || kind === "device" ? NOT_LOOKED_AT : null,
+    problem: null,
+    unread: [],
+    batch: null,
     children,
     actions: ACTIONS[kind],
   };
+}
+
+/** The folder of *device* in *batch* as that device's view has it. */
+export function asSeenBy(
+  batch: FolderWithActions,
+  device: string,
+): FolderWithActions {
+  const own = batch.children.find((child) => child.name === device)!;
+  const carried = batch.children.map((child) => ({ ...child, children: [] }));
+  return { ...own, batch: { ...batch, children: carried } };
 }
 
 const NOT_LOOKED_AT: AreaFolder = { there: null, problem: null };

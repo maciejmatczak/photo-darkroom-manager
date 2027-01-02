@@ -98,8 +98,25 @@ const send = <Reply>(
     signal,
   });
 
+/** Which part of the darkroom, and how it is looked at. */
+export interface TreeOf {
+  /** The folder to start at; "": the darkroom. */
+  path?: string;
+  /** What this device sees; `null`: all devices. */
+  device?: string | null;
+  /** How many levels below `path`; all when not given. */
+  depth?: number;
+}
+
 /** The darkroom as the server knows it, answered at once. */
-export const readTree = () => ask<TreeReply>("/api/darkroom/tree");
+export function readTree({ path = "", device = null, depth }: TreeOf = {}) {
+  const query = new URLSearchParams();
+  if (path) query.set("path", path);
+  if (device !== null) query.set("device", device);
+  if (depth !== undefined) query.set("depth", String(depth));
+  const asked = query.size ? `?${query}` : "";
+  return ask<TreeReply>(`/api/darkroom/tree${asked}`);
+}
 /** Ask for the folder at *path* to be read again; "": everything. */
 export const refresh = (path: string) =>
   send<null>("/api/darkroom/refresh", { path } satisfies RefreshRequest);

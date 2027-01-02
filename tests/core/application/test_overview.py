@@ -1,9 +1,17 @@
 """Tests for the overview: the tree, its counts, attention and actions."""
 
+import errno
+import os
+from pathlib import Path
+
 import pytest
 
 from photo_darkroom_manager.core.application.overview import Overview
-from photo_darkroom_manager.core.domain.darkroom import Darkroom, NoSuchFolder
+from photo_darkroom_manager.core.domain.darkroom import (
+    Darkroom,
+    DarkroomAway,
+    NoSuchFolder,
+)
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
 from photo_darkroom_manager.core.domain.folder_view import (
     Action,
@@ -12,6 +20,7 @@ from photo_darkroom_manager.core.domain.folder_view import (
     FolderView,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
+from photo_darkroom_manager.core.domain.unreadable import Unreadable
 
 from .conftest import Areas, write
 
@@ -193,3 +202,105 @@ def test_files_waiting_to_be_published_are_counted_up_the_tree(
     assert [view.to_publish for view in views] == [1] * 5
     assert overview.folder(batch / "PUBLISH").to_publish == 0
     assert overview.folder(CAMERA / "PUBLISH" / "sub").to_publish == 0
+
+
+# What cannot be read is not known, and never empty.
+
+
+def test_a_folder_that_cannot_be_listed_is_unknown(
+    overview: Overview, tree: Areas, unlistable: set[Path]
+) -> None:
+    write(tree.darkroom / "2026" / "2026-09 Lake" / "Camera" / "x.jpg")
+    unlistable.add(tree.darkroom / WALK)
+
+    view = overview.folder(DARKROOM)
+
+    year = view.children[0]
+    lake, walk = year.children
+    assert (walk.problem, walk.here, walk.total) == ("no permission", None, None)
+    assert walk.children == ()
+    assert lake.problem is None
+    assert view.total == lake.total  # what is known
+    assert [(u.path, u.reason) for u in view.unread] == [(WALK, "no permission")]
+    assert view.unread == year.unread
+    assert Action.TIDY in overview.actions(walk)
+    assert overview.folder(WALK).problem == "no permission"
+
+
+def test_a_project_is_unknown_when_anything_in_it_is(
+    tree: Areas, unlistable: set[Path]
+) -> None:
+    darkroom = Darkroom(tree.darkroom, devices=("Camera",))
+    overview = Overview(darkroom, TidyRecipe(darkroom))
+    write(tree.darkroom / WALK / "Resolve" / "clips" / "a.mp4")
+    unlistable.add(tree.darkroom / WALK / "Resolve" / "clips")
+
+    project = overview.folder(WALK / "Resolve")
+
+    assert (project.here, project.problem) == (None, "no permission")
+
+
+def test_a_folder_gone_while_it_is_read_is_gone(
+    overview: Overview, tree: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gone = tree.darkroom / CAMERA / "PHOTOS"
+    scandir = os.scandir
+
+    def vanishing(path="."):
+        if Path(path) == gone:
+            raise FileNotFoundError(errno.ENOENT, "No such file", str(path))
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", vanishing)
+
+    camera = overview.folder(CAMERA)
+
+    assert [c.name for c in camera.children] == ["PUBLISH", "VIDEOS"]
+    assert camera.unread == ()
+    with pytest.raises(NoSuchFolder):
+        overview.folder(CAMERA / "PHOTOS")
+
+
+def test_a_darkroom_that_is_away_is_named(overview: Overview, tree: Areas) -> None:
+    tree.darkroom.rename(tree.darkroom.with_name("away"))
+    with pytest.raises(DarkroomAway) as refused:
+        overview.folder(DARKROOM)
+    assert str(refused.value) == f"the darkroom folder {tree.darkroom} is not there"
+
+
+def test_a_darkroom_that_cannot_be_listed_is_named(
+    overview: Overview, tree: Areas, unlistable: set[Path]
+) -> None:
+    unlistable.add(tree.darkroom)
+    with pytest.raises(Unreadable) as refused:
+        overview.folder(CAMERA)
+    assert str(refused.value) == (
+        f"the darkroom folder {tree.darkroom} cannot be read: no permission"
+    )
+
+
+def test_a_locked_folder_and_one_below_it_are_unknown(
+    overview: Overview, tree: Areas, locked
+) -> None:
+    locked(tree.darkroom / WALK)
+
+    assert overview.folder(DARKROOM).unread[0].reason == "no permission"
+    below = overview.folder(CAMERA)
+    assert (below.here, below.problem) == (None, "no permission")
+
+
+def test_a_file_that_cannot_be_looked_at_is_counted_by_its_name(
+    overview: Overview, tree: Areas, tmp_path: Path, locked
+) -> None:
+    write(tmp_path / "shut" / "elsewhere.jpg")
+    camera = tree.darkroom / CAMERA
+    try:
+        (camera / "linked.jpg").symlink_to(tmp_path / "shut" / "elsewhere.jpg")
+    except OSError:
+        raise pytest.skip.Exception("this system makes no links") from None
+    locked(tmp_path / "shut")
+
+    view = overview.folder(CAMERA)
+
+    assert view.problem is None
+    assert view.here == Counts(photos=1, other=1, files=2)

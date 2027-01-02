@@ -10,8 +10,7 @@ import {
   showroomLine,
 } from "./batch-page";
 import { rowButtons } from "./buttons";
-import { joinedWith } from "./device-view";
-import { sampleDarkroom, withAreas } from "./sample-darkroom";
+import { asSeenBy, sampleDarkroom, withAreas } from "./sample-darkroom";
 import { areaButton, isIn } from "./showroom-and-archive";
 
 const WALK = "2026/2026-10-12 Walk";
@@ -113,10 +112,10 @@ test("what else is in a device's batch, also once the device is gone", () => {
 });
 
 test("with one device shown, the archive line says what stays", () => {
-  expect(archiveLine(joinedWith(walkOf(), "Phone")!)).toBe(
+  expect(archiveLine(asSeenBy(walkOf(), "Phone"))).toBe(
     "Moves Phone only. Camera stays",
   );
-  expect(archiveLine(joinedWith(walkOf(where(no, no)), "Camera")!)).toBe(
+  expect(archiveLine(asSeenBy(walkOf(where(no, no)), "Camera"))).toBe(
     "Moves Camera only. Phone stays. " +
       "PUBLISH still holds 9 files, not published yet",
   );

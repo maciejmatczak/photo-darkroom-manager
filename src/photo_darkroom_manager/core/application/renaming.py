@@ -36,6 +36,7 @@ from photo_darkroom_manager.core.domain.runs import (
     Planned,
     RunWatch,
 )
+from photo_darkroom_manager.core.domain.unreadable import refusing_unreadable
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.filesystem.names import find_same_name, same_name
 
@@ -103,6 +104,7 @@ class Renaming:
     def __init__(self, darkroom: Darkroom) -> None:
         self.darkroom = darkroom
 
+    @refusing_unreadable()
     def plan(self, change: Rename) -> Planned[RenamePreview, RenameReport]:
         """What *change* would do; nothing changes.
 
@@ -111,6 +113,8 @@ class Renaming:
             NoSuchFolder: No folder is at it.
             InvalidName: The new name cannot be a batch's.
             NameTaken: Another folder or file has the new name.
+            Unreadable: The batch or its year cannot be listed, so what is in
+                it cannot be told.
 
         Carrying it out raises ``OSError`` when the folder could not be
         renamed; it keeps its name.

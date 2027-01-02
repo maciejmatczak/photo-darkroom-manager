@@ -28,6 +28,7 @@ from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
     AreaUnreachable,
 )
+from photo_darkroom_manager.core.domain.unreadable import Unreadable
 from photo_darkroom_manager.core.filesystem.content import ComparisonStopped
 
 from ..conftest import RecordingWatch
@@ -452,3 +453,32 @@ def test_the_report_says_how_the_run_ended(
         transfer.fail["a.jpg"] = "NAS gone"
     watch.cancel_after = cancel_after
     assert _run(archiving, watch).outcome is outcome
+
+
+@pytest.mark.parametrize("closed", ["", "Camera", "Camera/PHOTOS/day"])
+def test_nothing_is_left_behind_for_a_folder_that_cannot_be_listed(
+    archiving: Archiving,
+    camera: Path,
+    areas: Areas,
+    unlistable: set[Path],
+    closed: str,
+) -> None:
+    write(camera / "PHOTOS" / "day" / "a.jpg")
+    write(camera / "b.txt")
+    unlistable.add(areas.darkroom / CAMERA.parent / closed)
+
+    # The batch alone need not be listed for one device's folder.
+    for path in (CAMERA, CAMERA.parent) if closed else (CAMERA.parent,):
+        with pytest.raises(Unreadable, match="cannot be read: no permission"):
+            _preview(archiving, path)
+
+
+def test_a_locked_folder_of_the_archive_is_refused(
+    archiving: Archiving, camera: Path, archived: Path, locked
+) -> None:
+    write(camera / "a.jpg")
+    write(archived / "old.jpg")
+    locked(archived)
+
+    with pytest.raises(Unreadable, match="cannot be read: no permission"):
+        _preview(archiving)

@@ -83,6 +83,7 @@ class Core:
             archive_folders=lambda folders: (
                 self._current.services().showroom_and_archive.archive_folders(folders)
             ),
+            devices=lambda: self._current.services().devices,
         )
         self.jobs = Jobs(run_lock)
 
@@ -91,8 +92,8 @@ class Core:
 
         Raises:
             NotReady: The settings are not good enough.
-            Refusal: It cannot be done as asked.
-            OSError: A folder or file it needs cannot be read.
+            Refusal: It cannot be done as asked, also as a folder or file it
+                needs cannot be read (``Unreadable``).
         """
         return self._plan(change, lambda: False).preview
 

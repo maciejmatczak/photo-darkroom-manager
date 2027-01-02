@@ -5,11 +5,14 @@
   let {
     devices,
     device,
+    busy = false,
     onDevice,
   }: {
     devices: string[];
-    /** `null`: all. */
+    /** The one chosen; `null`: all. */
     device: string | null;
+    /** What it shows is still on its way. */
+    busy?: boolean;
     onDevice: (device: string | null) => void;
   } = $props();
 
@@ -29,6 +32,8 @@
       variant={device === value ? "default" : "ghost"}
       size="sm"
       aria-pressed={device === value}
+      aria-busy={busy && device === value}
+      class={busy && device === value ? "animate-pulse" : ""}
       onclick={() => onDevice(value)}
     >
       {label}

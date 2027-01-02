@@ -320,3 +320,35 @@ def test_a_stopped_run_with_failures_counts_as_stopped(
     report = _run(tidying, watch)
     assert report.outcome is Outcome.STOPPED
     assert len(report.failed) == 1
+
+
+def test_nothing_goes_into_a_folder_that_cannot_be_listed(
+    tidying: Tidying, camera: Path, unlistable: set[Path], watch
+) -> None:
+    write(camera / "PHOTOS" / "a.jpg")
+    write(camera / "a.jpg")
+    write(camera / "b.jpg")
+    write(camera / "v.mp4")
+    unlistable.add(camera / "PHOTOS")
+
+    preview = _preview(tidying)
+
+    assert (preview.photos, preview.videos) == (0, 1)
+    assert [left.file for left in preview.left_alone] == [CAMERA / "PHOTOS"]
+    assert preview.left_alone[0].reason.startswith("cannot be read")
+    _run(tidying, watch)
+    assert (camera / "a.jpg").exists()
+    assert (camera / "b.jpg").exists()
+    assert (camera / "VIDEOS" / "v.mp4").exists()
+
+
+def test_a_device_folder_that_cannot_be_listed_is_told(
+    tidying: Tidying, camera: Path, unlistable: set[Path]
+) -> None:
+    write(camera / "a.jpg")
+    unlistable.add(camera)
+
+    for path in (CAMERA, CAMERA.parent):
+        preview = _preview(tidying, path)
+        assert preview.files == 0
+        assert [left.file for left in preview.left_alone] == [CAMERA]

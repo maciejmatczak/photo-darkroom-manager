@@ -77,6 +77,11 @@ job as refused. A **failure** happens during the work:
 it is in the report, with the file and the reason, and the file stays where it
 was. One failed file does not stop the others.
 
+**A folder or file that a plan needs and cannot read is a refusal**
+(`Unreadable`): planned as empty, a publish would miss files and an archive
+leave them behind. Tidy can do the rest, so it
+[says what it left alone](knowledge.md#what-cannot-be-read).
+
 The report of a run that moves files says how it ended, as a value
 (`Outcome`): done, stopped (the user stopped it and files were not reached), or
 failed (some files could not be moved). Stopped wins over failed. Frontends put

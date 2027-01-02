@@ -18,7 +18,10 @@ that is not a batch is refused with ``NotABatch``, one that is not in a device
 folder with ``NotADeviceFolder``, and never guessed. A batch filed under a
 year folder other than its date's is not a batch.
 Recognising a kind reads nothing; the rest reads folder listings and
-never changes the disk.
+never changes the disk. Where a use case plans from a listing (the devices
+and project folders of a batch, and its ``PUBLISH``), a folder that cannot be
+listed is an ``OSError``, never an empty one; spelling and the devices to
+choose from pass over it.
 """
 
 from __future__ import annotations
@@ -54,6 +57,7 @@ __all__ = [
     "VIDEOS_FOLDER",
     "BatchPart",
     "Darkroom",
+    "DarkroomAway",
     "DarkroomPath",
     "DeviceFolder",
     "InvalidName",
@@ -128,6 +132,15 @@ class NoSuchFolder(Refusal):
         self.path = path
 
 
+class DarkroomAway(NoSuchFolder):
+    """The darkroom's own folder is not there; nothing changed."""
+
+    def __init__(self, root: Path) -> None:
+        Refusal.__init__(self, f"the darkroom folder {root} is not there")
+        self.path = DARKROOM
+        self.root = root
+
+
 class LinkedOutside(Refusal):
     """A folder on the way to the path is a link that leads out of the
     darkroom; nothing changed."""
@@ -187,9 +200,22 @@ def title_of(path: DarkroomPath) -> str:
 
 
 def _folder_names(folder: Path) -> list[str]:
+    """As ``_listed_folders``, passing over a folder that cannot be listed."""
+    try:
+        return _listed_folders(folder)
+    except OSError:
+        return []
+
+
+def _listed_folders(folder: Path) -> list[str]:
+    """The names of the folders directly in *folder*; none when it is not there.
+
+    Raises:
+        OSError: It cannot be listed.
+    """
     try:
         return [p.name for p in folder.iterdir() if p.is_dir()]
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return []
 
 
@@ -299,12 +325,29 @@ class Darkroom:
         return found
 
     def devices_in(self, batch: DarkroomPath) -> list[str]:
-        """The devices with a folder in the batch at *batch*, by name."""
+        """The devices with a folder in the batch at *batch*, by name.
+
+        Raises:
+            OSError: The batch is there and cannot be listed.
+        """
         return [
             name
-            for name in sorted(_folder_names(self.on_disk(batch)))
+            for name in sorted(_listed_folders(self.on_disk(batch)))
             if self.kind_of_child(FolderKind.BATCH, name) is FolderKind.DEVICE
         ]
+
+    def devices_seen(self) -> list[str]:
+        """The devices with a folder in any batch that can be listed, oldest
+        batch first, so also with repeats."""
+        return [
+            name for batch in self.batch_folders() for name in self._devices_seen(batch)
+        ]
+
+    def _devices_seen(self, batch: DarkroomPath) -> list[str]:
+        try:
+            return self.devices_in(batch)
+        except OSError:
+            return []
 
     def require_inside(self, path: DarkroomPath) -> None:
         """Refuse *path* when a folder on the way is a link leading out of
@@ -408,13 +451,14 @@ class Darkroom:
         Raises:
             NotABatch: *path* is above a batch, or its batch is not one.
             NotADeviceFolder: As ``part_at``.
+            OSError: The batch cannot be listed.
         """
         if len(path.parts) > 2:
             return (self.part_at(path),)
         self.batch_at(path)
         return tuple(
             self.part_at(DarkroomPath(path / name))
-            for name in sorted(_folder_names(self.on_disk(path)))
+            for name in sorted(_listed_folders(self.on_disk(path)))
             if self.kind_of_child(FolderKind.BATCH, name) is not FolderKind.UNRECOGNISED
         )
 
@@ -450,6 +494,7 @@ class Darkroom:
             NotABatch: *path* is above a batch, or its batch is not one.
             NotADeviceFolder: *path* is in a device folder, or the name of a
                 folder in the batch cannot be a device's.
+            OSError: The batch cannot be listed.
         """
         if len(path.parts) > 2:
             return (self.device_folder_at(path),)
@@ -474,15 +519,22 @@ class Darkroom:
         return DarkroomPath(self.path_for(folder.batch) / folder.device)
 
     def publish_folder(self, folder: DeviceFolder) -> Path:
-        """The full path of *folder*'s ``PUBLISH``, spelled as on disk."""
-        return own_folder_in(self.on_disk(self.path_for_device(folder)), PUBLISH_FOLDER)
+        """The full path of *folder*'s ``PUBLISH``, spelled as on disk.
+
+        Raises:
+            OSError: The device folder is there and cannot be listed, so its
+                ``PUBLISH``, in whatever letter case, cannot be found.
+        """
+        device = self.on_disk(self.path_for_device(folder))
+        found = find_same_name(_listed_folders(device), PUBLISH_FOLDER)
+        return device / (found or PUBLISH_FOLDER)
 
     def device_named(self, name: str) -> str | None:
         """The device that is the same name as *name*, as spelled in the newest
         batch that has it, else as the user named it; ``None`` when it is not
         one of the user's devices, or, without those, is in no batch."""
         for batch in reversed(self.batch_folders()):
-            if found := find_same_name(self.devices_in(batch), name.strip()):
+            if found := find_same_name(self._devices_seen(batch), name.strip()):
                 return found
         return find_same_name(self.devices, name.strip())
 

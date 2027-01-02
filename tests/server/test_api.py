@@ -4,6 +4,7 @@ import pytest
 
 from photo_darkroom_manager.core import AppFailed, open_core
 from photo_darkroom_manager.core.application.overview import Overview
+from photo_darkroom_manager.core.domain.folder_view import FolderView
 from photo_darkroom_manager.server import describe_api, start_server
 
 from .asking import (
@@ -374,3 +375,66 @@ def test_the_darkroom_needs_the_key(stranger, walk):
 )
 def test_a_change_has_no_request_of_its_own(client, walk, address):
     assert client.post(address, {"path": WALK}).status in (404, 405)
+
+
+def test_the_tree_for_one_device(client, walk, darkroom_root):
+    (darkroom_root / "2026" / "2026-10 Walk" / "Phone").mkdir()
+    (darkroom_root / "2026" / "2026-09 Lake" / "Phone").mkdir(parents=True)
+    read_tree(client)
+
+    reply = get_tree(client, "?device=camera").json()
+
+    (year,) = reply["tree"]["children"]
+    (entry,) = year["children"]
+    assert (entry["path"], entry["kind"]) == (WALK, "device")
+    batch = entry["batch"]
+    assert (batch["path"], batch["title"]) == ("2026/2026-10 Walk", "2026-10 Walk")
+    assert "rename" in batch["actions"]
+    assert [c["name"] for c in batch["children"]] == ["Camera", "Phone"]
+    assert (reply["found"], reply["hidden"]) == (1, 1)
+    assert reply["devices"] == ["Camera", "Phone"]
+
+    whole = get_tree(client, "?device=").json()
+    assert (whole["found"], whole["hidden"]) == (0, 0)
+    assert whole["devices"] == reply["devices"]
+    assert whole["tree"]["children"][0]["children"][0]["batch"] is None
+    assert whole["version"] == reply["version"]
+
+
+def test_a_device_nobody_has_sees_an_empty_tree(client, walk):
+    read_tree(client)
+
+    reply = get_tree(client, "?device=Drone&depth=2")
+
+    assert reply.status == 200
+    assert reply.json()["tree"]["children"] == []
+    assert (reply.json()["found"], reply.json()["hidden"]) == (0, 1)
+
+
+def test_a_folder_that_is_not_the_devices_cannot_be_given(client, walk):
+    read_tree(client)
+
+    assert (
+        get_tree(client, f"?path={WALK.replace(' ', '%20')}&device=Phone").status == 409
+    )
+
+
+def test_a_folder_that_cannot_be_read_says_so(client, walk, monkeypatch):
+    read = Overview.folder
+    read_tree(client)
+
+    def unread(overview, path):
+        tree = read(overview, path)
+        (year,) = tree.children
+        (batch,) = year.children
+        broken = FolderView.of(batch.path, batch.kind, None, problem="no permission")
+        return tree.replaced(broken)
+
+    monkeypatch.setattr(Overview, "folder", unread)
+
+    tree = read_tree(client)
+
+    (batch,) = tree["children"][0]["children"]
+    assert batch["problem"] == "no permission"
+    assert batch["total"] is not None  # it was known before
+    assert tree["unread"] == [{"path": "2026/2026-10 Walk", "reason": "no permission"}]

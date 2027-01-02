@@ -153,6 +153,13 @@ plan has `photos`, `videos`, `files` and `clashes`, each clash
 `{kind, files, taken: [{file, target, taken_by, reason}]}`. A tidy result
 has `photos_moved`, `videos_moved` and `files_moved`.
 
+A folder that cannot be read is never shown as empty. `inspect` shows `?` with
+the reason, and under `not all known` what the sums above it miss. In `--json`
+its counts and `child_count` are null, with the reason in `problem` (a folder
+read before keeps them), and `unread` lists, as `{id, reason}`, the folders
+whose numbers are not certain. A command that needs something it cannot read is
+refused (exit 3), except `tidy`, which leaves it alone and lists it.
+
 ## Clashes
 
 A clash is a file whose target name is taken by different content. An

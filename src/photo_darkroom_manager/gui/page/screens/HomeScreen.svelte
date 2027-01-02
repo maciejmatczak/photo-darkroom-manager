@@ -1,8 +1,8 @@
 <!--
   Home: asks how the app is set up and shows the tree or one batch, or the
   settings: asked for, or first when they are not ready. The darkroom is what
-  the server knows of it (`shown-darkroom`): the server's news say when to
-  take it again, and Refresh has everything, or the one batch on show, read
+  the server knows of it, for the device chosen (`shown-darkroom`): the
+  server's news say when to take it again, and Refresh has everything, or the one batch on show, read
   again. The tree and the batch stay as they are, hidden, while another screen
   is shown. Whether another program is changing files is asked at reading and
   when the window gets the focus, never in a loop. After settings are saved
@@ -40,48 +40,48 @@
   import SettingsScreen from "$screens/SettingsScreen.svelte";
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
-  import type {
-    KnownDevices,
-    SaveSettingsReply,
-    SetupState,
-  } from "$server/types";
-  import { besides, foldersDownTo } from "$tree/batch-page";
-  import { devicesToView, joinedWith } from "$tree/device-view";
-  import { batchesOf } from "$tree/folders";
+  import type { SaveSettingsReply, SetupState } from "$server/types";
+  import { batchAt, batchEntry, besides, folderAt } from "$tree/batch-page";
+  import { batchesOf, type BatchToChoose } from "$tree/folders";
   import { isIn } from "$tree/showroom-and-archive";
 
   let setup = $state.raw<SetupState>();
-  const shown = new ShownDarkroom(api);
+  const shown = new ShownDarkroom(api, { waitsForDevice: true });
   const darkroom = $derived(shown.tree);
   /** How the app is set up is being asked, and what goes with it. */
   let asking = $state(false);
   const reading = $derived(asking || shown.reading);
 
-  let known = $state.raw<KnownDevices>({ names: [], main: null });
-  /** The device chosen above the tree; `undefined`: none was, yet. */
-  let chosenDevice = $state<string | null>();
-  const devices = $derived(
-    darkroom ? devicesToView(darkroom, known.names) : [],
+  let batchPath = $state<string | null>(null);
+  /** The batch's page shows all devices, though the tree shows one. */
+  let wholeBatch = $state(false);
+  /** The batch of the page as the tree has it, and of all devices. */
+  const entry = $derived(
+    darkroom && batchPath !== null
+      ? batchEntry(darkroom, batchPath)
+      : undefined,
   );
-  /** The one to show; `null`: all. One that is no longer there is not kept. */
-  const device = $derived.by(() => {
-    const wanted = chosenDevice === undefined ? known.main : chosenDevice;
-    return wanted !== null && devices.includes(wanted) ? wanted : null;
+  const ofAll = $derived(
+    shown.batch?.path === batchPath ? shown.batch?.folder : undefined,
+  );
+  $effect(() => {
+    // Only when the page needs more than the tree has: to show all devices.
+    const path =
+      shown.device !== null && (wholeBatch || !entry) ? batchPath : null;
+    untrack(() => shown.watch(path));
   });
 
   /** Whether the tree shows the batch at *path*, filters and search aside. */
-  function isInView(path: string): boolean {
-    const batch = darkroom && foldersDownTo(darkroom, path).at(-1);
-    return !!batch && (device === null || !!joinedWith(batch, device));
-  }
+  const isInView = (path: string): boolean =>
+    !!darkroom && !!batchEntry(darkroom, path);
 
   const publish = publishing((path) =>
-    darkroom ? besides(darkroom, path).devices : [],
+    darkroom ? besides(darkroom, path, ofAll ?? undefined).devices : [],
   );
   const archive = archiving((path) => {
     if (!darkroom) return [];
-    const { devices, projects } = besides(darkroom, path);
-    return [...devices, ...projects];
+    const others = besides(darkroom, path, ofAll ?? undefined);
+    return [...others.devices, ...others.projects];
   });
 
   const jobs = new Jobs(api);
@@ -100,7 +100,8 @@
   );
 
   const nameOf = (path: string) =>
-    (darkroom && foldersDownTo(darkroom, path).at(-1)?.title) || path;
+    (ofAll?.path === path ? ofAll : darkroom && folderAt(darkroom, path))
+      ?.title || path;
 
   const failures = new SvelteMap<string, Failed>();
   const started = new SvelteSet<string>();
@@ -122,6 +123,23 @@
     failures,
     started,
   );
+
+  /** With one device shown: every batch, for the dialog to add devices to. */
+  let allBatches = $state.raw<BatchToChoose[]>();
+
+  async function readAllBatches() {
+    const { tree } = await api.readTree({ depth: 3 });
+    if (tree) allBatches = batchesOf(tree);
+  }
+
+  // The darkroom changed while the dialog shows: so may have its batches.
+  $effect(() => {
+    darkroom;
+    untrack(() => {
+      if (naming?.of !== "new batch" || !allBatches) return;
+      readAllBatches().catch((error) => (shown.problem = words(error)));
+    });
+  });
 
   /** The dialog on show, if one is; the known devices, for a new batch. */
   let naming = $state.raw<
@@ -145,13 +163,18 @@
   /** *batch*: the one to add devices to; none: a new batch. */
   async function openNewBatch(batch?: string) {
     const asked = ++latestNaming;
-    const { names, main } = await api.readDevices();
+    allBatches = undefined;
+    const [{ names, main }] = await Promise.all([
+      api.readDevices(),
+      shown.device === null ? undefined : readAllBatches(),
+    ]);
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
+    const looking = shown.wanted;
     const fields = startingFields(
       // The device being looked at is the one most likely wanted.
-      { names, main: device && names.includes(device) ? device : main },
+      { names, main: looking && names.includes(looking) ? looking : main },
       batch,
     );
     naming = {
@@ -172,7 +195,7 @@
 
   async function openRename(path: string) {
     const asked = ++latestNaming;
-    const batch = darkroom && foldersDownTo(darkroom, path).at(-1);
+    const batch = darkroom && batchAt(darkroom, path, ofAll ?? undefined);
     const elsewhere = (["showroom", "archive"] as const).filter(
       (area) => batch && isIn(batch, area),
     );
@@ -199,6 +222,7 @@
     session.notice = "";
     const onItsPage = from !== null && batchPath === from;
     if (from) tree?.moved(from, path);
+    if (onItsPage) shown.renamed(from, path);
     await shown.take(() => {
       if (onItsPage) batchPath = path;
     });
@@ -209,7 +233,7 @@
       if (left) left.path = path;
     } else if (from === null) {
       if (!isInView(path)) {
-        chosenDevice = null;
+        await shown.choose(null);
         made = `${made}. All devices are shown now.`;
       }
       await openBatch(path);
@@ -283,7 +307,7 @@
     failures.clear();
     started.clear();
     batchPath = null;
-    chosenDevice = undefined;
+    allBatches = undefined;
     left = undefined;
     away = undefined;
   }
@@ -319,11 +343,15 @@
       if (mine !== latestRead) return;
       if (state.ready) {
         session.checkOtherRun();
-        const [named] = await Promise.all([
-          api.readDevices(),
+        const named = api.readDevices().then(({ main }) => {
+          if (mine === latestRead) shown.startWith(main);
+        });
+        // The tree is asked for the main device: that one first.
+        if (!shown.started) await named;
+        await Promise.all([
+          named,
           fresh === undefined ? shown.take() : shown.refresh(fresh),
         ]);
-        if (mine === latestRead) known = named;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
         throw new Error(reasons.join("; ") || "The app is not set up.");
@@ -413,9 +441,6 @@
     });
   });
 
-  let batchPath = $state<string | null>(null);
-  /** The batch's page shows all devices, though the tree shows one. */
-  let wholeBatch = $state(false);
   // Where the tree was when a batch was opened: how far down, and where the
   // clicked name stood; a batch opened without a click has no name to go to.
   let left:
@@ -443,9 +468,10 @@
   function leaveIfGone(path: string) {
     if (batchPath === null || !darkroom) return;
     const ofThisBatch = path === batchPath || path.startsWith(`${batchPath}/`);
-    const isThere = wholeBatch
-      ? foldersDownTo(darkroom, batchPath).length > 0
-      : isInView(batchPath);
+    const isThere =
+      wholeBatch && shown.device !== null
+        ? ofAll !== null
+        : isInView(batchPath);
     if (ofThisBatch && !isThere) {
       backToTree();
     }
@@ -486,9 +512,12 @@
       <TreeScreen
         bind:this={tree}
         {darkroom}
-        {devices}
-        {device}
-        onDevice={(next) => (chosenDevice = next)}
+        devices={shown.devices}
+        device={shown.device}
+        switchingTo={shown.switchingTo}
+        found={shown.found}
+        hidden={shown.hidden}
+        onDevice={(next) => shown.choose(next)}
         {reading}
         problem={shown.problem}
         {acting}
@@ -501,9 +530,10 @@
     </div>
     {#if batchPath !== null}
       <BatchScreen
-        {darkroom}
+        {entry}
+        all={ofAll}
         path={batchPath}
-        {device}
+        device={shown.device}
         bind:whole={wholeBatch}
         {reading}
         problem={shown.problem}
@@ -544,7 +574,7 @@
     <NewBatchDialog
       model={shown.model}
       devices={shown.devices}
-      batches={darkroom ? batchesOf(darkroom) : []}
+      batches={allBatches ?? (darkroom ? batchesOf(darkroom) : [])}
       {lock}
       onClose={closeNaming}
     />

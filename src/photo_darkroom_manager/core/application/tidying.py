@@ -37,6 +37,7 @@ from photo_darkroom_manager.core.domain.tidy_recipe import (
     TidyPlan,
     TidyRecipe,
 )
+from photo_darkroom_manager.core.domain.unreadable import refusing_unreadable
 from photo_darkroom_manager.core.ports.file_transfer import (
     FileTransfer,
     TransferResult,
@@ -127,12 +128,15 @@ class Tidying:
         self.transfer = transfer
         self.run_log = run_log
 
+    @refusing_unreadable()
     def plan(self, change: Tidy) -> Planned[TidyPreview, TidyReport]:
         """What *change* would do; nothing changes.
 
         Raises:
             NoSuchFolder: There is no folder at the change's path.
             NotADeviceFolder: It is a project folder or in one.
+            Unreadable: The folder cannot be reached. Folders in it that
+                cannot be read are left alone, with the reason.
 
         Carrying it out raises ``StoppedOnClashes``, or ``OSError`` when the
         run log cannot be created.

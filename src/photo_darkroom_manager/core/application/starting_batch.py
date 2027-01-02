@@ -50,6 +50,7 @@ from photo_darkroom_manager.core.domain.runs import (
     RunWatch,
 )
 from photo_darkroom_manager.core.domain.settings import SettingsNotWritten
+from photo_darkroom_manager.core.domain.unreadable import refusing_unreadable
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.ports.settings_store import SettingsStore
@@ -166,11 +167,11 @@ class StartingBatch:
         if self.darkroom.devices:
             return KnownDevices(self.darkroom.devices, self.darkroom.devices[0])
         found: dict[str, str] = {}
-        for batch in self.darkroom.batch_folders():
-            for name in self.darkroom.devices_in(batch):
-                found[name_key(name)] = name  # the newest batch's spelling stays
+        for name in self.darkroom.devices_seen():
+            found[name_key(name)] = name  # the newest batch's spelling stays
         return KnownDevices(tuple(sorted(found.values(), key=name_key)), None)
 
+    @refusing_unreadable()
     def plan(
         self, change: NewBatch | AddDevices
     ) -> Planned[NewBatchPreview, NewBatchReport]:
@@ -187,6 +188,7 @@ class StartingBatch:
                 folder must go.
             LinkedOutside: A folder on the way is a link leading out of the
                 darkroom.
+            Unreadable: A folder it needs to list cannot be.
 
         Carrying it out raises ``SettingsUnreadable`` or
         ``SettingsNotWritten`` when a new device cannot join the settings, with

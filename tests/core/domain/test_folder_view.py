@@ -182,3 +182,125 @@ def test_a_cut_keeps_the_sums_and_how_many_are_below() -> None:
     ]
     assert one_level.children[0].total == tree.children[0].total
     assert tree.cut(9) == tree
+
+
+# Folders that cannot be read.
+
+
+def _node(path: str, kind: FolderKind, *children: FolderView) -> FolderView:
+    return FolderView.of(darkroom_path(path), kind, Counts(), children=children)
+
+
+def _unknown(path: str, kind: FolderKind, why: str = "no permission") -> FolderView:
+    return FolderView.of(darkroom_path(path), kind, None, problem=why)
+
+
+def _device(name: str, photos: int) -> FolderView:
+    return FolderView.of(
+        darkroom_path(f"2026/2026-10/{name}"),
+        FolderKind.DEVICE,
+        Counts(photos, files=photos),
+        untidy_here=photos,
+    )
+
+
+def _darkroom(*batches: FolderView) -> FolderView:
+    return _node("", FolderKind.DARKROOM, _node("2026", FolderKind.YEAR, *batches))
+
+
+def _batch(*children: FolderView) -> FolderView:
+    return _node("2026/2026-10", FolderKind.BATCH, *children)
+
+
+def test_sums_are_of_what_is_known_and_say_what_is_not() -> None:
+    broken = _unknown("2026/2026-10/B", FolderKind.DEVICE)
+    tree = _darkroom(_batch(broken, _device("C", 2)))
+
+    assert (broken.here, broken.total) == (None, None)
+    assert tree.total == Counts(2, files=2)
+    assert tree.untidy_total == 2
+    assert tree.unread == broken.unread
+    assert [(u.path.as_posix(), u.reason) for u in tree.unread] == [
+        ("2026/2026-10/B", "no permission")
+    ]
+    (year,) = tree.children
+    assert year.problem is None  # only the folder itself has it
+
+
+def test_swapping_a_folder_keeps_what_the_folders_above_did_not_see() -> None:
+    year = _unknown("2026", FolderKind.YEAR)
+    tree = _node("", FolderKind.DARKROOM, year)
+    part = _unknown("2026", FolderKind.YEAR, "gone to sleep")
+    assert tree.replaced(part).unread == part.unread
+
+
+def test_what_was_known_of_a_folder_stays_and_is_marked() -> None:
+    before = _darkroom(_batch(_device("B", 3), _device("C", 2)))
+    now = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH))
+
+    tree = now.remembering(before)
+
+    (batch,) = tree.children[0].children
+    assert batch.problem == "no permission"
+    assert batch.total == Counts(5, files=5)
+    assert [c.name for c in batch.children] == ["B", "C"]
+    assert [c.problem for c in batch.children] == [None, None]
+    assert all(c.unread == batch.unread for c in batch.children)
+    assert tree.total == Counts(5, files=5)
+    assert tree.untidy_total == 5
+    assert tree.unread == batch.unread
+
+
+def test_remembering_again_changes_nothing() -> None:
+    before = _darkroom(_batch(_device("B", 3)))
+    now = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH))
+    once = now.remembering(before)
+    assert once.remembering(before) == once
+    assert now.remembering(once) == once
+    assert once.remembering(once) is once
+
+
+def test_a_new_reason_replaces_the_old_one() -> None:
+    known = _darkroom(_batch(_device("B", 3)))
+    first = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH)).remembering(known)
+    later = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH, "asleep"))
+    tree = later.remembering(first)
+    assert [u.reason for u in tree.unread] == ["asleep"]
+    assert tree.total == Counts(3, files=3)
+
+
+def test_a_folder_never_read_stays_unknown() -> None:
+    now = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH))
+    assert now.remembering(None) is now
+    assert now.remembering(_darkroom()) == now
+    assert now.remembering(now) is now
+
+
+def test_only_what_cannot_be_read_is_taken_from_before() -> None:
+    before = _darkroom(_batch(_device("B", 3), _device("C", 2)))
+    now = _darkroom(_batch(_unknown("2026/2026-10/B", FolderKind.DEVICE)))
+
+    tree = now.remembering(before)
+
+    assert tree.total == Counts(3, files=3)  # C is gone, not unknown
+    (batch,) = tree.children[0].children
+    assert [c.name for c in batch.children] == ["B"]
+
+
+def test_a_folder_that_can_be_read_again_is_not_marked() -> None:
+    before = _darkroom(_batch(_device("B", 3)))
+    marked = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH)).remembering(before)
+    after = _darkroom(_batch(_device("B", 4)))
+    assert after.remembering(marked) is after
+
+
+def test_below_a_folder_that_was_unknown_nothing_new_is_known() -> None:
+    known = _darkroom(_batch(_unknown("2026/2026-10/B", FolderKind.DEVICE)))
+    now = _darkroom(_unknown("2026/2026-10", FolderKind.BATCH))
+
+    (batch,) = now.remembering(known).children[0].children
+
+    assert batch.unread == (batch.unread[0],)
+    assert batch.unread[0].path == darkroom_path("2026/2026-10")
+    (device,) = batch.children
+    assert (device.total, device.problem) == (None, "no permission")

@@ -52,6 +52,7 @@ from photo_darkroom_manager.core.domain.settings import (
     require_reachable,
 )
 from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.domain.unreadable import refusing_unreadable
 from photo_darkroom_manager.core.ports.file_transfer import (
     FileTransfer,
     TransferResult,
@@ -149,6 +150,7 @@ class Publishing:
         self.transfer = transfer
         self.run_log = run_log
 
+    @refusing_unreadable()
     def plan(
         self, change: Publish, cancelled: Callable[[], bool] = lambda: False
     ) -> Planned[PublishPreview, PublishReport]:
@@ -162,7 +164,8 @@ class Publishing:
             NotADeviceFolder, NotABatch: The path is neither.
             NoSuchFolder: There is no folder at it.
             AreaUnreachable: The showroom is not reachable.
-            OSError: ``PUBLISH`` or the showroom folder cannot be read.
+            Unreadable: A batch, device folder, ``PUBLISH`` or showroom folder
+                cannot be read, or a file that must be compared.
             ComparisonStopped: *cancelled* said so.
 
         Carrying it out raises ``StoppedOnClashes``, or ``OSError`` when the

@@ -6,10 +6,11 @@ added: each folder carries the actions the core allows on it, because the
 page asks and never guesses, and its name, so the page takes no path apart.
 
 The darkroom is asked for as the core knows it (``GET /api/darkroom/tree``),
-and reading it again is a request of its own, answered at once; one is made
-when the server starts. A request that opens something names a folder by its
-darkroom path (its id), in the request's body, never as a full path, says
-what of it, and for a file of a publish clash the file's name.
+all of it or one folder, for all devices or for one, and reading it again is a
+request of its own, answered at once; one is made when the server starts. A
+request that opens something names a folder by its darkroom path (its id), in
+the request's body, never as a full path, says what of it, and for a file of a
+publish clash the file's name.
 
 A change has no requests of its own: ``/api/previews`` says what it would do
 and ``/api/jobs`` carries it out, answering at once with the job.
@@ -99,6 +100,7 @@ class FolderWithActions(FolderView):
     title: str = ""
     actions: frozenset[Action]
     children: tuple[FolderWithActions, ...] = ()
+    batch: FolderWithActions | None = None
 
 
 @dataclass(frozen=True)
@@ -122,6 +124,9 @@ class TreeReply:
     reading: bool
     problem: str | None
     version: int
+    devices: tuple[str, ...]
+    found: int
+    hidden: int
 
 
 @dataclass(frozen=True)
@@ -265,13 +270,23 @@ def create_api(
 
     @api.get("/api/darkroom/tree", responses=_REFUSALS)
     def read_tree(
-        path: str = "", depth: Annotated[int | None, Query(ge=0)] = None
+        path: str = "",
+        device: str = "",
+        depth: Annotated[int | None, Query(ge=0)] = None,
     ) -> TreeReply:
-        known = core.darkroom.known(folder_id(path), depth)
+        known = core.darkroom.known(folder_id(path), device or None, depth)
         tree = known.tree
         if tree is not None:
             tree = _with_actions(tree, core.darkroom.actions())
-        return TreeReply(tree, known.reading, known.problem, known.version)
+        return TreeReply(
+            tree,
+            known.reading,
+            known.problem,
+            known.version,
+            known.devices,
+            known.found,
+            known.hidden,
+        )
 
     @api.post("/api/darkroom/refresh", status_code=202)
     def refresh(request: RefreshRequest) -> None:
@@ -427,6 +442,8 @@ def _with_actions(
     values["children"] = tuple(
         _with_actions(child, actions_of) for child in folder.children
     )
+    if folder.batch is not None:
+        values["batch"] = _with_actions(folder.batch, actions_of)
     return FolderWithActions(
         **values,
         name=folder.name,

@@ -1,7 +1,8 @@
 <!--
-  The tree: the darkroom, or what one device has in it, with its totals,
-  filters and search. It keeps
-  what is open, filtered and searched for while the darkroom is read again.
+  The tree: the darkroom, or what one device sees of it, as the server gave
+  it, with its totals, filters and search. It keeps what is open, filtered
+  and searched for while the darkroom is read again or another device's tree
+  is taken.
 -->
 <script lang="ts">
   import {
@@ -14,7 +15,7 @@
     Upload,
     Video,
   } from "@lucide/svelte";
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { AppBar, type BarAction } from "$blocks/app-bar";
@@ -28,8 +29,7 @@
   import { refreshAction } from "$screens/refresh-action";
   import { settingsAction } from "$screens/settings-action";
   import type { FolderWithActions } from "$server/types";
-  import { deviceView } from "$tree/device-view";
-  import { darkroomTotals } from "$tree/folders";
+  import { darkroomTotals, unreadWords } from "$tree/folders";
   import { foldersWithContent } from "$tree/open-folders";
   import { isNarrowed, treeRows, type Filter, type Row } from "$tree/rows";
   import type { Acting } from "$actions/acting";
@@ -39,6 +39,9 @@
     darkroom,
     devices,
     device,
+    switchingTo,
+    found,
+    hidden,
     onDevice,
     reading,
     problem,
@@ -52,9 +55,15 @@
     darkroom: FolderWithActions;
     /** The devices to choose from. */
     devices: string[];
-    /** The one whose folders are shown; `null`: all. */
+    /** The one whose view `darkroom` is; `null`: all. */
     device: string | null;
-    onDevice: (device: string | null) => void;
+    /** The one chosen whose view is on its way; `undefined`: none is. */
+    switchingTo: string | null | undefined;
+    /** With a device: how many batches have it, and how many are hidden. */
+    found: number;
+    hidden: number;
+    /** Done once that device's view is `darkroom`. */
+    onDevice: (device: string | null) => Promise<void>;
     reading: boolean;
     problem: string;
     acting: Acting;
@@ -83,13 +92,11 @@
     closedWhileNarrowed.delete(year);
     await tick();
     const rowOfBatch = () =>
-      rows.find(
-        ({ folder }) => (folder.joined?.batch ?? folder).path === path,
-      );
+      rows.find(({ folder }) => (folder.batch ?? folder).path === path);
     let cleared = false;
     for (const clear of [clearNarrowing, () => onDevice(null)]) {
       if (rowOfBatch()) break;
-      clear();
+      await clear();
       cleared = true;
       await tick();
     }
@@ -122,11 +129,17 @@
 
   const criteria = $derived({ filter, search });
   const narrowed = $derived(isNarrowed(criteria));
-  const view = $derived(deviceView(darkroom, device));
-  const totals = $derived(darkroomTotals(view.darkroom));
+  const totals = $derived(darkroomTotals(darkroom));
+  const unread = $derived(unreadWords(darkroom));
   const rows = $derived(
-    treeRows(view.darkroom, { criteria, reversed, choices, closedWhileNarrowed }),
+    treeRows(darkroom, { criteria, reversed, choices, closedWhileNarrowed }),
   );
+
+  // Another device's tree: what was closed over matches says nothing of it.
+  $effect.pre(() => {
+    device;
+    untrack(() => closedWhileNarrowed.clear());
+  });
 
   function toggle({ folder, open, aboveMatch }: Row) {
     if (!aboveMatch) choices.set(folder.path, !open);
@@ -136,7 +149,7 @@
 
   function setAll(open: boolean) {
     closedWhileNarrowed.clear();
-    for (const folder of foldersWithContent(view.darkroom)) {
+    for (const folder of foldersWithContent(darkroom)) {
       choices.set(folder.path, open);
       if (!open && narrowed) closedWhileNarrowed.add(folder.path);
     }
@@ -145,11 +158,6 @@
   function filterBy(next: Filter | null) {
     closedWhileNarrowed.clear();
     filter = next;
-  }
-
-  function viewDevice(next: string | null) {
-    closedWhileNarrowed.clear();
-    onDevice(next);
   }
 
   function clearNarrowing() {
@@ -194,13 +202,23 @@
   class="flex flex-wrap items-center gap-x-8.5 gap-y-3.5 border-b px-5 py-4
     max-mid:gap-x-5 max-mid:px-3"
 >
-  <Count icon={Image} value={totals.photos} label="photos" />
-  <Count icon={Video} value={totals.videos} label="videos" />
-  <Count icon={BrushCleaning} value={totals.untidy} label="untidy photos and videos" />
-  <Count icon={Upload} value={totals.toPublish} label="files to publish" />
+  <Count icon={Image} value={totals.photos} label="photos" {unread} />
+  <Count icon={Video} value={totals.videos} label="videos" {unread} />
+  <Count
+    icon={BrushCleaning}
+    value={totals.untidy}
+    label="untidy photos and videos"
+    {unread}
+  />
+  <Count icon={Upload} value={totals.toPublish} label="files to publish" {unread} />
   <div class="flex w-full flex-wrap items-center justify-between gap-x-5 gap-y-3">
     {#if devices.length}
-      <DeviceSwitch {devices} {device} onDevice={viewDevice} />
+      <DeviceSwitch
+        {devices}
+        device={switchingTo === undefined ? device : switchingTo}
+        busy={switchingTo !== undefined}
+        {onDevice}
+      />
     {/if}
     <div class="ml-auto flex flex-wrap items-center gap-2 max-mid:ml-0">
       {#each FILTERS as { key, label, icon, tone } (key)}
@@ -233,7 +251,7 @@
   </Notice>
 {/if}
 <main bind:this={main}>
-  {#if !darkroom.children.length}
+  {#if !darkroom.children.length && !hidden}
     <Notice title="The darkroom is empty">
       <p>
         Begin with a batch: press New batch, copy your photos into its device's
@@ -260,18 +278,18 @@
         </Notice>
       {/if}
     {/each}
-    {#if device !== null && !view.found && !narrowed}
+    {#if device !== null && !found && !unread && !narrowed}
       <Notice title="No batch has {device} yet">
-        <Button variant="outline" onclick={() => viewDevice(null)}>
+        <Button variant="outline" onclick={() => onDevice(null)}>
           Show all devices
         </Button>
       </Notice>
     {/if}
-    {#if view.hidden}
+    {#if device !== null && hidden}
       <p class="text-muted-foreground px-5 py-3.5 text-sm max-mid:px-3">
-        {view.hidden === 1
+        {hidden === 1
           ? `1 batch without ${device} is hidden.`
-          : `${view.hidden} batches without ${device} are hidden.`}
+          : `${hidden} batches without ${device} are hidden.`}
       </p>
     {/if}
   {/if}

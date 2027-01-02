@@ -2,14 +2,12 @@
 // say, from what the tree says of each batch and device's folder. Not knowing
 // is never shown as "there is none".
 
-import type { AreaFolder } from "$server/types";
-
-import type { ShownFolder } from "./device-view";
+import type { AreaFolder, FolderWithActions } from "$server/types";
 
 export type OutsideArea = "showroom" | "archive";
 
 const answer = (
-  folder: ShownFolder,
+  folder: FolderWithActions,
   area: OutsideArea,
 ): AreaFolder | null =>
   area === "showroom" ? folder.album : folder.archive_folder;
@@ -36,7 +34,7 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Why it is not known whether *folder* is in *area*, if a reason is known. */
 export function whyUnknown(
-  folder: ShownFolder,
+  folder: FolderWithActions,
   area: OutsideArea,
 ): string | undefined {
   const found = answer(folder, area);
@@ -46,7 +44,7 @@ export function whyUnknown(
 }
 
 export function areaButton(
-  folder: ShownFolder,
+  folder: FolderWithActions,
   area: OutsideArea,
 ): AreaButton {
   const words = WORDS[area];
@@ -60,5 +58,5 @@ export function areaButton(
 }
 
 /** True when *folder* is known to have one in *area*. */
-export const isIn = (folder: ShownFolder, area: OutsideArea): boolean =>
+export const isIn = (folder: FolderWithActions, area: OutsideArea): boolean =>
   !!answer(folder, area)?.there;

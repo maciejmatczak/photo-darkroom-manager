@@ -73,6 +73,8 @@ class Services:
     """The use cases for one version of the settings."""
 
     overview: Overview
+    devices: tuple[str, ...]
+    """The user's devices; empty when they named none."""
     opening: Opening
     showroom_and_archive: ShowroomAndArchive
     known_devices: Callable[[], KnownDevices]
@@ -114,6 +116,7 @@ def build_services(
             culling=settings.cull_command is not None,
             editing=settings.edit_command is not None,
         ),
+        devices=devices,
         opening=Opening(
             darkroom,
             apps,

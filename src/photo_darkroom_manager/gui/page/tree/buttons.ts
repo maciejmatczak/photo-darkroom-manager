@@ -1,9 +1,9 @@
 // The buttons of a folder's row: which the server allows, how each looks, and
 // what its tooltip says.
 
-import type { Action } from "$server/types";
+import type { Action, FolderWithActions } from "$server/types";
 
-import type { ShownFolder } from "./device-view";
+import { batchOf, unreadWords } from "./folders";
 import { areaButton, type OutsideArea } from "./showroom-and-archive";
 
 /** What an action that counts shows about what waits for it. */
@@ -63,9 +63,9 @@ const photosAndVideos = (count: number) =>
  *
  * *lock* is why nothing that changes files may start now; empty when it may.
  */
-export function rowButtons(folder: ShownFolder, lock = ""): RowButtons {
-  const batch =
-    folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined);
+export function rowButtons(folder: FolderWithActions, lock = ""): RowButtons {
+  const batch = batchOf(folder);
+  const unread = unreadWords(folder);
   const allowed = new Set(folder.actions);
   const batchAllows = new Set(batch?.actions);
 
@@ -76,7 +76,7 @@ export function rowButtons(folder: ShownFolder, lock = ""): RowButtons {
       tooltip?: string;
       iconOnly?: boolean;
       waiting?: Waiting;
-      on?: ShownFolder;
+      on?: FolderWithActions;
     } = {},
   ): RowButton => {
     const { tooltip = label, iconOnly = false, waiting, on = folder } = options;
@@ -101,15 +101,21 @@ export function rowButtons(folder: ShownFolder, lock = ""): RowButtons {
     count: number,
     words: (count: number) => string,
     none: string,
-  ) =>
-    button(action, label, {
-      tooltip: count ? `${label} ${words(count)}` : none,
-      waiting: {
-        state: count ? "due" : "faded",
-        count,
-        counted: words(count),
-      },
+  ) => {
+    const what = count
+      ? `${label} ${words(count)}`
+      : unread
+        ? label
+        : none;
+    return button(action, label, {
+      tooltip: unread ? `${what}. ${unread}` : what,
+      // None known but not all known: usable, as the preview reads the disk.
+      waiting:
+        count || !unread
+          ? { state: count ? "due" : "faded", count, counted: words(count) }
+          : undefined,
     });
+  };
 
   const opening = (
     action: "open_album" | "open_archive",

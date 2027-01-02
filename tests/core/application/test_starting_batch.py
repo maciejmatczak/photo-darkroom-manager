@@ -23,6 +23,7 @@ from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.runs import OnClash, Outcome
 from photo_darkroom_manager.core.domain.settings import Settings, SettingsNotWritten
+from photo_darkroom_manager.core.domain.unreadable import Unreadable
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.ports.settings_store import (
     FILE,
@@ -444,3 +445,23 @@ def test_a_folder_that_cannot_be_made_leaves_the_device_stored(
         _join(_joining(areas, store), "Drone")
     assert store.settings is not None
     assert store.settings.devices == DeviceNames("Camera, Drone")
+
+
+def test_devices_are_not_added_to_a_batch_that_cannot_be_listed(
+    starting: StartingBatch, lake: Path, unlistable: set[Path]
+) -> None:
+    unlistable.add(lake)
+    batch = darkroom_path("2026/2026-09 Lake")
+
+    with pytest.raises(Unreadable, match="cannot be read: no permission"):
+        _adding(starting, batch, ["Drone"])
+
+
+def test_another_batch_that_cannot_be_listed_does_not_stop_a_new_one(
+    starting: StartingBatch, lake: Path, areas: Areas, unlistable: set[Path]
+) -> None:
+    (areas.darkroom / "2026" / "2026-08 Hut" / "Camera").mkdir(parents=True)
+    unlistable.add(lake)
+
+    assert _preview(starting, ["Camera"]).new_devices == ()
+    assert starting.known_devices().names == ("Camera",)

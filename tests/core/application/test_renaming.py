@@ -13,8 +13,12 @@ from photo_darkroom_manager.core.domain.darkroom import (
     NoSuchFolder,
     NotABatch,
 )
-from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
+from photo_darkroom_manager.core.domain.darkroom_path import (
+    DarkroomPath,
+    darkroom_path,
+)
 from photo_darkroom_manager.core.domain.runs import OnClash, Outcome
+from photo_darkroom_manager.core.domain.unreadable import Unreadable
 
 from ..conftest import RecordingWatch
 from .conftest import Areas, write
@@ -194,3 +198,16 @@ def test_a_batch_typed_in_another_case_is_renamed_as_spelled_on_disk(
     report = _rename(renaming, NameChange(title="Hike"), typed)
     assert report.path.as_posix() == BATCH.as_posix()
     assert [p.name for p in (areas.darkroom / "2026").iterdir()] == ["2026-10 Hike"]
+
+
+@pytest.mark.parametrize("closed", [BATCH, BATCH.parent])
+def test_a_batch_that_cannot_be_listed_is_not_renamed(
+    renaming: Renaming,
+    batch: Path,
+    areas: Areas,
+    unlistable: set[Path],
+    closed: DarkroomPath,
+) -> None:
+    unlistable.add(areas.darkroom / closed)
+    with pytest.raises(Unreadable, match="cannot be read: no permission"):
+        _preview(renaming, NameChange(title="Hike"))

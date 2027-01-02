@@ -316,10 +316,17 @@ export interface FolderWithActions {
   child_count: number;
   album: AreaFolder | null;
   archive_folder: AreaFolder | null;
+  problem: string | null;
+  unread: Unread[];
   children: FolderWithActions[];
+  batch: FolderWithActions | null;
   name: string;
   title: string;
   actions: Action[];
+}
+export interface Unread {
+  path: string;
+  reason: string;
 }
 export interface HTTPValidationError {
   detail: ValidationError[];
@@ -478,4 +485,7 @@ export interface TreeReply {
   reading: boolean;
   problem: string | null;
   version: number;
+  devices: string[];
+  found: number;
+  hidden: number;
 }

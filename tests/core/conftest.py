@@ -4,8 +4,11 @@ jobs. ``carry_out`` carries a change out as a client does."""
 
 from __future__ import annotations
 
+import errno
+import os
+import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -39,6 +42,39 @@ def carry_out(core: Core, change: Change, on_clash: OnClash = OnClash.STOP) -> A
     if job.error:
         raise job.error
     return job.report
+
+
+@pytest.fixture
+def unlistable(monkeypatch: pytest.MonkeyPatch) -> set[Path]:
+    """The folders put in it cannot be listed, as with no permission to read
+    them, on every system and as every user."""
+    denied: set[Path] = set()
+    scandir = os.scandir
+
+    def refusing(path: Any = ".") -> Any:
+        if isinstance(path, str | os.PathLike) and Path(path) in denied:
+            raise PermissionError(errno.EACCES, "Permission denied", os.fspath(path))
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", refusing)
+    return denied
+
+
+@pytest.fixture
+def locked() -> Iterator[Callable[[Path, int], None]]:
+    """Take permissions from a folder or file, until the test ends."""
+    if sys.platform == "win32" or os.geteuid() == 0:
+        # As tests/conftest.py does: ty reads pytest.skip's signature wrong.
+        raise pytest.skip.Exception("permissions do not stop this user")
+    modes: list[tuple[Path, int]] = []
+
+    def lock(path: Path, mode: int = 0) -> None:
+        modes.append((path, path.stat().st_mode))
+        path.chmod(mode)
+
+    yield lock
+    for path, mode in reversed(modes):
+        path.chmod(mode)
 
 
 WORK_PATH = darkroom_path("2026/2026-10 Walk/Camera")

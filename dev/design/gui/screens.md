@@ -51,7 +51,11 @@ archive work on all its devices, as one run.
 
 A button for each device and one for all, above the tree. It starts at the main
 device, or at all when the settings name none. With a device chosen, nothing of
-another device is in the tree, so no click can reach it.
+another device is in the tree, so no click can reach it
+([what the view holds](../knowledge.md#one-devices-view)).
+
+- Changing the device keeps the rows until the new ones are there; the button
+  pulses meanwhile. A chosen device that is gone gives way to all.
 
 - **A batch and the device's folder are one row**, with the batch's name.
   Rename, add device and the album are the batch's; everything else is the
@@ -63,6 +67,17 @@ another device is in the tree, so no click can reach it.
 - **A batch's page** does the same. It names what is hidden, and "Show all
   devices" shows it until you leave the page.
 - **Archive** says which folders of the batch stay in the darkroom.
+
+## A folder that cannot be read
+
+It never shows as empty or as 0.
+
+- Never read, its numbers are dashes. Read before, they stay, with a question
+  mark. So do the numbers above that include it. The tooltip names the folder
+  and why.
+- Tidy and publish stay usable, without a number where none is known: the
+  preview reads the disk and decides.
+- A darkroom folder that is away or cannot be read is a failed reading.
 
 ## One batch
 

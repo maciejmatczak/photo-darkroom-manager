@@ -60,6 +60,7 @@ from photo_darkroom_manager.core.domain.settings import (
     require_apart_from_darkroom,
     require_reachable,
 )
+from photo_darkroom_manager.core.domain.unreadable import refusing_unreadable
 from photo_darkroom_manager.core.filesystem.content import same_content
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.ports.file_transfer import (
@@ -224,6 +225,7 @@ class Archiving:
         self.transfer = transfer
         self.run_log = run_log
 
+    @refusing_unreadable()
     def plan(
         self, change: ArchiveChange, cancelled: Callable[[], bool] = lambda: False
     ) -> Planned[ArchivePreview, ArchiveReport]:
@@ -238,7 +240,8 @@ class Archiving:
                 folder or a folder in one.
             NoSuchFolder: There is no folder at it.
             AreaUnreachable: The archive is not reachable.
-            OSError: The folder, or a folder of the archive, cannot be read.
+            Unreadable: The folder, a folder below it or one of the archive
+                cannot be read, or a file that must be compared.
             ComparisonStopped: *cancelled* said so.
 
         Carrying it out raises ``StoppedOnClashes``, or ``OSError`` when the

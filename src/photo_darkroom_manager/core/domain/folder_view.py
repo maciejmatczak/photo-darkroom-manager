@@ -2,8 +2,8 @@
 
 Owns what each kind of folder allows (``FolderKind.allows``), how counts of
 what folders hold, the untidy and those waiting to be published too, add up
-the tree, and what a view says of a folder's album and archive folder
-(``AreaFolder``).
+the tree, what is not known in it (``Unread``), and what a view says of a
+folder's album and archive folder (``AreaFolder``).
 
 Promises: a view is immutable; its ``total`` is always its own counts plus
 its children's totals, and ``untidy_total`` its own ``untidy_here`` plus
@@ -14,7 +14,13 @@ its total and are never untidy. A device folder's ``PUBLISH`` holds exports of
 photos already counted, so it adds nothing to the totals above it; its own view
 has its counts. A project folder counts all it holds, and nothing in it is
 untidy. An unrecognised folder has no counts and nothing untidy, and adds
-nothing to its parent. Nothing here reads the disk.
+nothing to its parent.
+
+A folder that could not be listed is unknown, with the reason (``problem``),
+and is never taken for empty: never listed, it has no counts; ``remembering``
+gives back what was known of it, marked. Sums are of what is known, and
+``unread`` of every folder names the folders that keep its numbers from being
+certain. Nothing here reads the disk.
 """
 
 from __future__ import annotations
@@ -24,7 +30,7 @@ from enum import Enum, StrEnum
 
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 
-__all__ = ["Action", "AreaFolder", "Counts", "FolderKind", "FolderView"]
+__all__ = ["Action", "AreaFolder", "Counts", "FolderKind", "FolderView", "Unread"]
 
 
 class Action(StrEnum):
@@ -116,6 +122,19 @@ class Counts:
 
 
 @dataclass(frozen=True)
+class Unread:
+    """A folder that could not be read.
+
+    Args:
+        path: The folder.
+        reason: Why, in plain words.
+    """
+
+    path: DarkroomPath
+    reason: str
+
+
+@dataclass(frozen=True)
 class AreaFolder:
     """Whether something of the darkroom has a folder in the showroom or the
     archive.
@@ -141,9 +160,9 @@ class FolderView:
         path: The folder's id in the darkroom.
         kind: What the folder is; ``kind.allows`` says what can be done.
         here: What is directly in it, for a project folder all it holds;
-            ``None`` when unrecognised.
+            ``None`` when unrecognised, or not known.
         total: What is in it and below, ``PUBLISH`` folders below left out;
-            ``None`` when unrecognised.
+            ``None`` when unrecognised, or not known.
         untidy_here: Photos and videos directly in it that are not where
             they belong.
         untidy_total: Such photos and videos in it and below.
@@ -155,6 +174,12 @@ class FolderView:
         album: Of a batch, its album in the showroom; else ``None``.
         archive_folder: Of a batch or a device's folder, its folder in the
             archive; else ``None``. Only the known darkroom tells either.
+        problem: Why this folder could not be read; ``None``: it could.
+        unread: The folders that could not be read and that its numbers are
+            of: itself, those below, or one above that it is remembered
+            under; empty when all is known.
+        batch: In a device's view (``device_view``), the batch that a folder
+            stands for, with the folders directly in it; else ``None``.
     """
 
     path: DarkroomPath
@@ -168,6 +193,9 @@ class FolderView:
     child_count: int = 0
     album: AreaFolder | None = None
     archive_folder: AreaFolder | None = None
+    problem: str | None = None
+    unread: tuple[Unread, ...] = ()
+    batch: FolderView | None = None
 
     @classmethod
     def of(
@@ -178,8 +206,10 @@ class FolderView:
         *,
         untidy_here: int = 0,
         children: tuple[FolderView, ...] = (),
+        problem: str | None = None,
     ) -> FolderView:
-        """A view of *path* whose sums are worked out from *children*."""
+        """A view of *path* whose sums are worked out from *children*; with a
+        *problem* it is a folder that could not be read."""
         total = here
         if total is not None:
             for child in children:
@@ -190,6 +220,10 @@ class FolderView:
             to_publish = here.files
         else:
             to_publish = sum(c.to_publish for c in children)
+        if problem is None:
+            unread = tuple(dict.fromkeys(u for c in children for u in c.unread))
+        else:
+            unread = (Unread(path, problem),)
         return cls(
             path,
             kind,
@@ -200,6 +234,8 @@ class FolderView:
             to_publish,
             children,
             len(children),
+            problem=problem,
+            unread=unread,
         )
 
     @property
@@ -213,6 +249,51 @@ class FolderView:
         if depth <= 0:
             return replace(self, children=())
         return replace(self, children=tuple(c.cut(depth - 1) for c in self.children))
+
+    def remembering(self, before: FolderView | None) -> FolderView:
+        """This tree, with what *before* knew of every folder in it that could
+        not be read now: all of that stays, marked with the reason. Of a folder
+        that *before* did not know, nothing is known."""
+        if before is None or self is before or not self.unread:
+            return self
+        if self.problem is not None and self.here is None:
+            if before.kind is not self.kind or before.here is None:
+                return self
+            return before._marked(self.path, self.problem)
+        old = {child.path: child for child in before.children}
+        children = tuple(c.remembering(old.get(c.path)) for c in self.children)
+        if all(
+            new is child for new, child in zip(children, self.children, strict=True)
+        ):
+            return self
+        return FolderView.of(
+            self.path,
+            self.kind,
+            self.here,
+            untidy_here=self.untidy_here,
+            children=children,
+            problem=self.problem,
+        )
+
+    def _marked(self, path: DarkroomPath, problem: str) -> FolderView:
+        unread = (Unread(path, problem),)
+        return replace(
+            self,
+            problem=problem,
+            unread=unread,
+            children=tuple(c._below(unread) for c in self.children),
+        )
+
+    def _below(self, unread: tuple[Unread, ...]) -> FolderView:
+        """This folder as remembered below one that could not be read."""
+        if self.here is None:  # unrecognised, or never known itself
+            return self
+        return replace(
+            self,
+            problem=None,
+            unread=unread,
+            children=tuple(c._below(unread) for c in self.children),
+        )
 
     def replaced(self, part: FolderView) -> FolderView:
         """This tree with *part* swapped in at its path, sums worked out again.
@@ -243,4 +324,5 @@ class FolderView:
             self.here,
             untidy_here=self.untidy_here,
             children=tuple(children),
+            problem=self.problem,
         )

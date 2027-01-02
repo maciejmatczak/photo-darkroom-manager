@@ -1,7 +1,9 @@
 """Contract: app/command-line commands, output, errors and exit codes."""
 
+import errno
 import io
 import json
+import os
 import signal
 import stat
 import sys
@@ -1043,3 +1045,23 @@ def test_a_new_batch_without_a_device_is_for_the_main_one(cli: Cli) -> None:
     assert cli("new-batch", "--date", "2027-01").code == 0
     made = cli.roots.darkroom / "2027" / "2027-01"
     assert [p.name for p in made.iterdir()] == ["Phone"]
+
+
+def test_inspect_says_what_cannot_be_read(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    camera = cli.folder("a.jpg")
+    scandir = os.scandir
+
+    def refusing(path="."):
+        if isinstance(path, str | os.PathLike) and Path(path) == camera:
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        return scandir(path)
+
+    monkeypatch.setattr(os, "scandir", refusing)
+
+    result = _ok(cli("--json", "inspect", f"id:{CAMERA}"))["result"]
+    assert (result["total"], result["problem"]) == (None, "no permission")
+    refused = cli("--json", "publish", f"id:{CAMERA}")
+    assert refused.code == 3
+    assert "cannot be read: no permission" in refused.out

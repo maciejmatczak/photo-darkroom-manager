@@ -2,7 +2,8 @@
 
 Seeing what the darkroom holds and what waits. It changes nothing. Modules:
 `application/overview.py` reads, `application/known_darkroom.py` keeps what was
-read, and `application/showroom_and_archive.py` looks in the other areas.
+read, `domain/device_view.py` says what one device sees of it, and
+`application/showroom_and_archive.py` looks in the other areas.
 
 ## Steps
 
@@ -11,7 +12,8 @@ read, and `application/showroom_and_archive.py` looks in the other areas.
 3. Count its photos, videos, sidecars and other files, and how many of them are
    untidy.
 4. Add the numbers up the tree.
-5. Show it, with [what each folder allows](../knowledge.md#the-folder-tree).
+5. Show it, with [what each folder allows](../knowledge.md#the-folder-tree),
+   all of it or [one device's view](../knowledge.md#one-devices-view).
 
 Later, and on the side: does each batch have an album, and does the archive
 have anything of it, and of each of its devices? The answers are part of the
@@ -39,6 +41,13 @@ tree.
   folders to read again, and the tree swaps them in (`FolderView.replaced`).
   A view cut to a few levels (`FolderView.cut`) keeps the sums of all below.
   A client never adds up, so the rule for sums stays in the core.
+- **A device's view is made from the kept tree**, so changing the device reads
+  no disk, and it is made in the core, so every frontend hides the same.
+- **Unknown is not empty.** A folder that
+  [cannot be read](../knowledge.md#what-cannot-be-read) says why. An empty one
+  would invite the user to think its photos are gone or done with. One bad
+  folder leaves the other numbers readable, and a drive that sleeps changed
+  nothing, so what was known stays.
 - **A folder that breaks the layout is shown, but not looked into.** The user
   sees that something is off and can open it.
 - **A project folder is one entry**, with the counts of all it holds. The

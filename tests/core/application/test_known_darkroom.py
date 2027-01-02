@@ -1075,3 +1075,104 @@ def test_a_look_refused_keeps_the_answers(areas: Areas) -> None:
     settled(areas.known)
 
     assert areas.album() == NO
+
+
+# One device's view.
+
+
+def test_a_device_sees_its_folder_and_which_devices_there_are(
+    reads: Reads, overview: Overview
+) -> None:
+    known = KnownDarkroom(
+        reads,
+        check=lambda: None,
+        actions=lambda: overview.actions,
+        devices=lambda: ("Drone",),
+    )
+    known.read()
+
+    view = known.known(device="camera")
+
+    assert view.tree is not None
+    (year,) = view.tree.children
+    assert [c.path for c in year.children] == [CAMERA]
+    assert year.children[0].batch is not None
+    assert year.children[0].batch.archive_folder is not None
+    assert view.devices == ("Drone", "Camera", "Phone")
+    assert (view.found, view.hidden) == (1, 0)
+
+    nobody = known.known(device="Drone")
+    assert nobody.tree is not None
+    assert nobody.tree.children == ()
+    assert (nobody.found, nobody.hidden) == (0, 1)
+    assert nobody.devices == view.devices
+
+    alone = known.known(device="Camera", depth=0).tree
+    assert alone is not None
+    assert alone.children == ()
+    with pytest.raises(NoSuchFolder):
+        known.known(PHONE, "Camera")
+
+
+def test_without_a_device_nothing_is_counted(known: KnownDarkroom) -> None:
+    known.read()
+    view = known.known()
+    assert (view.found, view.hidden) == (0, 0)
+    assert view.devices == ("Camera", "Phone")
+
+
+# Folders that cannot be read any more.
+
+
+def test_what_was_known_stays_marked_until_it_can_be_read_again(
+    known: KnownDarkroom, root: Path, unlistable: set[Path]
+) -> None:
+    known.read()
+    before = known.known()
+    assert before.tree is not None
+    unlistable.add(root / WALK)
+
+    known.read()
+    marked = known.known()
+
+    walk = folder_at(known, WALK)
+    assert walk.problem == "no permission"
+    assert walk.total == _at(before.tree, darkroom_path(WALK)).total
+    assert [c.name for c in walk.children] == ["Camera", "Phone"]
+    assert marked.version > before.version
+    known.read()
+    assert known.known().version == marked.version  # nothing new
+
+    unlistable.clear()
+    known.read()
+    assert known.known().tree == before.tree
+
+
+def test_a_folder_swapped_in_remembers_too(
+    known: KnownDarkroom, root: Path, unlistable: set[Path]
+) -> None:
+    known.read()
+    total = folder_at(known, CAMERA.as_posix()).total
+    unlistable.add(root / CAMERA)
+
+    known.update([CAMERA])
+
+    camera = folder_at(known, CAMERA.as_posix())
+    assert (camera.problem, camera.total) == ("no permission", total)
+    assert folder_at(known, "2026").unread == camera.unread
+
+
+def test_a_darkroom_that_cannot_be_read_keeps_everything_and_is_named(
+    known: KnownDarkroom, root: Path, unlistable: set[Path]
+) -> None:
+    known.read()
+    before = known.known()
+    unlistable.add(root)
+
+    known.refresh()
+    after = settled(known)
+
+    assert after.tree == before.tree
+    assert after.problem == (
+        f"the darkroom folder {root} cannot be read: no permission"
+    )

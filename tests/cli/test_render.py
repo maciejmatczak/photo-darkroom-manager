@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path, PurePosixPath
+from typing import Any, cast
 
 import pytest
 
@@ -407,3 +408,41 @@ def test_an_unrecognised_folder_has_no_counts() -> None:
     data = _render.view_data(view, _actions, 0)
     assert data["files"] is None and data["total"] is None
     assert "not counted" in _render.view_text(view, _actions, 0)
+
+
+# Folders that cannot be read.
+
+
+def _unread_tree() -> FolderView:
+    known = FolderView.of(CAMERA, FolderKind.DEVICE, Counts(photos=2, files=2))
+    broken = FolderView.of(
+        WALK / "Phone", FolderKind.DEVICE, None, problem="no permission"
+    )
+    return FolderView.of(WALK, FolderKind.BATCH, Counts(), children=(known, broken))
+
+
+def test_what_is_not_known_is_a_question_mark_with_the_reason() -> None:
+    walk = _unread_tree()
+    broken = walk.children[1]
+
+    alone = _render.view_text(broken, lambda view: frozenset(), depth=1)
+    assert "files here: ?  (cannot be read: no permission)" in alone
+    assert "files total: ?" in alone
+
+    text = _render.view_text(walk, lambda view: frozenset(), depth=1)
+    assert f"  not all known: 1\n  {WALK}/Phone cannot be read: no permission" in text
+    assert "Phone  [device]  ?  (cannot be read: no permission)" in text
+    assert "Camera  [device]  2 photos" in text
+
+
+def test_what_is_not_known_is_null_with_the_reason() -> None:
+    data = _render.view_data(_unread_tree(), lambda view: frozenset(), depth=1)
+
+    camera, phone = cast("Any", data["children"])
+    assert data["unread"] == [{"id": f"{WALK}/Phone", "reason": "no permission"}]
+    assert cast("Any", data["total"])["photos"] == 2
+    assert "problem" not in data
+    assert "unread" not in camera
+    assert phone["problem"] == "no permission"
+    unknown = ("files", "total", "untidy_here", "untidy_total", "child_count")
+    assert [phone[key] for key in unknown] == [None] * len(unknown)

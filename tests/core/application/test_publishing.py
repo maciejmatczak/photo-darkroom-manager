@@ -28,6 +28,7 @@ from photo_darkroom_manager.core.domain.settings import (
     AreaUnreachable,
 )
 from photo_darkroom_manager.core.domain.showroom import Showroom
+from photo_darkroom_manager.core.domain.unreadable import Unreadable
 from photo_darkroom_manager.core.filesystem.content import ComparisonStopped
 
 from .conftest import Areas, FakeRunLog, FakeTransfer, every_file, write
@@ -442,3 +443,28 @@ def test_the_report_says_how_the_run_ended(
         transfer.fail["a.jpg"] = "NAS gone"
     watch.cancel_after = cancel_after
     assert _run(publishing, watch).outcome is outcome
+
+
+@pytest.mark.parametrize("closed", ["", "Camera", "Camera/publish"])
+def test_a_folder_that_cannot_be_listed_is_never_published_as_empty(
+    publishing: Publishing, areas: Areas, unlistable: set[Path], closed: str
+) -> None:
+    # Spelled in another case, so PUBLISH is only found by listing the device.
+    write(areas.darkroom / CAMERA / "publish" / "a.jpg")
+    unlistable.add(areas.darkroom / CAMERA.parent / closed)
+
+    # The batch alone need not be listed for one device's folder.
+    for path in (CAMERA, CAMERA.parent) if closed else (CAMERA.parent,):
+        with pytest.raises(Unreadable, match="cannot be read: no permission"):
+            _preview(publishing, path)
+
+
+def test_one_locked_device_folder_stops_the_batch(
+    publishing: Publishing, areas: Areas, locked
+) -> None:
+    write(areas.darkroom / CAMERA / "publish" / "a.jpg")
+    write(areas.darkroom / CAMERA.parent / "Phone" / "PUBLISH" / "b.jpg")
+    locked(areas.darkroom / CAMERA, 0o300)  # entered, but not listed
+
+    with pytest.raises(Unreadable, match="Camera cannot be read"):
+        _preview(publishing, CAMERA.parent)

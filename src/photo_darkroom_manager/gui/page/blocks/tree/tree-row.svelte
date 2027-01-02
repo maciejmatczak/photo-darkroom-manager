@@ -9,7 +9,13 @@
   import { AREAS } from "$blocks/area/areas";
   import { Icon, type IconName } from "$blocks/icon";
   import { rowButtons, type Slot } from "$tree/buttons";
-  import { looseWords, whyNotRecognised } from "$tree/folders";
+  import {
+    batchOf,
+    looseWords,
+    shownName,
+    unreadWords,
+    whyNotRecognised,
+  } from "$tree/folders";
   import type { FolderKind } from "$server/types";
   import type { Row } from "$tree/rows";
   import type { Acting } from "$actions/acting";
@@ -36,9 +42,8 @@
   } = $props();
 
   const folder = $derived(row.folder);
-  const batch = $derived(
-    folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined),
-  );
+  const batch = $derived(batchOf(folder));
+  const name = $derived(shownName(folder));
   const buttons = $derived(rowButtons(folder, lock));
 
   const KIND_ICONS: Record<FolderKind, IconName> = {
@@ -118,7 +123,7 @@
         !folder.children.length && "invisible",
       ]}
       aria-expanded={row.open}
-      aria-label="Folders in {folder.name}"
+      aria-label="Folders in {name}"
       onclick={() => onToggle(row)}
     >
       <Icon
@@ -143,19 +148,20 @@
         data-name
         onclick={(event) => onOpenBatch(batch.path, event.currentTarget)}
       >
-        {folder.name}
+        {name}
       </button>
     {:else}
-      <span class="min-w-0 font-bold wrap-anywhere">{folder.name}</span>
+      <span class="min-w-0 font-bold wrap-anywhere">{name}</span>
     {/if}
   </div>
   <div
     class="text-foreground grid grid-cols-[1.2fr_1fr_1fr] content-center
       gap-x-1.5 gap-y-0.5 px-2.5 py-1 text-[15px] tabular-nums max-mid:col-span-2"
   >
-    {#if folder.total}
+    {#if folder.total || folder.problem}
       <TreeCounts
         total={folder.total}
+        unread={unreadWords(folder)}
         biggest={batch ? biggestBatch : undefined}
       />
     {/if}
