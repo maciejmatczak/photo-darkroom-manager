@@ -40,11 +40,7 @@ from photo_darkroom_manager.core.domain.command_template import (
 )
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.refusal import Refusal
-from photo_darkroom_manager.core.domain.runs import (
-    RunGoingOn,
-    exclusive,
-    run_going_on,
-)
+from photo_darkroom_manager.core.domain.runs import exclusive
 from photo_darkroom_manager.core.domain.settings import (
     AREAS,
     AreasOverlap,
@@ -347,10 +343,6 @@ class SettingUp:
                 log.info("settings_stored")
         # What the file held wrong is gone now.
         return SavedSettings(settings, self.check(settings).warnings, kept_copy)
-
-    def run_going_on(self) -> RunGoingOn | None:
-        """The run that holds the lock, if one does; asking changes nothing."""
-        return run_going_on(self.run_lock)
 
     def _add_what_the_file_holds_wrong(
         self,

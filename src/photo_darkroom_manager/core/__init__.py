@@ -1,28 +1,29 @@
 """The core's front door: what a client imports, and nothing else.
 
-A client (``cli``, ``gui``) builds the core and calls its services::
+A client (``cli``, ``gui``) builds the core, asks it, and gives it changes::
 
     setup = open_setup()
     if setup.state().ready:  # else show state().problems
         core = build_core(setup.current(), setup)
-        preview = core.tidying.prepare(path)
+        change = Tidy(path)
+        preview = core.preview(change)
         # ask the user here, if preview.needs_confirmation
-        report = core.tidying.run(
-            path, preview.fingerprint, StopOrSkip.SKIP, watch
-        )
+        job = core.start_job(change, preview.fingerprint, OnClash.SKIP)
+        job = core.jobs.wait(job.id)  # job.report, or job.error
 
 One rule for clients: ask the user when a preview's ``needs_confirmation``
 says so, unless the user said yes in advance (a ``--yes`` flag); never
-decide alone that no question is needed. The preview's fingerprint is all
-that must cross to ``run``, even between two processes (``--confirm``).
+decide alone that no question is needed. The change and the preview's
+fingerprint are all that must cross to ``start_job``, even between two
+processes (``--confirm``).
 
 Promises: changing runs never overlap, across processes: a second one is
 refused with ``RunInProgress``. Every refusal inherits ``Refusal`` and is
-raised before anything changes; catch it once to show any refusal.
+raised, or ends a job, before anything changes; catch it once to show any
+refusal.
 
-What is not here is not the client's: the domain services, the plans, the
-ports other than ``RunWatch`` (which the client implements), the
-adapters and the filesystem layer.
+What is not here is not the client's: the use cases that change things, the
+domain services, the plans, the ports, the adapters and the filesystem layer.
 """
 
 from photo_darkroom_manager.core.application.archiving import (
@@ -30,6 +31,13 @@ from photo_darkroom_manager.core.application.archiving import (
     ArchiveClash,
     ArchivePreview,
     ArchiveReport,
+)
+from photo_darkroom_manager.core.application.jobs import (
+    Job,
+    JobOutcome,
+    Jobs,
+    JobsClosed,
+    Phase,
 )
 from photo_darkroom_manager.core.application.opening import (
     NoAreaFolder,
@@ -74,6 +82,7 @@ from photo_darkroom_manager.core.application.whereabouts import (
 from photo_darkroom_manager.core.compose import (
     Core,
     build_core,
+    open_jobs,
     open_setup,
 )
 from photo_darkroom_manager.core.compose.logging import (
@@ -85,6 +94,16 @@ from photo_darkroom_manager.core.domain.batch import (
     InvalidName,
     NameChange,
     NamePart,
+)
+from photo_darkroom_manager.core.domain.changes import (
+    AddDevices,
+    AnswerNotAllowed,
+    Archive,
+    Change,
+    NewBatch,
+    Publish,
+    Rename,
+    Tidy,
 )
 from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
@@ -125,13 +144,12 @@ from photo_darkroom_manager.core.domain.refusal import (
 from photo_darkroom_manager.core.domain.runs import (
     Failure,
     LeftAlone,
+    OnClash,
     Outcome,
     PlanChanged,
     RunGoingOn,
     RunInProgress,
-    StopOrSkip,
     StoppedOnClashes,
-    StopSkipOrReplace,
 )
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
@@ -154,16 +172,16 @@ from photo_darkroom_manager.core.filesystem.content import (
 from photo_darkroom_manager.core.ports.external_apps import (
     AppFailed,
 )
-from photo_darkroom_manager.core.ports.file_transfer import (
-    RunWatch,
-)
 from photo_darkroom_manager.core.ports.settings_store import (
     SettingsUnreadable,
 )
 
 __all__ = [
     "Action",
+    "AddDevices",
+    "AnswerNotAllowed",
     "AppFailed",
+    "Archive",
     "ArchiveBlocker",
     "ArchiveClash",
     "ArchivePreview",
@@ -175,6 +193,7 @@ __all__ = [
     "Batch",
     "BatchDate",
     "BatchWhereabouts",
+    "Change",
     "CommandTemplate",
     "DeviceNames",
     "Core",
@@ -187,11 +206,16 @@ __all__ = [
     "FolderKind",
     "FolderView",
     "InvalidName",
+    "Job",
+    "JobOutcome",
+    "Jobs",
+    "JobsClosed",
     "LeftAlone",
     "MediaKind",
     "NOT_SET_UP",
     "NameChange",
     "NamePart",
+    "NewBatch",
     "LinkedOutside",
     "NameTaken",
     "NoAreaFolder",
@@ -206,17 +230,20 @@ __all__ = [
     "NotADeviceFolder",
     "NotConfigured",
     "NotReady",
+    "OnClash",
     "Outcome",
+    "Phase",
     "PlanChanged",
+    "Publish",
     "PublishClash",
     "PublishPreview",
     "PublishReport",
     "Refusal",
+    "Rename",
     "RenamePreview",
     "RenameReport",
     "RunGoingOn",
     "RunInProgress",
-    "RunWatch",
     "SavedSettings",
     "Setting",
     "SettingTexts",
@@ -229,12 +256,11 @@ __all__ = [
     "SettingsUnreadable",
     "SetupState",
     "SizeAndDate",
-    "StopOrSkip",
     "StoppedOnClashes",
-    "StopSkipOrReplace",
     "TakenTarget",
     "TemplateBroken",
     "TextsChecked",
+    "Tidy",
     "TidyClash",
     "TidyPreview",
     "TidyReport",
@@ -243,6 +269,7 @@ __all__ = [
     "configure_logging",
     "darkroom_path",
     "folder_from_text",
+    "open_jobs",
     "open_setup",
     "title_of",
 ]

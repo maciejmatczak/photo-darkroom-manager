@@ -1,47 +1,48 @@
 """Whole workflows through the front door, on real folders.
 
 Each test builds a core over a temporary darkroom, showroom and archive and
-calls the use cases the way a client does: prepare, then run what the
-preview's fingerprint names. They cover what spans several use cases: the
+asks it the way a client does: preview a change, then carry out as a job what
+the preview's fingerprint names. They cover what spans several use cases: the
 same batch published and archived under each device, a rename that leaves
 the other areas alone, and a tidy that keeps ``PUBLISH``.
 """
 
 import os
 import unicodedata
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
 import pytest
 
+from core.conftest import carry_out
 from photo_darkroom_manager.core import (
+    AddDevices,
+    Archive,
     ArchiveReport,
     BatchDate,
+    Change,
     Core,
     Counts,
     DarkroomPath,
+    DeviceNames,
+    Fingerprint,
+    JobOutcome,
     NameChange,
+    NewBatch,
+    OnClash,
+    PlanChanged,
+    Publish,
+    Rename,
+    RunInProgress,
     Settings,
-    StopOrSkip,
-    StopSkipOrReplace,
+    Tidy,
     build_core,
     darkroom_path,
     open_setup,
 )
-from photo_darkroom_manager.core.ports.file_transfer import RunWatch
-
-
-class _Quiet:
-    """A ``RunWatch`` that wants nothing and never stops."""
-
-    def progress(self, done: int, total: int, current: Path | None) -> None:
-        pass
-
-    def cancelled(self) -> bool:
-        return False
-
-
-QUIET: RunWatch = _Quiet()
+from photo_darkroom_manager.core.domain.runs import RunWatch
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 
 @pytest.fixture
@@ -67,24 +68,26 @@ def _new_batch(
     core: Core, device: str, date: BatchDate, title: str | None = None
 ) -> DarkroomPath:
     """Start the batch for *device*; return the device's folder."""
-    preview = core.starting_batch.prepare([device], date, title)
-    core.starting_batch.run([device], date, title, preview.fingerprint)
-    return preview.path / device
+    change = NewBatch((device,), date, title)
+    return carry_out(core, change).path / device
 
 
 def _tidy(core: Core, path):
-    preview = core.tidying.prepare(path)
-    return core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, QUIET)
+    return carry_out(core, Tidy(path))
 
 
 def _publish(core: Core, path):
-    preview = core.publishing.prepare(path)
-    return core.publishing.run(path, preview.fingerprint, StopSkipOrReplace.STOP, QUIET)
+    return carry_out(core, Publish(path))
 
 
 def _archive(core: Core, path) -> ArchiveReport:
-    preview = core.archiving.prepare(path)
-    return core.archiving.run(path, preview.fingerprint, StopOrSkip.STOP, QUIET)
+    return carry_out(core, Archive(path))
+
+
+def _tidy_watched(core: Core, path, watch: RunWatch):
+    """A tidy that *watch* follows itself, to stop after a certain file."""
+    planned = core.planner(Tidy(path), lambda: False)
+    return planned.do(OnClash.STOP, watch)
 
 
 def test_a_new_batch_is_seen_from_the_darkroom_down(core: Core, areas: Settings):
@@ -140,7 +143,7 @@ def test_the_untidy_count_is_what_tidy_would_move_or_clash(core: Core, areas: Se
     for view in views:
         views.extend(view.children)
     for view in views:
-        preview = core.tidying.prepare(view.path)
+        preview = core.preview(Tidy(view.path))
         waiting = preview.photos + preview.videos + len(preview.clashes)
         assert view.untidy_total == waiting, view.path
     # live.heic and live.mov are two; shot and loose are one each.
@@ -156,12 +159,12 @@ def test_devices_share_an_album_and_archive_apart(core: Core, areas: Settings):
         (folder / "PHOTOS" / "nested").mkdir(parents=True)
         (folder / "PHOTOS" / "nested" / "original.raw").write_bytes(b"raw")
 
-        assert core.publishing.prepare(batch).showroom_path == album
+        assert core.preview(Publish(batch)).showroom_path == album
         _publish(core, batch)
 
         nested = batch / "PHOTOS" / "nested"
         kept = areas.archive / "2026" / "2026-10 Walk" / device / "PHOTOS" / "nested"
-        assert core.archiving.prepare(nested).archive_path == kept
+        assert core.preview(Archive(nested)).archive_path == kept
         _archive(core, nested)
         assert (kept / "original.raw").read_bytes() == b"raw"
     assert sorted(p.name for p in album.iterdir()) == ["Camera.jpg", "Phone.jpg"]
@@ -190,8 +193,8 @@ def test_the_same_name_from_two_devices_is_a_clash(core: Core, areas: Settings):
         batch = _new_batch(core, device, BatchDate(2026, 10), "Walk")
         ours = areas.darkroom / batch / "PUBLISH" / "IMG_1.jpg"
         ours.write_bytes(device.encode())
-        preview = core.publishing.prepare(batch)
-        core.publishing.run(batch, preview.fingerprint, StopSkipOrReplace.SKIP, QUIET)
+        preview = core.preview(Publish(batch))
+        carry_out(core, Publish(batch), OnClash.SKIP)
     shown = areas.showroom / "2026" / "2026-10 Walk" / "IMG_1.jpg"
     assert [c.taken_by for c in preview.clashes] == [shown]
     assert shown.read_bytes() == b"Camera"
@@ -215,8 +218,7 @@ def test_a_rename_leaves_the_archive_and_showroom_at_the_old_name(
     for root in (areas.archive, areas.showroom):
         (root / "2026" / "2026-10" / "Camera").mkdir(parents=True)
     change = NameChange(title="Walk")
-    preview = core.renaming.prepare(batch, change)
-    core.renaming.run(batch, change, preview.fingerprint)
+    carry_out(core, Rename(batch, change))
     assert (areas.darkroom / "2026/2026-10 Walk/Camera").is_dir()
     for root in (areas.archive, areas.showroom):
         assert (root / "2026/2026-10/Camera").is_dir()
@@ -244,16 +246,16 @@ def test_tidying_loose_media_keeps_publish(core: Core, areas: Settings):
 
 def test_one_event_with_two_devices_from_start_to_archive(core: Core, areas: Settings):
     devices, date = ("Camera", "Phone"), BatchDate(2026, 10)
-    started = core.starting_batch.prepare(devices, date)
-    core.starting_batch.run(devices, date, None, started.fingerprint)
+    started = core.preview(NewBatch(devices, date))
+    carry_out(core, NewBatch(devices, date))
     for device in devices:
         folder = areas.darkroom / started.path / device
         (folder / "IMG_1.jpg").write_bytes(device.encode())
         (folder / "PUBLISH" / f"{device}.jpg").write_bytes(b"edited " + device.encode())
 
     change = NameChange(title="Walk")
-    renamed = core.renaming.prepare(started.path, change)
-    core.renaming.run(started.path, change, renamed.fingerprint)
+    renamed = core.preview(Rename(started.path, change))
+    carry_out(core, Rename(started.path, change))
     walk = renamed.new_path
     assert renamed.devices == devices
     assert sorted(p.name for p in (areas.darkroom / "2026").iterdir()) == [
@@ -375,23 +377,23 @@ def test_tidying_a_messy_batch_loses_and_overwrites_nothing(
     core: Core, areas: Settings
 ):
     path, folder = _messy_batch(core, areas)
-    preview = core.tidying.prepare(path)
+    preview = core.preview(Tidy(path))
     assert (preview.photos, preview.videos, preview.files) == (8, 2, len(MOVING))
     assert preview.clashes == preview.left_alone == ()
     report = _tidy(core, path)
     assert (report.photos_moved, report.videos_moved) == (8, 2)
     assert (report.files_moved, report.failed) == (len(MOVING), ())
     assert _contents(folder) == EVERYTHING_TIDIED
-    assert core.tidying.prepare(path).files == 0
+    assert core.preview(Tidy(path)).files == 0
 
 
 def test_clashes_keep_every_file_as_it_was(core: Core, areas: Settings):
     taken = ("PHOTOS/A.raf.dop", "VIDEOS/live.mov.xmp", "PHOTOS/wrong.jpg")
     path, folder = _messy_batch(core, areas, (*MESSY, *taken))
     before = _contents(folder)
-    preview = core.tidying.prepare(path)
+    preview = core.preview(Tidy(path))
     assert len(preview.clashes) == 3
-    report = core.tidying.run(path, preview.fingerprint, StopOrSkip.SKIP, QUIET)
+    report = carry_out(core, Tidy(path), OnClash.SKIP)
     assert (report.skipped, report.failed) == (3, ())
     after = _contents(folder)
     assert sorted(after.values()) == sorted(before.values())
@@ -407,8 +409,7 @@ def test_stopped_after_any_file_the_next_tidy_brings_all_together(
     core: Core, areas: Settings, files: int
 ):
     path, folder = _messy_batch(core, areas)
-    preview = core.tidying.prepare(path)
-    core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, _StopAfter(files))
+    _tidy_watched(core, path, _StopAfter(files))
     _tidy(core, path)
     assert _contents(folder) == EVERYTHING_TIDIED
 
@@ -445,7 +446,7 @@ def test_the_untidy_count_is_what_tidy_would_move_or_clash_everywhere(
     for view in views:
         views.extend(view.children)
     for view in views:
-        preview = core.tidying.prepare(view.path)
+        preview = core.preview(Tidy(view.path))
         waiting = preview.photos + preview.videos + len(preview.clashes)
         assert view.untidy_total == waiting, view.path
 
@@ -470,7 +471,86 @@ def test_a_misplaced_namesake_never_takes_an_arriving_sidecar(
     core: Core, areas: Settings, there, arriving, together, files: int
 ):
     path, folder = _messy_batch(core, areas, (there, *arriving))
-    preview = core.tidying.prepare(path)
-    core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, _StopAfter(files))
+    _tidy_watched(core, path, _StopAfter(files))
     _tidy(core, path)
     assert set(_contents(folder)) == together
+
+
+def _walk_to_change(core: Core, areas: Settings) -> dict[str, Change]:
+    """One change of each kind, on a batch that each would change."""
+    folder = _new_batch(core, "Camera", BatchDate(2026, 10), "Walk")
+    (areas.darkroom / folder / "a.jpg").write_bytes(b"a")
+    (areas.darkroom / folder / "PUBLISH" / "b.jpg").write_bytes(b"b")
+    batch = darkroom_path("2026/2026-10 Walk")
+    return {
+        "tidy": Tidy(batch),
+        "publish": Publish(batch),
+        "archive": Archive(batch),
+        "rename": Rename(batch, NameChange(title="Hike")),
+        "new_batch": NewBatch(("Camera",), BatchDate(2027, 1)),
+        "add_devices": AddDevices(batch, ("Phone",)),
+    }
+
+
+def _everything(areas: Settings) -> dict[Path, bytes | None]:
+    return {
+        path: path.read_bytes() if path.is_file() else None
+        for root in (areas.darkroom, areas.showroom, areas.archive)
+        for path in root.rglob("*")
+    }
+
+
+KINDS = ("tidy", "publish", "archive", "rename", "new_batch", "add_devices")
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_change_that_was_not_agreed_to_changes_nothing(
+    core: Core, areas: Settings, kind: str
+):
+    change = _walk_to_change(core, areas)[kind]
+    before = _everything(areas)
+
+    job = core.start_job(change, Fingerprint("000000000000"))
+    job = core.jobs.wait(job.id, timeout=30)
+
+    assert job.outcome is JobOutcome.REFUSED
+    assert isinstance(job.error, PlanChanged)
+    assert _everything(areas) == before
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_no_change_starts_while_another_program_changes_files(
+    core: Core, areas: Settings, tmp_path: Path, kind: str
+):
+    change = _walk_to_change(core, areas)[kind]
+    agreed = core.preview(change).fingerprint
+    before = _everything(areas)
+
+    with (
+        RunLock(tmp_path / "data").held("archive"),
+        pytest.raises(RunInProgress, match="archive"),
+    ):
+        core.start_job(change, agreed)
+
+    assert _everything(areas) == before
+
+
+def test_a_new_device_is_stored_in_the_job_s_turn(
+    areas: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    setup = open_setup(tmp_path / "config", tmp_path / "data")
+    settings = replace(areas, devices=DeviceNames("Camera"))
+    setup.store(settings)
+    core = build_core(settings, setup, tmp_path / "logs", tmp_path / "data")
+    held: list[str | None] = []
+    save = setup.settings_store.save
+
+    def watched(settings: Settings) -> None:
+        going_on = core.jobs.going_on()
+        held.append(going_on.action if going_on else None)
+        save(settings)
+
+    monkeypatch.setattr(setup.settings_store, "save", watched)
+    carry_out(core, NewBatch(("Drone",), BatchDate(2026, 10)))
+
+    assert held == ["new_batch"]

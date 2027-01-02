@@ -11,33 +11,24 @@ from pathlib import Path
 import pytest
 from conftest import PhotoSetup
 
+from core.conftest import carry_out
 from photo_darkroom_manager.core import (
+    Archive,
     Core,
     DarkroomPath,
-    StopOrSkip,
+    OnClash,
+    Publish,
     StoppedOnClashes,
-    StopSkipOrReplace,
+    Tidy,
     darkroom_path,
 )
 from photo_darkroom_manager.core.domain.darkroom import PHOTOS_FOLDER
-from photo_darkroom_manager.core.ports.file_transfer import RunWatch
 
 YEAR = Path("2026")
 TIDY_BASIC = YEAR / "2026-03 tidy basic moves jpg and xmp" / "Camera"
 ARCHIVE_BASIC = YEAR / "2026-03 archive basic success" / "Camera"
 ARCHIVE_CONFLICT = YEAR / "2026-03 archive will fail on conflict" / "Camera"
 PUBLISH_BASIC = YEAR / "2026-03 publish basic success" / "Camera"
-
-
-class _Quiet:
-    def progress(self, done: int, total: int, current: Path | None) -> None:
-        pass
-
-    def cancelled(self) -> bool:
-        return False
-
-
-QUIET: RunWatch = _Quiet()
 
 
 def _path(relative: Path) -> DarkroomPath:
@@ -68,17 +59,14 @@ def _snapshot(setup: PhotoSetup) -> dict[Path, bytes]:
     }
 
 
-def _run(core: Core, name: str, relative: Path, choice=StopOrSkip.STOP):
-    path = _path(relative)
-    service = getattr(core, name)
-    preview = service.prepare(path)
-    return service.run(path, preview.fingerprint, choice, QUIET)
+def _run(core: Core, change: type, relative: Path, on_clash: OnClash = OnClash.STOP):
+    return carry_out(core, change(_path(relative)), on_clash)
 
 
 def test_tidy_keeps_every_file(photo_setup: PhotoSetup) -> None:
     photo_setup.darkroom_has_dir(TIDY_BASIC)
     before = _contents(photo_setup)
-    report = _run(photo_setup.core, "tidying", TIDY_BASIC)
+    report = _run(photo_setup.core, Tidy, TIDY_BASIC)
     assert report.photos_moved > 0
     assert _contents(photo_setup) == before
 
@@ -86,7 +74,7 @@ def test_tidy_keeps_every_file(photo_setup: PhotoSetup) -> None:
 def test_archive_keeps_every_file(photo_setup: PhotoSetup) -> None:
     photo_setup.darkroom_has_dir(ARCHIVE_BASIC)
     before = _contents(photo_setup)
-    report = _run(photo_setup.core, "archiving", ARCHIVE_BASIC)
+    report = _run(photo_setup.core, Archive, ARCHIVE_BASIC)
     assert report.archived > 0
     assert _contents(photo_setup) == before
 
@@ -94,7 +82,7 @@ def test_archive_keeps_every_file(photo_setup: PhotoSetup) -> None:
 def test_publish_keeps_every_file(photo_setup: PhotoSetup) -> None:
     photo_setup.darkroom_has_dir(PUBLISH_BASIC)
     before = _contents(photo_setup)
-    report = _run(photo_setup.core, "publishing", PUBLISH_BASIC, StopSkipOrReplace.STOP)
+    report = _run(photo_setup.core, Publish, PUBLISH_BASIC, OnClash.STOP)
     assert report.published > 0
     assert _contents(photo_setup) == before
 
@@ -104,7 +92,7 @@ def test_archive_subfolder_leaves_rest_of_batch(photo_setup: PhotoSetup) -> None
     photos = camera / PHOTOS_FOLDER
     others = {p for p in camera.rglob("*") if p.is_file() and photos not in p.parents}
     assert others
-    _run(photo_setup.core, "archiving", ARCHIVE_BASIC / PHOTOS_FOLDER)
+    _run(photo_setup.core, Archive, ARCHIVE_BASIC / PHOTOS_FOLDER)
     assert not photos.exists() or not any(photos.rglob("*.*"))
     assert all(p.is_file() for p in others)
 
@@ -112,23 +100,23 @@ def test_archive_subfolder_leaves_rest_of_batch(photo_setup: PhotoSetup) -> None
 def test_clashes_when_stopping_leave_disk_unchanged(photo_setup: PhotoSetup) -> None:
     photo_setup.darkroom_has_dir(ARCHIVE_CONFLICT)
     before = _snapshot(photo_setup)
-    preview = photo_setup.core.archiving.prepare(_path(ARCHIVE_CONFLICT))
+    preview = photo_setup.core.preview(Archive(_path(ARCHIVE_CONFLICT)))
     assert preview.clashes
     with pytest.raises(StoppedOnClashes):
-        _run(photo_setup.core, "archiving", ARCHIVE_CONFLICT)
+        _run(photo_setup.core, Archive, ARCHIVE_CONFLICT)
     assert _snapshot(photo_setup) == before
 
 
 def test_each_report_names_the_folders_to_read_again(photo_setup: PhotoSetup) -> None:
     """A successful file action says which folder of the darkroom changed."""
     cases = [
-        ("tidying", TIDY_BASIC),
-        ("archiving", ARCHIVE_BASIC),
-        ("publishing", PUBLISH_BASIC),
+        (Tidy, TIDY_BASIC),
+        (Archive, ARCHIVE_BASIC),
+        (Publish, PUBLISH_BASIC),
     ]
-    for name, relative in cases:
+    for change, relative in cases:
         photo_setup.darkroom_has_dir(relative)
-        report = _run(photo_setup.core, name, relative)
+        report = _run(photo_setup.core, change, relative)
         assert report.changed, relative
         for changed in report.changed:
             below = changed.as_posix()

@@ -4,7 +4,7 @@ The parts between the core and the screen, and the one job of each.
 
 | Part | Its job | Must not |
 | --- | --- | --- |
-| `server/current_run.py` | Runs a changing use case on its own thread; remembers its progress, the stop request and the result | Decide whether a run may start |
+| `server/followed_run.py` | Remembers which job the page follows, until dismissed | Keep progress or results of its own |
 | The rest of `server/` | Translates a request into a core call, and the answer into JSON | Decide anything about photos |
 | The page, `gui/page/` | Draws the screens; remembers open folders, device, filter and search | Build paths, or judge what is allowed |
 | The window, `gui/window.py` | Starts the server, shows the page, stops the server on closing | Do anything else |
@@ -29,22 +29,14 @@ The parts between the core and the screen, and the one job of each.
 
 ## Why a server of its own
 
-The core reports progress and returns the result, and keeps neither. The command
-line needs no more: it waits, prints and ends. A page can reload and ask again,
-so something must remember. That is `CurrentRun`, and it holds the only copy.
+A page cannot call Python, so something must translate. A run, with its
+progress, stop and result, is the core's
+([following and stopping](../changing-files.md#following-and-stopping)), for
+every frontend alike. The server adds only which run the page follows, so that
+a page that reloads can ask again.
 
-| Question about a run | Who knows |
-| --- | --- |
-| Is one going on? May another start? | The core, through its [run lock](../changing-files.md#one-run-at-a-time), for every process |
-| How far is it? Should it stop? What was the result? | `CurrentRun` |
-
-It is not in the core, which cannot see who asks, nor in `gui/`, as it knows
-nothing about a window. Should a background program ever be wanted, it is this
-server started on its own.
-
-This is how it is built now. It goes against
-[core or frontend](../architecture.md#core-or-frontend), and moves into the core
-with [one long-lived core](../../plans/long-lived-core.md).
+It is not in `gui/`, as it knows nothing about a window. Should a background
+program ever be wanted, it is this server started on its own.
 
 ## Where things are
 

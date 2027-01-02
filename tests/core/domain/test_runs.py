@@ -13,8 +13,6 @@ from photo_darkroom_manager.core.domain.runs import (
     Outcome,
     PlanChanged,
     RunInProgress,
-    StopOrSkip,
-    StopSkipOrReplace,
     exclusive,
     outcome_of,
 )
@@ -24,11 +22,6 @@ from photo_darkroom_manager.core.domain.settings import (
     NotReady,
 )
 from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
-
-
-def test_only_publish_choices_can_replace() -> None:
-    assert {c.name for c in StopOrSkip} == {"STOP", "SKIP"}
-    assert StopSkipOrReplace.REPLACE.name == "REPLACE"
 
 
 def test_plan_changed_names_the_folder() -> None:

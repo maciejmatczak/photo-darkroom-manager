@@ -1,8 +1,7 @@
 # Overview
 
 Seeing what the darkroom holds and what waits. It changes nothing. Modules:
-`application/overview.py`, `application/whereabouts.py` and
-`application/run_status.py`.
+`application/overview.py` and `application/whereabouts.py`.
 
 ## Steps
 

@@ -14,7 +14,7 @@ Under `src/photo_darkroom_manager/`:
 | `server/` | The local API between the page and the core |
 | `core/` | The front door, `__init__.py`: all that a frontend may import |
 | `core/compose/` | The composition root, and the app log's setup |
-| `core/application/` | One service per use case (tidying, publishing, ...) |
+| `core/application/` | One service per use case (tidying, ...), and the jobs |
 | `core/adapters/` | The ports, each implemented with one technology |
 | `core/ports/` | What the core asks of the outside world, as interfaces |
 | `core/domain/` | The darkroom's rules: layout, names, recipes, settings |
@@ -109,20 +109,12 @@ A client imports from `photo_darkroom_manager.core` and nothing deeper:
 
 ```python
 from photo_darkroom_manager.core import (
-    StopOrSkip,
+    OnClash,
+    Tidy,
     build_core,
     darkroom_path,
     open_setup,
 )
-
-
-class Watch:  # a RunWatch, written by the client
-    def progress(self, done, total, current):
-        print(f"{done}/{total}")
-
-    def cancelled(self):
-        return False
-
 
 setup = open_setup()
 state = setup.state()
@@ -131,12 +123,11 @@ if not state.ready:
     raise SystemExit("not set up")
 core = build_core(setup.current(), setup)
 
-path = darkroom_path("2026/2026-10 Walk/Camera")
-preview = core.tidying.prepare(path)
+change = Tidy(darkroom_path("2026/2026-10 Walk/Camera"))
+preview = core.preview(change)
 if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
-    report = core.tidying.run(
-        path, preview.fingerprint, StopOrSkip.SKIP, Watch()
-    )
+    job = core.start_job(change, preview.fingerprint, OnClash.SKIP)
+    job = core.jobs.wait(job.id)  # job.report, or job.error
 ```
 
 **The one rule for clients:** ask the user when a preview's
@@ -147,8 +138,9 @@ A client may type a folder in any letter case: each use case first spells the
 path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
 `core.opening`'s answers carry that spelling. Show those, not the typed one.
 
-The services are listed in [the use cases](README.md#use-cases), and how
-`prepare` and `run` work is in [changing-files.md](changing-files.md).
+The use cases are listed in [their own documents](README.md#use-cases), and how
+a change is planned and carried out is in
+[changing-files.md](changing-files.md).
 
 ## Composition root
 
@@ -160,16 +152,20 @@ else under `.dev/` in a source checkout, else the user's folders.
 
 - `open_setup(config_dir=None, data_dir=None)` builds `SettingUp` on
   `YamlSettingsStore` and the run lock.
-- `build_core(settings, setup, log_dir=None, data_dir=None)` refuses settings
-  with problems (`NotReady`), then builds the domain services, then the
-  adapters, then the application services, and returns them as `Core`. New
-  devices are stored through `setup`'s store, so never in another file than
-  the settings came from.
+- `open_jobs(data_dir=None)` builds `Jobs` on the run lock, for a client that
+  builds more than one core.
+- `build_core(settings, setup, log_dir=None, data_dir=None, jobs=None,
+  after=...)` refuses settings with problems (`NotReady`), then builds the
+  domain services, then the adapters, then the application services, and
+  returns them as `Core`. New devices are stored through `setup`'s store, so
+  never in another file than the settings came from. `after` is what the client
+  wants done after a job that changed things.
 
-Each service gets only what it needs, never the whole `Settings`, so a test
-builds only that. The three file-moving use cases share one transfer and one
-run log; every changing use case shares one run lock. `Core` holds no state of
-its own: build a new one when the settings change.
+Which use case plans which change is decided here and nowhere else. Each service
+gets only what it needs, never the whole `Settings`, so a test builds only that.
+The three file-moving use cases share one transfer and one run log. `Core` holds
+no state of its own: build a new one when the settings change, with the same
+`Jobs`.
 
 ## Ports and the filesystem
 
@@ -219,7 +215,8 @@ Paths are under `src/photo_darkroom_manager/`.
 | What counts as a photo, video or sidecar | `core/domain/media.py` only |
 | A darkroom layout rule | `core/domain/darkroom.py` |
 | A new folder kind, or what a kind allows | `core/domain/darkroom.py` (recognising it) and `core/domain/folder_view.py` (`FolderKind.allows`) |
-| A new use case | `core/application/<activity>.py`, with its preview and report; then `Core` and `build_core` in `core/compose/__init__.py`, and the front door |
+| A new change | The value in `core/domain/changes.py`; `core/application/<activity>.py` with `plan`, its preview and report; its case in `core/compose/__init__.py`; the front door |
+| A new query | `core/application/<name>.py`; then `Core` and `build_core` in `core/compose/__init__.py`, and the front door |
 | A new setting | `Settings` in `core/domain/settings.py`, with its rule in `Settings.problems()`; pass it in `compose` only to the service that needs it; add its key to `cli/_app.py` |
 | A new outside program or system | A port in `core/ports/` if it can be swapped or needs a test fake; `core/adapters/<technology>_<port>.py`; one line in `compose` |
 | A new OS fact (a name rule) | `core/filesystem/names.py` |

@@ -5,7 +5,7 @@
 gives the description the page's types are generated from.
 
 Promises: only a holder of this start's key gets anything from ``/api``
-(``access``). Stopping ends a followed run between two files, ends the event
+(``access``). Stopping ends a job between two files, ends the event
 streams at once, and returns only when the threads have ended.
 
 May import: ``photo_darkroom_manager.core`` (the front door, nothing inside
@@ -21,18 +21,18 @@ from pathlib import Path
 
 import uvicorn
 
-from photo_darkroom_manager.core import SettingUp
+from photo_darkroom_manager.core import Jobs, SettingUp, open_jobs
 from photo_darkroom_manager.server.access import HOST, Access
 from photo_darkroom_manager.server.api import create_api, describe_api
 from photo_darkroom_manager.server.closing import Closing
 from photo_darkroom_manager.server.current_core import CurrentCore
-from photo_darkroom_manager.server.current_run import CurrentRun
 from photo_darkroom_manager.server.folder_chooser import FolderChooser
+from photo_darkroom_manager.server.followed_run import FollowedRun
 
 __all__ = ["BUILT_PAGE", "RunningServer", "describe_api", "start_server"]
 
 _SHUTDOWN_TIMEOUT_S = 5
-"""Requests that have not ended by then are cut off; runs are not requests."""
+"""Requests that have not ended by then are cut off; jobs are not requests."""
 
 BUILT_PAGE = Path(__file__).parents[1] / "gui" / "built"
 """Where Vite puts the finished page: inside ``gui``, which owns its source."""
@@ -46,7 +46,7 @@ class RunningServer:
         server: uvicorn.Server,
         listening: socket.socket,
         access: Access,
-        runs: CurrentRun,
+        jobs: Jobs,
         closing: Closing,
         folders: FolderChooser,
     ) -> None:
@@ -54,8 +54,8 @@ class RunningServer:
         self.address = f"http://{host}:{port}"
         self.opening_address = access.opening_address(self.address)
         self._server = server
-        self.runs = runs
-        """The run followed for the page."""
+        self.jobs = jobs
+        """The changes under way and ended."""
         self.closing = closing
         """Whether the window may close; the window asks it."""
         self.folders = folders
@@ -74,8 +74,8 @@ class RunningServer:
             self._thread.join(0.2)
 
     def stop(self) -> None:
-        """End the run between two files, then the requests and the thread."""
-        self.runs.close()
+        """End a job between two files, then the requests and the thread."""
+        self.jobs.close()
         self._server.should_exit = True
         self._thread.join()
 
@@ -100,10 +100,11 @@ def start_server(
         The server, already answering.
     """
     access = Access()
-    runs = CurrentRun()
-    closing = Closing(runs)
+    jobs = open_jobs()
+    run = FollowedRun(jobs)
+    closing = Closing(run)
     folders = FolderChooser()
-    api = create_api(CurrentCore(setup), runs, closing, access, page, folders)
+    api = create_api(CurrentCore(setup, jobs), run, closing, access, page, folders)
     # Bound here, so the port is known and nothing can take it in between.
     listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listening.bind((HOST, 0))
@@ -118,6 +119,6 @@ def start_server(
             timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
         )
     )
-    running = RunningServer(server, listening, access, runs, closing, folders)
+    running = RunningServer(server, listening, access, jobs, closing, folders)
     running._start_and_wait_until_answering()
     return running

@@ -187,6 +187,10 @@ stops between files, never in the middle of one: the result says what
 moved and what was not reached, and the exit code is 130. `rename` and
 `new-batch` are a single step, which Ctrl+C does not interrupt.
 
+Before anything changes, a run looks at the files once more, which can take
+long on a network drive. Ctrl+C then ends it with nothing changed and exit
+code 130; there is no report.
+
 A move to another drive copies to a hidden `.NAME.partial-<run id>` file,
 checks its size, puts it in place and only then removes the source.
 Partial files left by an interrupted run are removed by the next run that

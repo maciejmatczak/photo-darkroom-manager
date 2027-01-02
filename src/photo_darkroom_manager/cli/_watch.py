@@ -1,22 +1,23 @@
-"""The console's RunWatch: shows the file a run is on, and stops it between
-files when the user presses Ctrl+C."""
+"""Following a job in a terminal: shows the file it is on, and asks it to stop
+between files when the user presses Ctrl+C."""
 
 from __future__ import annotations
 
-import itertools
 import signal
 from collections.abc import Iterator
 from contextlib import contextmanager
-from pathlib import Path
 from typing import TextIO
+
+from photo_darkroom_manager.core import Job, Jobs, Phase
 
 __all__ = ["ConsoleWatch", "stop_on_interrupt"]
 
 _WIDTH = 120
+_LOOK_EVERY_S = 0.05
 
 
 class ConsoleWatch:
-    """Follows one run on a terminal.
+    """Follows one job on a terminal.
 
     Args:
         stream: Where progress is drawn; nothing is drawn when it is not a
@@ -29,27 +30,32 @@ class ConsoleWatch:
         self._stream = stream
         self._show = bool(isatty and isatty())
         self._what = what
-        self._stop = False
+        self._interrupted = False
         self._drawn = 0
-        self._frames = itertools.cycle("|/-\\")
 
-    def progress(self, done: int, total: int, current: Path | None) -> None:
-        """Draw how far the run is and the file it is moving."""
-        line = f"{self._what}: {done}/{total}"
-        if current is not None:
-            line += f"  {current.name}"
-        if self._stop:
-            line += "  (stopping)"
-        self._write(line)
+    def interrupt(self) -> None:
+        """Have the job asked to stop. Safe to call from a signal handler: it
+        only takes note."""
+        self._interrupted = True
 
-    def cancelled(self) -> bool:
-        """True once the user pressed Ctrl+C; asked between files."""
-        return self._stop
-
-    def stop(self) -> None:
-        """Ask the run to stop after the file it is on."""
-        self._stop = True
-        self._write(f"{self._what}: stopping after this file…")
+    def follow(self, jobs: Jobs, job: Job) -> Job:
+        """Draw how *job* goes until it has ended, and return it then."""
+        asked, shown = False, None
+        try:
+            while job.phase is not Phase.ENDED:
+                if self._interrupted and not asked:
+                    asked = True
+                    jobs.stop(job.id)
+                    when = " after this file" if job.total else ""
+                    self._write(f"{self._what}: stopping{when}…")
+                job = jobs.wait(job.id, timeout=_LOOK_EVERY_S)
+                progress = (job.done, job.total, job.current)
+                if job.total and progress != shown:
+                    shown = progress
+                    self._draw(job)
+        finally:
+            jobs.wait(job.id)  # never leave a job behind
+        return job
 
     def clear(self) -> None:
         """Wipe the progress line."""
@@ -57,6 +63,14 @@ class ConsoleWatch:
             self._stream.write("\r" + " " * self._drawn + "\r")
             self._stream.flush()
             self._drawn = 0
+
+    def _draw(self, job: Job) -> None:
+        line = f"{self._what}: {job.done}/{job.total}"
+        if job.current is not None:
+            line += f"  {job.current.name}"
+        if self._interrupted:
+            line += "  (stopping)"
+        self._write(line)
 
     def _write(self, text: str) -> None:
         if not self._show:
@@ -70,13 +84,13 @@ class ConsoleWatch:
 
 @contextmanager
 def stop_on_interrupt(watch: ConsoleWatch) -> Iterator[None]:
-    """Make Ctrl+C ask *watch*'s run to stop between files, not raise.
+    """Make Ctrl+C ask *watch*'s job to stop between files, not raise.
 
     Outside the main thread, where signals cannot be taken, Ctrl+C is left
     as it is.
     """
     try:
-        previous = signal.signal(signal.SIGINT, lambda *_: watch.stop())
+        previous = signal.signal(signal.SIGINT, lambda *_: watch.interrupt())
     except ValueError:
         yield
         return

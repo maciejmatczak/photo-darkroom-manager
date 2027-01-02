@@ -149,9 +149,10 @@ These are explained in [changing-files.md](changing-files.md).
 | Knowledge | Kind | Owner |
 | --- | --- | --- |
 | Whether the user is asked first | Policy | Each use case, in its preview |
-| The plan agreed to is the plan carried out | Rule | `domain/fingerprint.py`, each use case |
-| Which answers to a clash there are | Policy | `domain/runs.py`, chosen by each use case |
-| Changing runs never overlap | Rule | `domain/runs.py` |
+| The plan agreed to is the plan carried out | Rule | `domain/fingerprint.py`; each use case says what goes in, `application/jobs.py` compares |
+| Which answers to a clash there are, and which change takes which | Policy | `domain/runs.py`, `domain/changes.py` |
+| Changing runs never overlap | Rule | `domain/runs.py`, held by `application/jobs.py` |
+| A run's order, progress, stop and last results | Rule | `application/jobs.py` |
 | How a run ended; stopped wins over failed | Policy | `domain/runs.py` |
 | A file is never half-written, lost or silently overwritten | Rule | `ports/file_transfer.py`, kept by every adapter |
 | How a file gets to another drive | Technique | `adapters/builtin_transfer.py` |

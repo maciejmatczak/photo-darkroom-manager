@@ -4,11 +4,13 @@ import shutil
 from pathlib import Path
 
 import pytest
+from core.conftest import carry_out
 
 from photo_darkroom_manager.core import (
     DARKROOM,
+    OnClash,
     Settings,
-    StopOrSkip,
+    Tidy,
     darkroom_path,
     open_setup,
 )
@@ -17,14 +19,6 @@ from photo_darkroom_manager.server.current_tree import CurrentTree
 
 WALK = "2026/2026-10 Walk"
 CAMERA = f"{WALK}/Camera"
-
-
-class Watch:
-    def progress(self, done, total, current):
-        pass
-
-    def cancelled(self):
-        return False
 
 
 def write(path: Path, content: str = "x") -> None:
@@ -74,11 +68,9 @@ def fresh(current_core):
 def test_after_every_kind_of_tidy(current_core, camera, folder):
     tree = CurrentTree(current_core)
     before = tree.read()
-    tidying = current_core.core().tidying
-    path = darkroom_path(folder)
-    preview = tidying.prepare(path)
+    change = Tidy(darkroom_path(folder))
 
-    report = tidying.run(path, preview.fingerprint, StopOrSkip.SKIP, Watch())
+    report = carry_out(current_core.core(), change, OnClash.SKIP)
     tree.update(report.changed)
 
     assert report.files_moved > 0

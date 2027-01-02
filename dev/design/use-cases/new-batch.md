@@ -37,4 +37,5 @@ Starting a batch, or adding devices to one. Module:
   list would turn all other devices' folders into project folders.
 - **A device name that differs only in letter case is the existing device.**
   `phone` means `Phone`.
-- **One step**, so there is no progress, no stop and no run log.
+- **One step**, so there is nothing to count, no stopping halfway and no run
+  log.

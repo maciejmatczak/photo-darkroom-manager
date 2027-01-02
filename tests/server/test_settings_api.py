@@ -270,8 +270,8 @@ def test_a_core_being_built_during_a_save_is_not_kept(texts, tmp_path, monkeypat
     build = module.build_core
     built = []
 
-    def saved_meanwhile(settings, setup):
-        core = build(settings, setup)
+    def saved_meanwhile(settings, setup, **kwargs):
+        core = build(settings, setup, **kwargs)
         if not built:
             current.renew(settings.darkroom)
         built.append(core)

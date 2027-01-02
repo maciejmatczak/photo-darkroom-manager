@@ -2,10 +2,11 @@
 
 Every command parses its input, calls the core through its front door and
 renders what comes back; no domain rule is decided here. A command that
-changes files is two calls: ``prepare`` shows the preview and, when the
+changes files is two calls: ``preview`` shows what it would do and, when the
 preview says to ask (``needs_confirmation``), stops there unless the user
 said yes in advance (``--yes``) or agreed to a fingerprint from an earlier
-process (``--confirm``); then ``run`` does it, in this process.
+process (``--confirm``); then ``start_job`` does it, in this process, which
+waits for the job to end.
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ import json
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
-from enum import Enum
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -31,29 +31,33 @@ from photo_darkroom_manager.cli._targets import (
 )
 from photo_darkroom_manager.cli._watch import ConsoleWatch, stop_on_interrupt
 from photo_darkroom_manager.core import (
-    DARKROOM,
     AppFailed,
+    Archive,
     BatchDate,
+    Change,
     CommandTemplate,
     Core,
     DarkroomPath,
     DeviceNames,
     Fingerprint,
     NameChange,
+    NewBatch,
     NoMainDevice,
     NoSuchFolder,
     NotReady,
+    OnClash,
     Outcome,
     PlanChanged,
+    Publish,
     Refusal,
+    Rename,
     RunInProgress,
     Settings,
     SettingsNotWritten,
     SettingsUnreadable,
     SettingUp,
-    StopOrSkip,
     StoppedOnClashes,
-    StopSkipOrReplace,
+    Tidy,
     TransferKind,
     build_core,
     configure_logging,
@@ -498,111 +502,49 @@ def _direct(ctx: _Context) -> Reply:
 
 
 # ---------------------------------------------------------------------------
-# Changing commands: prepare, then run
+# Changing commands: preview, then a job
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class _Request:
-    """What the user asked for, parsed; each command reads its own part."""
-
-    path: DarkroomPath = DARKROOM
-    change: NameChange = NameChange()
-    devices: tuple[str, ...] | None = None
-    """``None``: none was named."""
-    date: BatchDate | None = None
-    title: str | None = None
-
-
-@dataclass(frozen=True)
-class _Planned:
-    """How one changing command prepares and runs its use case.
-
-    Args:
-        choices: What ``--on-conflict`` may say; ``None``: the use case has
-            no clashes to ask about.
-        prepare: Calls the use case's ``prepare``.
-        run: Calls the use case's ``run``.
-    """
-
-    choices: type[Enum] | None
-    prepare: Callable[[Core, _Request], Any]
-    run: Callable[[Core, _Request, Fingerprint, Any, ConsoleWatch], Any]
-
-
-def _date(request: _Request) -> BatchDate:
-    assert request.date is not None
-    return request.date
-
-
-_PLANNED: dict[str, _Planned] = {
-    "tidy": _Planned(
-        StopOrSkip,
-        lambda core, r: core.tidying.prepare(r.path),
-        lambda core, r, fp, choice, watch: core.tidying.run(r.path, fp, choice, watch),
-    ),
-    "publish": _Planned(
-        StopSkipOrReplace,
-        lambda core, r: core.publishing.prepare(r.path),
-        lambda core, r, fp, choice, watch: core.publishing.run(
-            r.path, fp, choice, watch
-        ),
-    ),
-    "archive": _Planned(
-        StopOrSkip,
-        lambda core, r: core.archiving.prepare(r.path),
-        lambda core, r, fp, choice, watch: core.archiving.run(
-            r.path, fp, choice, watch
-        ),
-    ),
-    "rename": _Planned(
-        None,
-        lambda core, r: core.renaming.prepare(r.path, r.change),
-        lambda core, r, fp, choice, watch: core.renaming.run(r.path, r.change, fp),
-    ),
-    "new-batch": _Planned(
-        None,
-        lambda core, r: core.starting_batch.prepare(r.devices, _date(r), r.title),
-        lambda core, r, fp, choice, watch: core.starting_batch.run(
-            r.devices, _date(r), r.title, fp
-        ),
-    ),
+_ON_A_FOLDER: dict[str, type[Tidy] | type[Publish] | type[Archive]] = {
+    "tidy": Tidy,
+    "publish": Publish,
+    "archive": Archive,
 }
+_CHANGING = (*_ON_A_FOLDER, "rename", "new-batch")
 
 
-def _request(ctx: _Context) -> _Request:
+def _change(ctx: _Context) -> Change:
+    """What the user asked for."""
     args = ctx.args
     if args.command == "new-batch":
-        return _Request(
-            devices=tuple(args.devices) or None,
-            date=BatchDate.parse(args.date),
-            title=args.title,
-        )
+        devices = tuple(args.devices) or None  # None: none was named
+        return NewBatch(devices, BatchDate.parse(args.date), args.title)
     path = ctx.target()
-    change = NameChange()
-    if args.command == "rename":
-        date = BatchDate.parse(args.date) if args.date else None
-        change = NameChange(date, "" if args.no_title else args.title)
-    return _Request(path=path, change=change)
+    if args.command != "rename":
+        return _ON_A_FOLDER[args.command](path)
+    date = BatchDate.parse(args.date) if args.date else None
+    return Rename(path, NameChange(date, "" if args.no_title else args.title))
 
 
-def _choice(spec: _Planned, args: argparse.Namespace) -> Any:
+def _other_than_stop(change: Change) -> list[str]:
+    """What ``--on-conflict`` may say for *change*."""
+    return [c.value for c in OnClash if c in change.allows and c is not OnClash.STOP]
+
+
+def _on_clash(change: Change, args: argparse.Namespace) -> OnClash:
     """The user's answer to clashes: refuse unless ``--on-conflict`` says."""
-    if spec.choices is None:
-        return None
     given = getattr(args, "on_conflict", None)
     if given is None:
-        return spec.choices["STOP"]
-    try:
-        return spec.choices(given)
-    except ValueError:
-        allowed = ", ".join(c.value for c in spec.choices if c.value != "stop")
+        return OnClash.STOP
+    if OnClash(given) not in change.allows:
         raise CliError(
             EXIT_USAGE,
             "usage",
             f"{args.command} does not support --on-conflict {given}; "
-            f"it supports: {allowed}",
-        ) from None
+            f"it supports: {', '.join(_other_than_stop(change))}",
+        )
+    return OnClash(given)
 
 
 def _quote(arg: str) -> str:
@@ -650,13 +592,12 @@ def _refused(
     return Reply(EXIT_REFUSED, data, "\n".join(lines), error)
 
 
-def _planned(ctx: _Context) -> Reply:
+def _changing(ctx: _Context) -> Reply:
     args = ctx.args
-    spec = _PLANNED[args.command]
-    request = _request(ctx)
-    choice = _choice(spec, args)
+    change = _change(ctx)
+    on_clash = _on_clash(change, args)
     core = ctx.core()
-    preview = spec.prepare(core, request)
+    preview = core.preview(change)
     confirm = _confirm_argv(args, preview)
     asks = preview.needs_confirmation
     no_title = getattr(args, "no_title", False)
@@ -671,45 +612,59 @@ def _planned(ctx: _Context) -> Reply:
     else:
         agreed = preview.fingerprint
 
-    what = f"{args.command} {_render.shown(preview.path)}"
-    watch = ConsoleWatch(ctx.stderr, what)
-    try:
-        with stop_on_interrupt(watch):
-            report = spec.run(core, request, agreed, choice, watch)
-    except StoppedOnClashes:
-        assert spec.choices is not None
-        allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
-        return _refused(
-            data,
-            "stopped: clashes, as chosen",
-            f"choose with --on-conflict {allowed}",
-            _render.held_back_text(preview),
-        )
-    except PlanChanged:
-        return _refused(
-            data,
-            f"plan changed since {agreed} (now {preview.fingerprint}); preview again",
-            "preview again, then confirm the new plan",
-        )
-    except Exception as error:
-        if _as_cli_error(error) is not None:
-            raise
-        log.exception("run_failed", command=args.command)
+    def failed(error: Exception) -> Reply:
         return Reply(
             EXIT_FAILED,
             _render.preview_data(args.command, preview, None, no_title=no_title),
             "",
             {"kind": "failed", "message": f"{type(error).__name__}: {error}"},
         )
-    return _report_reply(args.command, report)
+
+    watch = ConsoleWatch(ctx.stderr, f"{args.command} {_render.shown(preview.path)}")
+    try:
+        with stop_on_interrupt(watch):
+            job = watch.follow(core.jobs, core.start_job(change, agreed, on_clash))
+    except Exception as error:
+        if _as_cli_error(error) is not None:
+            raise
+        log.exception("run_failed", command=args.command)
+        return failed(error)
+
+    match job.error:
+        case StoppedOnClashes():
+            return _refused(
+                data,
+                "stopped: clashes, as chosen",
+                f"choose with --on-conflict {'|'.join(_other_than_stop(change))}",
+                _render.held_back_text(preview),
+            )
+        case PlanChanged():
+            now = preview.fingerprint
+            return _refused(
+                data,
+                f"plan changed since {agreed} (now {now}); preview again",
+                "preview again, then confirm the new plan",
+            )
+        case Exception() as error:
+            if _as_cli_error(error) is not None:
+                raise error
+            return failed(error)  # the job has logged it
+    if job.report is None:
+        return _stopped_before_it_began(data)
+    return _report_reply(args.command, job.report)
+
+
+def _stopped_before_it_began(data: _render.Data) -> Reply:
+    """Ctrl+C while the plan was being checked."""
+    message = "you stopped it; nothing was changed"
+    error: dict[str, object] = {"kind": "cancelled", "message": message}
+    return Reply(EXIT_CANCELLED, data, f"cancelled: {message}", error)
 
 
 def _report_reply(command: str, report: Any) -> Reply:
-    # A rename or a new batch is one step, done once it reports.
-    ended = getattr(report, "outcome", Outcome.DONE)
-    if ended is Outcome.STOPPED:
+    if report.outcome is Outcome.STOPPED:
         outcome, code = "cancelled", EXIT_CANCELLED
-    elif ended is Outcome.FAILED:
+    elif report.outcome is Outcome.FAILED:
         outcome, code = "failed", EXIT_FAILED
     else:
         outcome, code = "ok", EXIT_OK
@@ -810,7 +765,7 @@ _COMMANDS: dict[str, Callable[[_Context], Reply]] = {
     "open": _direct,
     "cull": _direct,
     "edit": _direct,
-    **dict.fromkeys(_PLANNED, _planned),
+    **dict.fromkeys(_CHANGING, _changing),
 }
 
 

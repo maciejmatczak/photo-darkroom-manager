@@ -4,31 +4,30 @@ What the user asked for is a date, maybe a title, and one device or more; with
 no device named it is their main one. The folders that are missing are made:
 for a batch that is not there yet the batch and every device's folder, for one
 that is there only the new devices'. So adding a device to a batch is the same
-request; a batch that is there can also be named by its path
-(``prepare_adding``, ``run_adding``). Each new device folder gets its
-``PUBLISH``. A device's name that is a known one's, ignoring case, is that
-device, spelled as on disk; any other is a new device, and the user is asked
-first, as it may be a typing mistake. When the user has named their devices in
-the settings, those are the known ones, and a new one must join them, or its
-folder would be a project folder. The user is asked too before a batch that
-exists gets a device: the name may have been taken for a free one.
+request; a batch that is there can also be named by its path (``AddDevices``).
+Each new device folder gets its ``PUBLISH``. A device's name that is a known
+one's, ignoring case, is that device, spelled as on disk; any other is a new
+device, and the user is asked first, as it may be a typing mistake. When the
+user has named their devices in the settings, those are the known ones, and a
+new one must join them, or its folder would be a project folder. The user is
+asked too before a batch that exists gets a device: the name may have been
+taken for a free one.
 
-Promises: ``prepare`` changes nothing; it refuses a name that cannot be
+Promises: ``plan`` changes nothing; it refuses a name that cannot be
 a batch's or a device's, or an empty list of devices (``InvalidName``), no
 device named while there is no main one (``NoMainDevice``), and a file
-where a folder must go (``NameTaken``), names compared ignoring case.
-``run`` holds the run lock, plans again under it, and refuses with
-``PlanChanged`` before changing anything when the plan is not the one
-agreed. It stores new devices in the stored settings, read afresh, before it
-makes any folder: a run cut off in between leaves a spare name, never a
-device's folder that is a project folder. Settings that cannot be read or
-written stop it before anything changes (``SettingsUnreadable``,
-``SettingsNotWritten``). Asking for what is there already changes nothing.
+where a folder must go (``NameTaken``), names compared ignoring case. The
+fingerprint is of the darkroom and what would be made. Carrying it out stores
+new devices in the stored settings, read afresh, before it makes any folder: a
+run cut off in between leaves a spare name, never a device's folder that is a
+project folder. Settings that cannot be read or written stop it before
+anything changes (``SettingsUnreadable``, ``SettingsNotWritten``). Asking for
+what is there already changes nothing.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -36,20 +35,23 @@ import structlog
 
 from photo_darkroom_manager.core.domain.batch import (
     Batch,
-    BatchDate,
     DeviceFolder,
     InvalidName,
 )
+from photo_darkroom_manager.core.domain.changes import AddDevices, NewBatch
 from photo_darkroom_manager.core.domain.darkroom import Darkroom, NameTaken
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.refusal import Refusal
-from photo_darkroom_manager.core.domain.runs import PlanChanged, exclusive
+from photo_darkroom_manager.core.domain.runs import (
+    Outcome,
+    Planned,
+    RunWatch,
+)
 from photo_darkroom_manager.core.domain.settings import SettingsNotWritten
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
-from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.settings_store import SettingsStore
 
 __all__ = [
@@ -61,9 +63,6 @@ __all__ = [
 ]
 
 log = structlog.get_logger(__name__)
-
-ACTION = "new_batch"
-"""The name of a new batch run, in the run lock."""
 
 
 class NoMainDevice(Refusal):
@@ -101,7 +100,8 @@ class NewBatchPreview:
             when the user has named none, that no batch has yet.
         joins_settings: Those of ``new_devices`` that the devices in the
             settings will get: all, or none when the user has named none.
-        fingerprint: Of what will be made; ``run`` needs it back.
+        fingerprint: Of the darkroom and what will be made; a job needs it
+            back.
         needs_confirmation: True when a new device would be made, or a batch
             that exists would get a device.
     """
@@ -143,6 +143,11 @@ class NewBatchReport:
     joins_settings: tuple[str, ...]
     changed: tuple[DarkroomPath, ...]
 
+    @property
+    def outcome(self) -> Outcome:
+        """Making folders is one step: once it reports, it is done."""
+        return Outcome.DONE
+
 
 class StartingBatch:
     """Starts batches in one darkroom, and adds devices to them.
@@ -150,15 +155,11 @@ class StartingBatch:
     Args:
         darkroom: The darkroom: its batches, devices and layout.
         store: Keeps the settings, which new devices join.
-        run_lock: Keeps changing runs from overlapping.
     """
 
-    def __init__(
-        self, darkroom: Darkroom, store: SettingsStore, run_lock: RunLock
-    ) -> None:
+    def __init__(self, darkroom: Darkroom, store: SettingsStore) -> None:
         self.darkroom = darkroom
         self.settings_store = store
-        self.run_lock = run_lock
 
     def known_devices(self) -> KnownDevices:
         """The devices to choose from."""
@@ -170,47 +171,44 @@ class StartingBatch:
                 found[name_key(name)] = name  # the newest batch's spelling stays
         return KnownDevices(tuple(sorted(found.values(), key=name_key)), None)
 
-    def prepare(
-        self,
-        devices: Sequence[str] | None,
-        date: BatchDate,
-        title: str | None = None,
-    ) -> NewBatchPreview:
-        """What a batch on *date* for *devices* would need made; nothing
-        changes. ``None`` for *devices* means the main device.
+    def plan(
+        self, change: NewBatch | AddDevices
+    ) -> Planned[NewBatchPreview, NewBatchReport]:
+        """What the batch *change* asks for lacks; nothing changes.
 
         Raises:
-            NoMainDevice: *devices* is ``None`` and no main device is named.
+            NoMainDevice: No device is named and there is no main one.
+            NotABatch: ``AddDevices`` names a folder that is not a batch.
+            NoSuchFolder: ``AddDevices`` names a folder that is not there.
             InvalidName: A device or the title cannot be part of a path, a
                 device has the name of a darkroom folder or one that cannot
-                join the settings, or *devices* is empty.
+                join the settings, or no device is chosen.
             NameTaken: A file is where the year, the batch or a device's
                 folder must go.
             LinkedOutside: A folder on the way is a link leading out of the
                 darkroom.
+
+        Carrying it out raises ``SettingsUnreadable`` or
+        ``SettingsNotWritten`` when a new device cannot join the settings, with
+        no folder made, and ``OSError`` when a folder could not be created,
+        with new devices stored.
         """
+        preview = self._planned_preview(change)
+        return Planned(preview, lambda _, watch: self._do(preview, watch))
+
+    def _planned_preview(self, change: NewBatch | AddDevices) -> NewBatchPreview:
+        if isinstance(change, AddDevices):
+            path = self.darkroom.spelled_as_on_disk(change.path)
+            batch = self.darkroom.batch_at(path)
+            self.darkroom.require_folder(path)
+            return self._preview(batch, path, change.devices)
+        devices = change.devices
         if devices is None:
             if not self.darkroom.devices:
                 raise NoMainDevice
             devices = self.darkroom.devices[:1]
-        batch = Batch.new(date, title)
+        batch = Batch.new(change.date, change.title)
         path = self.darkroom.spelled_as_on_disk(self.darkroom.path_for(batch))
-        return self._preview(batch, path, devices)
-
-    def prepare_adding(
-        self, path: DarkroomPath, devices: Sequence[str]
-    ) -> NewBatchPreview:
-        """What the batch at *path* would need made for *devices*; nothing
-        changes.
-
-        Raises:
-            NotABatch: *path* is not a batch.
-            NoSuchFolder: There is no folder at *path*.
-            InvalidName, NameTaken, LinkedOutside: As ``prepare``.
-        """
-        path = self.darkroom.spelled_as_on_disk(path)
-        batch = self.darkroom.batch_at(path)
-        self.darkroom.require_folder(path)
         return self._preview(batch, path, devices)
 
     def _preview(
@@ -248,61 +246,25 @@ class StartingBatch:
             adds=adds,
             new_devices=tuple(new_devices),
             joins_settings=joins,
-            fingerprint=fingerprint(path, new_batch, adds, tuple(new_devices)),
+            fingerprint=fingerprint(
+                self.darkroom.root, path, new_batch, adds, tuple(new_devices)
+            ),
             needs_confirmation=bool(new_devices or (adds and not new_batch)),
         )
 
-    def run(
-        self,
-        devices: Sequence[str] | None,
-        date: BatchDate,
-        title: str | None,
-        agreed: Fingerprint,
-    ) -> NewBatchReport:
-        """Make what the batch asked for lacks, as agreed, and have new devices
-        join the settings.
-
-        Raises:
-            RunInProgress: Another changing run is going on.
-            NoMainDevice, InvalidName, NameTaken, LinkedOutside: As
-                ``prepare``.
-            PlanChanged: The plan is no longer the one *agreed* to.
-            SettingsUnreadable, SettingsNotWritten: A new device cannot join
-                the settings; no folder was made.
-            OSError: A folder could not be created; new devices are stored.
-        """
-        return self._run(lambda: self.prepare(devices, date, title), agreed)
-
-    def run_adding(
-        self, path: DarkroomPath, devices: Sequence[str], agreed: Fingerprint
-    ) -> NewBatchReport:
-        """Give the batch at *path* the devices it lacks, as agreed.
-
-        Raises:
-            NotABatch, NoSuchFolder: As ``prepare_adding``.
-            RunInProgress, InvalidName, NameTaken, LinkedOutside, PlanChanged,
-                SettingsUnreadable, SettingsNotWritten, OSError: As ``run``.
-        """
-        return self._run(lambda: self.prepare_adding(path, devices), agreed)
-
-    def _run(
-        self, prepare: Callable[[], NewBatchPreview], agreed: Fingerprint
-    ) -> NewBatchReport:
-        with exclusive(self.run_lock, ACTION):
-            preview = prepare()
-            if preview.fingerprint != agreed:
-                raise PlanChanged(preview.path)
-            if preview.unchanged:
-                return NewBatchReport(preview.path, False, (), (), ())
-            changed = self._changed(preview)
-            if preview.joins_settings:
-                self._store_devices(preview.joins_settings)
-                changed = DARKROOM  # the name may be a folder's elsewhere
-            for device in preview.adds:
-                device_path = DarkroomPath(preview.path / device)
-                for folder in self.darkroom.new_device_folders(device_path):
-                    if not folder.is_dir():  # it may be a project folder till now
-                        folders.create(folder)
+    def _do(self, preview: NewBatchPreview, watch: RunWatch) -> NewBatchReport:
+        if preview.unchanged:
+            return NewBatchReport(preview.path, False, (), (), ())
+        changed = self._changed(preview)
+        if preview.joins_settings:
+            self._store_devices(preview.joins_settings)
+            changed = DARKROOM  # the name may be a folder's elsewhere
+        watch.progress(0, 0, None)
+        for device in preview.adds:
+            device_path = DarkroomPath(preview.path / device)
+            for folder in self.darkroom.new_device_folders(device_path):
+                if not folder.is_dir():  # it may be a project folder till now
+                    folders.create(folder)
         log.info(
             "new_batch",
             path=preview.path.as_posix(),

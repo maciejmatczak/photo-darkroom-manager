@@ -1,6 +1,5 @@
 """Tests for starting a batch: devices, refusals and the folders created."""
 
-from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -12,6 +11,7 @@ from photo_darkroom_manager.core.application.starting_batch import (
     StartingBatch,
 )
 from photo_darkroom_manager.core.domain.batch import BatchDate, InvalidName
+from photo_darkroom_manager.core.domain.changes import AddDevices, NewBatch
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     LinkedOutside,
@@ -21,24 +21,23 @@ from photo_darkroom_manager.core.domain.darkroom import (
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
-from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
-from photo_darkroom_manager.core.domain.runs import PlanChanged, RunInProgress
+from photo_darkroom_manager.core.domain.runs import OnClash, Outcome
 from photo_darkroom_manager.core.domain.settings import Settings, SettingsNotWritten
 from photo_darkroom_manager.core.filesystem import folders
-from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
 from photo_darkroom_manager.core.ports.settings_store import (
     FILE,
     SettingsUnreadable,
 )
 
+from ..conftest import RecordingWatch
 from .conftest import Areas, FakeStore, every_file, write
 
 DATE = BatchDate(2026, 10)
 
 
 @pytest.fixture
-def starting(darkroom: Darkroom, run_lock: RunLock) -> StartingBatch:
-    return StartingBatch(darkroom, FakeStore(), run_lock)
+def starting(darkroom: Darkroom) -> StartingBatch:
+    return StartingBatch(darkroom, FakeStore())
 
 
 @pytest.fixture
@@ -50,20 +49,34 @@ def lake(areas: Areas) -> Path:
     return folder
 
 
+def _preview(starting: StartingBatch, devices, date=DATE, title=None):
+    devices = None if devices is None else tuple(devices)
+    return starting.plan(NewBatch(devices, date, title)).preview
+
+
+def _create(starting: StartingBatch, devices, date=DATE, title=None):
+    devices = None if devices is None else tuple(devices)
+    planned = starting.plan(NewBatch(devices, date, title))
+    return planned.do(OnClash.STOP, RecordingWatch())
+
+
+def _adding(starting: StartingBatch, path, devices):
+    return starting.plan(AddDevices(path, tuple(devices)))
+
+
 def _start(
     starting: StartingBatch,
     *devices: str,
     date: BatchDate = DATE,
     title: str | None = None,
 ) -> NewBatchReport:
-    preview = starting.prepare(devices, date, title)
-    return starting.run(devices, date, title, preview.fingerprint)
+    return _create(starting, devices, date, title)
 
 
 def test_a_new_batch_for_known_devices_needs_no_confirmation(
     starting: StartingBatch, lake: Path
 ) -> None:
-    preview = starting.prepare(["Camera", "Phone"], DATE, "Walk")
+    preview = _preview(starting, ["Camera", "Phone"], DATE, "Walk")
     assert preview.path == darkroom_path("2026/2026-10 Walk")
     assert preview.new_batch
     assert preview.adds == preview.devices == ("Camera", "Phone")
@@ -74,7 +87,7 @@ def test_a_new_batch_for_known_devices_needs_no_confirmation(
 def test_a_device_named_ignoring_case_is_that_device(
     starting: StartingBatch, lake: Path
 ) -> None:
-    preview = starting.prepare([" camera ", "CAMERA"], DATE)
+    preview = _preview(starting, [" camera ", "CAMERA"])
     assert preview.devices == ("Camera",)
     assert preview.new_devices == ()
 
@@ -82,7 +95,7 @@ def test_a_device_named_ignoring_case_is_that_device(
 def test_a_new_device_needs_confirmation(
     starting: StartingBatch, lake: Path, areas: Areas
 ) -> None:
-    preview = starting.prepare(["Camera", "Drone"], DATE)
+    preview = _preview(starting, ["Camera", "Drone"])
     assert preview.new_devices == ("Drone",)
     assert preview.needs_confirmation
     assert not (areas.darkroom / "2026" / "2026-10").exists()
@@ -118,7 +131,7 @@ def test_a_batch_that_exists_gets_the_device_it_lacks(
     write(lake / "Camera" / "a.jpg", "mine")
     (lake / "Camera" / "PUBLISH").mkdir()
     date = BatchDate(2026, 9)
-    preview = starting.prepare(["camera", "Drone"], date, "lake")
+    preview = _preview(starting, ["camera", "Drone"], date, "lake")
     assert preview.path.as_posix() == "2026/2026-09 Lake"
     assert not preview.new_batch
     assert (preview.devices, preview.adds) == (("Camera", "Drone"), ("Drone",))
@@ -136,7 +149,7 @@ def test_adding_a_known_device_to_a_batch_is_confirmed_too(
     starting: StartingBatch, lake: Path, areas: Areas
 ) -> None:
     (areas.darkroom / "2026" / "2026-10" / "Camera").mkdir(parents=True)
-    preview = starting.prepare(["Phone"], DATE)
+    preview = _preview(starting, ["Phone"])
     assert preview.new_devices == ()
     assert preview.needs_confirmation
 
@@ -145,7 +158,7 @@ def test_a_batch_with_every_device_is_left_as_it_is(
     starting: StartingBatch, lake: Path
 ) -> None:
     date = BatchDate(2026, 9)
-    preview = starting.prepare(["Camera"], date, "Lake")
+    preview = _preview(starting, ["Camera"], date, "Lake")
     assert preview.unchanged
     assert not preview.needs_confirmation
     report = _start(starting, "Camera", date=date, title="Lake")
@@ -161,7 +174,7 @@ def test_a_file_where_a_folder_must_go_is_refused(
 ) -> None:
     write(areas.darkroom / taken, "keep")
     with pytest.raises(NameTaken) as refusal:
-        starting.prepare(["Camera"], BatchDate(2027, 1), "Walk")
+        _preview(starting, ["Camera"], BatchDate(2027, 1), "Walk")
     assert refusal.value.taken_by == darkroom_path(taken)
     assert (areas.darkroom / taken).read_text() == "keep"
 
@@ -171,44 +184,50 @@ def test_an_invalid_device_is_refused(
     starting: StartingBatch, areas: Areas, device: str
 ) -> None:
     with pytest.raises(InvalidName) as refusal:
-        starting.prepare(["Camera", device], DATE)
+        _preview(starting, ["Camera", device])
     assert refusal.value.part == "device"
     assert list(areas.darkroom.iterdir()) == []
 
 
 def test_a_batch_without_a_device_is_refused(starting: StartingBatch) -> None:
     with pytest.raises(InvalidName, match="at least one device"):
-        starting.prepare([], DATE)
+        _preview(starting, [])
 
 
 @pytest.mark.parametrize(
     "made", ["2026/2026-10/Phone", "2026/2026-10", "2025/2025-01/Drone"]
 )
-def test_folders_made_since_the_preview_are_noticed(
+def test_folders_made_since_the_preview_make_another_plan(
     starting: StartingBatch, areas: Areas, made: str
 ) -> None:
-    preview = starting.prepare(["Drone"], DATE)
+    agreed = _preview(starting, ["Drone"]).fingerprint
+    assert _preview(starting, ["Drone"]).fingerprint == agreed
     (areas.darkroom / made).mkdir(parents=True)
-    with pytest.raises(PlanChanged):
-        starting.run(["Drone"], DATE, None, preview.fingerprint)
-    assert not (areas.darkroom / "2026" / "2026-10" / "Drone").exists()
+    assert _preview(starting, ["Drone"]).fingerprint != agreed
 
 
-def test_a_made_up_fingerprint_is_refused(
+def test_the_same_batch_in_another_darkroom_is_another_plan(
+    areas: Areas, tmp_path: Path
+) -> None:
+    (tmp_path / "other").mkdir()
+    here = _preview(StartingBatch(Darkroom(areas.darkroom), FakeStore()), ["Drone"])
+    other = StartingBatch(Darkroom(tmp_path / "other"), FakeStore())
+    assert here.fingerprint != _preview(other, ["Drone"]).fingerprint
+
+
+def test_progress_is_reported_before_any_folder_is_made(
     starting: StartingBatch, areas: Areas
 ) -> None:
-    with pytest.raises(PlanChanged):
-        starting.run(["Camera"], DATE, None, Fingerprint("000000000000"))
-    assert list(areas.darkroom.iterdir()) == []
+    seen: list[list[Path]] = []
 
+    class Watch(RecordingWatch):
+        def progress(self, done: int, total: int, current: Path | None) -> None:
+            seen.append(list(areas.darkroom.iterdir()))
 
-def test_a_second_run_at_once_is_refused(
-    starting: StartingBatch, areas: Areas, run_lock: RunLock
-) -> None:
-    preview = starting.prepare(["Camera"], DATE)
-    with run_lock.held("archive"), pytest.raises(RunInProgress):
-        starting.run(["Camera"], DATE, None, preview.fingerprint)
-    assert list(areas.darkroom.iterdir()) == []
+    planned = starting.plan(NewBatch(("Camera",), DATE))
+    report = planned.do(OnClash.STOP, Watch())
+    assert seen == [[]]
+    assert report.outcome is Outcome.DONE
 
 
 @pytest.mark.parametrize("link", ["2026", "2026/2026-10", "2026/2026-10/Camera"])
@@ -220,33 +239,31 @@ def test_a_folder_linked_outside_the_darkroom_is_refused(
     (areas.darkroom / link).parent.mkdir(parents=True, exist_ok=True)
     link_dir(areas.darkroom / link, outside)
     with pytest.raises(LinkedOutside, match="leads out of the darkroom"):
-        starting.prepare(["Camera"], DATE)
+        _preview(starting, ["Camera"])
     assert list(outside.iterdir()) == []
 
 
 def test_a_year_linked_outside_after_the_preview_is_refused(
     starting: StartingBatch, areas: Areas, tmp_path: Path
 ) -> None:
-    preview = starting.prepare(["Camera"], DATE)
+    _preview(starting, ["Camera"])
     outside = tmp_path / "outside"
     outside.mkdir()
     link_dir(areas.darkroom / "2026", outside)
     with pytest.raises(LinkedOutside):
-        starting.run(["Camera"], DATE, None, preview.fingerprint)
+        _preview(starting, ["Camera"])
     assert list(outside.iterdir()) == []
 
 
 def test_the_known_devices_are_the_named_ones_else_those_found(
-    areas: Areas, run_lock: RunLock, lake: Path
+    areas: Areas, lake: Path
 ) -> None:
     (areas.darkroom / "2027" / "2027-09" / "phone").mkdir(parents=True)
-    found = StartingBatch(
-        Darkroom(areas.darkroom), FakeStore(), run_lock
-    ).known_devices()
+    found = StartingBatch(Darkroom(areas.darkroom), FakeStore()).known_devices()
     assert (found.names, found.main) == (("Camera", "phone"), None)
 
     named = Darkroom(areas.darkroom, ["Phone", "Drone"])
-    known = StartingBatch(named, FakeStore(), run_lock).known_devices()
+    known = StartingBatch(named, FakeStore()).known_devices()
     assert (known.names, known.main) == (("Phone", "Drone"), "Phone")
 
 
@@ -255,13 +272,15 @@ def test_a_batch_named_by_its_path_gets_devices(
 ) -> None:
     write(areas.darkroom / "2026" / "2026-10 Walk" / "Camera" / "a.jpg")
     path = darkroom_path("2026/2026-10 walk")
-    preview = starting.prepare_adding(path, ["Phone", "camera"])
+    preview = _adding(starting, path, ["Phone", "camera"]).preview
     assert preview.path.as_posix() == "2026/2026-10 Walk"
     assert (preview.new_batch, preview.adds) == (False, ("Phone",))
 
-    with pytest.raises(PlanChanged):
-        starting.run_adding(path, ["Drone"], preview.fingerprint)
-    report = starting.run_adding(path, ["Phone", "camera"], preview.fingerprint)
+    other = _adding(starting, path, ["Drone"]).preview
+    assert other.fingerprint != preview.fingerprint
+    planned = _adding(starting, path, ["Phone", "camera"])
+    assert planned.preview.fingerprint == preview.fingerprint
+    report = planned.do(OnClash.STOP, RecordingWatch())
 
     assert (report.added, report.changed) == (("Phone",), (preview.path,))
     assert (areas.darkroom / preview.path / "Phone" / "PUBLISH").is_dir()
@@ -279,19 +298,18 @@ def test_devices_are_added_only_to_a_batch_that_is_there(
     starting: StartingBatch, path: str, refusal: type[Exception]
 ) -> None:
     with pytest.raises(refusal):
-        starting.prepare_adding(darkroom_path(path), ["Camera"])
+        _adding(starting, darkroom_path(path), ["Camera"])
 
 
 def _named(areas: Areas, *names: str) -> StartingBatch:
     darkroom = Darkroom(areas.darkroom, names)
-    return StartingBatch(darkroom, FakeStore(), RunLock(areas.darkroom.parent / "data"))
+    return StartingBatch(darkroom, FakeStore())
 
 
 def test_no_device_named_means_the_main_one(areas: Areas) -> None:
     starting = _named(areas, "Phone", "Camera")
-    preview = starting.prepare(None, DATE, "Walk")
-    assert preview.devices == ("Phone",)
-    report = starting.run(None, DATE, "Walk", preview.fingerprint)
+    assert _preview(starting, None, title="Walk").devices == ("Phone",)
+    report = _create(starting, None, title="Walk")
     assert report.added == ("Phone",)
     batch = areas.darkroom / "2026" / "2026-10 Walk"
     assert [p.name for p in batch.iterdir()] == ["Phone"]
@@ -300,9 +318,7 @@ def test_no_device_named_means_the_main_one(areas: Areas) -> None:
 def test_an_empty_list_of_devices_is_not_the_main_one(areas: Areas) -> None:
     starting = _named(areas, "Phone")
     with pytest.raises(InvalidName, match="choose at least one device"):
-        starting.prepare([], DATE)
-    with pytest.raises(InvalidName, match="choose at least one device"):
-        starting.run((), DATE, None, Fingerprint("000000000000"))
+        _preview(starting, [])
     assert list(areas.darkroom.iterdir()) == []
 
 
@@ -310,9 +326,7 @@ def test_without_a_main_device_none_must_be_named(
     starting: StartingBatch, areas: Areas, lake: Path
 ) -> None:
     with pytest.raises(NoMainDevice):
-        starting.prepare(None, DATE)
-    with pytest.raises(NoMainDevice):
-        starting.run(None, DATE, None, Fingerprint("000000000000"))
+        _preview(starting, None)
     assert [p.name for p in (areas.darkroom / "2026").iterdir()] == [lake.name]
 
 
@@ -326,46 +340,26 @@ def _stored(areas: Areas, devices: str | None = "Camera") -> FakeStore:
 def _joining(areas: Areas, store: FakeStore) -> StartingBatch:
     """Starts batches for a user who names ``Camera``."""
     darkroom = Darkroom(areas.darkroom, ("Camera",))
-    return StartingBatch(darkroom, store, RunLock(areas.app))
+    return StartingBatch(darkroom, store)
 
 
 def _join(starting: StartingBatch, *devices: str) -> NewBatchReport:
-    preview = starting.prepare(devices, DATE, "Walk")
-    return starting.run(devices, DATE, "Walk", preview.fingerprint)
+    return _create(starting, devices, DATE, "Walk")
 
 
-def test_a_new_device_is_stored_in_the_run_s_turn_before_any_folder(
-    areas: Areas,
-) -> None:
-    turns: list[str] = []
-    seen: list[tuple[bool, list[Path]]] = []
-
-    class Counting(RunLock):
-        @contextmanager
-        def held(self, action: str):
-            turns.append(action)
-            with super().held(action):
-                yield
+def test_a_new_device_is_stored_before_any_folder(areas: Areas) -> None:
+    seen: list[list[Path]] = []
 
     class Watched(FakeStore):
         def save(self, settings: Settings) -> None:
-            held = False
-            try:
-                with RunLock(areas.app).held("other"):
-                    pass
-            except LockHeld:
-                held = True
-            seen.append((held, list(areas.darkroom.iterdir())))
+            seen.append(list(areas.darkroom.iterdir()))
             super().save(settings)
 
     store = Watched(_stored(areas).settings)
-    starting = _joining(areas, store)
-    starting.run_lock = Counting(areas.app)
 
-    report = _join(starting, "Drone")
+    report = _join(_joining(areas, store), "Drone")
 
-    assert turns == ["new_batch"]
-    assert seen == [(True, [])]
+    assert seen == [[]]
     assert store.settings is not None
     assert store.settings.devices == DeviceNames("Camera, Drone")
     assert report.joins_settings == ("Drone",)
@@ -393,10 +387,10 @@ def test_a_change_of_the_stored_settings_by_someone_else_is_kept(
 ) -> None:
     store = _stored(areas)
     starting = _joining(areas, store)
-    preview = starting.prepare(["Drone"], DATE)
+    planned = starting.plan(NewBatch(("Drone",), DATE))
     store.settings = _stored(areas, "Camera, Tablet").settings
 
-    starting.run(["Drone"], DATE, None, preview.fingerprint)
+    planned.do(OnClash.STOP, RecordingWatch())
 
     assert store.settings is not None
     assert store.settings.devices == DeviceNames("Camera, Tablet, Drone")
@@ -407,23 +401,11 @@ def test_a_device_added_to_a_batch_is_stored(areas: Areas) -> None:
     store = _stored(areas)
     starting = _joining(areas, store)
     path = darkroom_path("2026/2026-10 Walk")
-    preview = starting.prepare_adding(path, ["Drone"])
-
-    report = starting.run_adding(path, ["Drone"], preview.fingerprint)
+    report = _adding(starting, path, ["Drone"]).do(OnClash.STOP, RecordingWatch())
 
     assert store.settings is not None
     assert store.settings.devices == DeviceNames("Camera, Drone")
     assert report.changed == (DARKROOM,)
-
-
-def test_while_another_run_goes_on_no_device_is_stored(areas: Areas) -> None:
-    store = _stored(areas)
-    starting = _joining(areas, store)
-    preview = starting.prepare(["Drone"], DATE)
-    with RunLock(areas.app).held("tidy"), pytest.raises(RunInProgress):
-        starting.run(["Drone"], DATE, None, preview.fingerprint)
-    assert store.saved == []
-    assert list(areas.darkroom.iterdir()) == []
 
 
 class _ReadOnly(FakeStore):

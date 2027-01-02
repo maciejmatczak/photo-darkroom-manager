@@ -14,12 +14,14 @@ they were: one that changes gives another plan.
 Promises: ``plan`` never changes the disk; a subfolder of ``PUBLISH``, and
 files with the same name, in it or in the ``PUBLISH`` of another device of the
 plan, are left alone with a reason, never guessed; content is read only for
-names that match; a missing ``PUBLISH`` or showroom folder is an empty plan or
-all new, not an error.
+names that match, and comparing it can be stopped (``ComparisonStopped``); a
+missing ``PUBLISH`` or showroom folder is an empty plan or all new, not an
+error.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -116,13 +118,17 @@ class PublishRecipe:
         self.showroom = showroom
 
     def plan(
-        self, batch: Batch, device_folders: tuple[DeviceFolder, ...]
+        self,
+        batch: Batch,
+        device_folders: tuple[DeviceFolder, ...],
+        cancelled: Callable[[], bool] = lambda: False,
     ) -> PublishPlan:
         """The plan for publishing *device_folders*, all of *batch*.
 
         Raises:
             OSError: ``PUBLISH`` or the showroom folder exists but cannot
                 be read, or a file whose name matches cannot be read.
+            ComparisonStopped: *cancelled* said so while files were compared.
         """
         showroom_path = self.showroom.path_for(batch)
         entries = [
@@ -150,7 +156,7 @@ class PublishRecipe:
                 left_alone.append(LeftAlone(file, _same_name_in(others, folder)))
             elif (there := in_showroom.get(name_key(entry.name))) is None:
                 new.append(Move(entry, showroom_path / entry.name))
-            elif there.is_file() and same_content(entry, there):
+            elif there.is_file() and same_content(entry, there, cancelled):
                 already_there.append(Move(entry, there))
             else:
                 clashes.append(

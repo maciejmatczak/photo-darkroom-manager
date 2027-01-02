@@ -22,7 +22,7 @@ mean the same here.
 | The user wants to | Document | Module in `core/application/` |
 | --- | --- | --- |
 | Point the app at the folders and programs | [set-up.md](use-cases/set-up.md) | `setting_up` |
-| See what is there and what waits | [overview.md](use-cases/overview.md) | `overview`, `whereabouts`, `run_status` |
+| See what is there and what waits | [overview.md](use-cases/overview.md) | `overview`, `whereabouts` |
 | Start a batch | [new-batch.md](use-cases/new-batch.md) | `starting_batch` |
 | Fix a batch's date or title | [rename.md](use-cases/rename.md) | `renaming` |
 | Sort photos and videos | [tidy.md](use-cases/tidy.md) | `tidying` |

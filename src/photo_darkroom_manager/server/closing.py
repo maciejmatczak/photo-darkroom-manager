@@ -9,7 +9,8 @@ always between two files. The page is not needed to close: asking to close
 a second time, a moment after the first, means yes. The window stays open
 when something could not be done, so the result can be read.
 
-May import: ``current_run``.
+May import: ``photo_darkroom_manager.core`` (the front door only),
+``followed_run``.
 """
 
 from __future__ import annotations
@@ -19,7 +20,8 @@ import time
 from collections.abc import Callable
 from typing import Literal
 
-from photo_darkroom_manager.server.current_run import CurrentRun
+from photo_darkroom_manager.core import Job, JobOutcome
+from photo_darkroom_manager.server.followed_run import FollowedRun
 
 __all__ = ["Closing", "ClosingState"]
 
@@ -34,14 +36,14 @@ class Closing:
     """The question of one server's window.
 
     Args:
-        runs: The run the question is about.
+        run: The run the question is about.
         clock: Seconds, for tests.
     """
 
     def __init__(
-        self, runs: CurrentRun, clock: Callable[[], float] = time.monotonic
+        self, run: FollowedRun, clock: Callable[[], float] = time.monotonic
     ) -> None:
-        self._runs = runs
+        self._run = run
         self._clock = clock
         self._lock = threading.Lock()
         self._state: ClosingState = "no"
@@ -52,13 +54,13 @@ class Closing:
     @property
     def state(self) -> ClosingState:
         with self._lock:
-            if self._state == "asking" and not self._runs.is_running():
+            if self._state == "asking" and not self._run.is_running():
                 self._state = "no"
             return self._state
 
     def window_wants_to_close(self) -> bool:
         """The user asked to close the window; returns True to close now."""
-        if not self._runs.is_running():
+        if not self._run.is_running():
             return True
         with self._lock:
             if self._state == "no":
@@ -80,18 +82,23 @@ class Closing:
             if self._state != "asking":
                 return
             self._state = "stopping"
-        run = self._runs.snapshot()
-        if run:
-            self._runs.stop(run.id)
+        job = self._run.job()
+        if job:
+            self._run.stop(job.id)
         threading.Thread(
             target=self._close_when_stopped, name="darkroom-closing", daemon=True
         ).start()
 
     def _close_when_stopped(self) -> None:
-        self._runs.wait_until_ended()
-        run = self._runs.snapshot()
-        if run and run.went_wrong:
+        self._run.wait_until_ended()
+        job = self._run.job()
+        if job and _went_wrong(job):
             with self._lock:
                 self._state = "no"
         else:
             self.close_window()
+
+
+def _went_wrong(job: Job) -> bool:
+    """True when something the user asked for could not be done."""
+    return job.outcome is JobOutcome.FAILED or bool(getattr(job.report, "failed", ()))

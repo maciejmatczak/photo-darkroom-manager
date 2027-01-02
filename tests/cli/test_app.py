@@ -5,7 +5,9 @@ import json
 import signal
 import stat
 import sys
+import threading
 import tomllib
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +17,9 @@ from conftest import write_config
 
 from cli.conftest import CAMERA, Cli, Run
 from photo_darkroom_manager.cli import _app, main, run
+from photo_darkroom_manager.core import Jobs
 from photo_darkroom_manager.core.adapters import builtin_transfer, os_external_apps
+from photo_darkroom_manager.core.domain import publish_recipe
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 COMMANDS = (
@@ -679,8 +683,42 @@ def test_republish_needs_a_choice(cli: Cli) -> None:
 
 
 class _Terminal(io.StringIO):
+    def __init__(self) -> None:
+        super().__init__()
+        self._written = threading.Condition()
+
     def isatty(self) -> bool:
         return True
+
+    def write(self, text: str) -> int:
+        with self._written:
+            length = super().write(text)
+            self._written.notify_all()
+            return length
+
+    def wait_for(self, text: str) -> None:
+        with self._written:
+            assert self._written.wait_for(lambda: text in self.getvalue(), 10)
+
+
+def _ctrl_c(monkeypatch: pytest.MonkeyPatch) -> Callable[[], None]:
+    """Presses Ctrl+C from the run's thread, and returns once the job was
+    asked to stop."""
+    asked = threading.Event()
+    real_stop = Jobs.stop
+
+    def stop(jobs: Jobs, job_id: str):
+        job = real_stop(jobs, job_id)
+        asked.set()
+        return job
+
+    monkeypatch.setattr(Jobs, "stop", stop)
+
+    def press() -> None:
+        signal.raise_signal(signal.SIGINT)
+        assert asked.wait(10)
+
+    return press
 
 
 def _run_with_stderr(cli: Cli, stderr: io.StringIO, *argv: str, cwd: Path) -> int:
@@ -702,9 +740,18 @@ def test_agent_run_writes_one_document_and_no_progress(cli: Cli) -> None:
     assert "\r" not in out.err
 
 
-def test_progress_on_a_terminal_shows_the_current_file(cli: Cli) -> None:
+def test_progress_on_a_terminal_shows_the_current_file(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
     camera = cli.folder("a.jpg", "b.jpg")
     stderr = _Terminal()
+    real_move = builtin_transfer._move_file
+
+    def slow(src: Path, dst: Path, **options: Any) -> None:
+        stderr.wait_for(f"/2  {src.name}")  # as long as a copy: long enough
+        real_move(src, dst, **options)
+
+    monkeypatch.setattr(builtin_transfer, "_move_file", slow)
     code = _run_with_stderr(cli, stderr, "archive", ".", "--yes", cwd=camera)
     assert code == 0
     drawn = stderr.getvalue()
@@ -719,12 +766,13 @@ def test_ctrl_c_stops_the_run_between_files(
 ) -> None:
     camera = cli.folder(*(f"{i:03}.jpg" for i in range(10)))
     real_move = builtin_transfer._move_file
+    press = _ctrl_c(monkeypatch)
     moved = 0
 
     def interrupted(src: Path, dst: Path, **options: Any) -> None:
         nonlocal moved
         if moved == 3:
-            signal.raise_signal(signal.SIGINT)
+            press()
         real_move(src, dst, **options)
         moved += 1
 
@@ -748,9 +796,10 @@ def test_ctrl_c_too_late_to_stop_anything_is_not_a_cancel(
 ) -> None:
     camera = cli.folder("a.jpg")
     real_move = builtin_transfer._move_file
+    press = _ctrl_c(monkeypatch)
 
     def interrupted(src: Path, dst: Path, **options: Any) -> None:
-        signal.raise_signal(signal.SIGINT)
+        press()
         real_move(src, dst, **options)
 
     monkeypatch.setattr(builtin_transfer, "_move_file", interrupted)
@@ -759,6 +808,61 @@ def test_ctrl_c_too_late_to_stop_anything_is_not_a_cancel(
     assert out.code == 0
     result = out.json()["result"]
     assert (result["outcome"], result["stopped"]) == ("ok", None)
+
+
+def test_ctrl_c_on_a_terminal_says_it_is_stopping(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    camera = cli.folder("a.jpg", "b.jpg")
+    stderr = _Terminal()
+    real_move = builtin_transfer._move_file
+
+    def interrupted(src: Path, dst: Path, **options: Any) -> None:
+        signal.raise_signal(signal.SIGINT)
+        stderr.wait_for("(stopping)")
+        real_move(src, dst, **options)
+
+    monkeypatch.setattr(builtin_transfer, "_move_file", interrupted)
+    code = _run_with_stderr(cli, stderr, "archive", ".", "--yes", cwd=camera)
+    assert code == 130
+    drawn = stderr.getvalue()
+    assert f"archive {CAMERA}: stopping after this file…" in drawn
+    assert drawn.endswith("\r")
+
+
+@pytest.mark.parametrize("output", [["--json"], []], ids=["json", "text"])
+def test_ctrl_c_while_the_plan_is_checked_changes_nothing(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch, output: list[str]
+) -> None:
+    camera = cli.folder("PUBLISH/a.jpg")
+    shown = cli.roots.showroom / "2026" / "2026-10 Walk" / "a.jpg"
+    shown.parent.mkdir(parents=True)
+    shown.write_bytes(b"x" * len("PUBLISH/a.jpg"))  # its size, not its content
+    press = _ctrl_c(monkeypatch)
+    real_compare = publish_recipe.same_content
+    compared: list[Path] = []
+
+    def interrupted(a: Path, b: Path, cancelled: Callable[[], bool]) -> bool:
+        compared.append(a)
+        if len(compared) == 2:  # the first is the preview, the second the job
+            press()
+        return real_compare(a, b, cancelled)
+
+    monkeypatch.setattr(publish_recipe, "same_content", interrupted)
+    argv = [*output, "publish", ".", "--yes", "--on-conflict", "replace"]
+    out = cli(*argv, cwd=camera)
+
+    assert out.code == 130, out
+    assert (camera / "PUBLISH" / "a.jpg").exists()
+    assert shown.read_bytes() == b"x" * len("PUBLISH/a.jpg")
+    assert not (cli.logs / "runs").exists()
+    message = "you stopped it; nothing was changed"
+    if output:
+        document = out.json()
+        assert document["error"] == {"kind": "cancelled", "message": message}
+        assert document["result"]["action"] == "publish"
+    else:
+        assert out.out == f"cancelled: {message}\n"
 
 
 def test_a_file_that_could_not_be_moved_is_reported(

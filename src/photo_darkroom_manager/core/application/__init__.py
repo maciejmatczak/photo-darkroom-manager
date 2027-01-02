@@ -4,10 +4,12 @@ Owns what a user can ask the core to do, and how each request goes:
 ``tidying``, ``publishing``, ``archiving``, ``renaming`` and
 ``starting_batch`` change the darkroom; ``overview`` and ``opening``
 change nothing on disk; ``setting_up`` reads, checks and stores the
-settings. A use case that changes the darkroom offers ``prepare`` (a
-preview with its fingerprint, and whether to ask the user first) and
-``run`` (the request and the agreed fingerprint, under the run lock); its
-own preview and report types live in its module.
+settings. A use case that changes the darkroom offers ``plan``, which takes a
+change and gives a ``Planned``: the preview, with its fingerprint and whether
+to ask the user first, and the function that carries out exactly that plan.
+Its own preview and report types live in its module. ``jobs`` runs them: one
+at a time, each on a thread of its own, followed and stopped there. Use cases
+know nothing of turns, threads or the agreed fingerprint.
 
 May import: ``core.ports``, ``core.domain``, ``core.filesystem`` and the
 standard library; never an adapter (they are injected through each

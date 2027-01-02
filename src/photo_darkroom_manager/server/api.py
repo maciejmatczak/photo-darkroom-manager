@@ -18,16 +18,21 @@ is done and the changed folders have been read again. They take a date and a
 title as typed, and the core says which is wrong; a blank title removes the
 title of a batch that is renamed.
 
-A run is started by a request that answers once the core has accepted it;
-from then on ``/api/run`` says how it is, and ``/api/run/events`` sends the
-same as server-sent events: the present state first, then each change, at
-most ten times a second, until the server stops.
+A run is started by a request that answers once the core has accepted it:
+the job is no longer checking, and not refused. From then on ``/api/run`` says
+how it is, and ``/api/run/events`` sends the same as server-sent events: the
+present state first, then each change, at most ten times a second, until the
+server stops. Dismissing only makes the server stop showing it.
+
+What follows a job that changed things is done here, before it is said to have
+ended: the changed folders are read again, and the core is renewed when devices
+joined the settings.
 
 Settings are read, checked and saved through the core's ``SettingUp``; the
 showroom and archive are looked at on request, on a thread of their own, as
 the folder dialog is. Saving replaces the core, so the next request reads
-with the new settings; it shares a gate with everything that starts to
-change files, so a save and a run never both go ahead.
+with the new settings; it shares a gate with everything that starts a job,
+so a save and a run never both go ahead.
 
 Promises: nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, and an
@@ -48,6 +53,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from typing import Any, Literal
 
@@ -58,34 +64,40 @@ from pydantic import TypeAdapter
 
 from photo_darkroom_manager.core import (
     Action,
+    AddDevices,
     AppFailed,
+    Archive,
     ArchivePreview,
     ArchiveReport,
     AreaLook,
     BatchDate,
     BatchWhereabouts,
-    Core,
+    Change,
     DarkroomPath,
     Fingerprint,
     FolderView,
     InvalidName,
+    Job,
+    JobOutcome,
+    JobsClosed,
     KnownDevices,
     NameChange,
     NamePart,
+    NewBatch,
     NewBatchPreview,
-    NewBatchReport,
+    OnClash,
+    Phase,
+    Publish,
     PublishPreview,
     PublishReport,
     Refusal,
-    RenameReport,
-    RunWatch,
+    Rename,
     SettingsHaveProblems,
     SettingsNotWritten,
     SettingTexts,
     SetupState,
-    StopOrSkip,
-    StopSkipOrReplace,
     TextsChecked,
+    Tidy,
     TidyPreview,
     TidyReport,
     darkroom_path,
@@ -95,14 +107,9 @@ from photo_darkroom_manager.core import (
 from photo_darkroom_manager.server.access import Access
 from photo_darkroom_manager.server.closing import Closing, ClosingState
 from photo_darkroom_manager.server.current_core import CurrentCore
-from photo_darkroom_manager.server.current_run import (
-    CurrentRun,
-    Phase,
-    RunsClosed,
-    RunSnapshot,
-)
 from photo_darkroom_manager.server.current_tree import CurrentTree
 from photo_darkroom_manager.server.folder_chooser import FolderChooser
+from photo_darkroom_manager.server.followed_run import FollowedRun
 from photo_darkroom_manager.server.threads import in_a_thread_of_its_own
 
 __all__ = ["create_api", "describe_api"]
@@ -165,6 +172,25 @@ class RunGoingOnReply:
 
     action: str
     since: datetime
+
+
+# The choices the page may send for each run. The core has one enum for them all
+# and refuses what a change does not take; these keep the page's types exact.
+
+
+class StopOrSkip(Enum):
+    """The user's answer to clashes when nothing may be replaced."""
+
+    STOP = "stop"
+    SKIP = "skip"
+
+
+class StopSkipOrReplace(Enum):
+    """The user's answer to clashes when replacing is allowed (publish)."""
+
+    STOP = "stop"
+    SKIP = "skip"
+    REPLACE = "replace"
 
 
 @dataclass(frozen=True)
@@ -360,18 +386,22 @@ class CloseRequest:
     answer: Literal["keep", "stop"]
 
 
+RunPhase = Literal["running", "finished", "failed"]
+
+
 @dataclass(frozen=True, kw_only=True)
-class _FollowedRun:
+class _FollowedRunReply:
     """The run started from here, as it is now, whatever it does.
 
     ``current`` is the name of the file being moved. A report comes with
-    ``finished``, ``error`` with ``failed``.
+    ``finished``, ``error`` with ``failed``: the run ended with an error and
+    has no report.
     """
 
     id: str
     path: DarkroomPath
     name: str
-    phase: Phase
+    phase: RunPhase
     done: int
     total: int
     current: str | None
@@ -380,19 +410,19 @@ class _FollowedRun:
 
 
 @dataclass(frozen=True, kw_only=True)
-class TidyRunReply(_FollowedRun):
+class TidyRunReply(_FollowedRunReply):
     action: Literal["tidy"]
     report: TidyReport | None
 
 
 @dataclass(frozen=True, kw_only=True)
-class PublishRunReply(_FollowedRun):
+class PublishRunReply(_FollowedRunReply):
     action: Literal["publish"]
     report: PublishReport | None
 
 
 @dataclass(frozen=True, kw_only=True)
-class ArchiveRunReply(_FollowedRun):
+class ArchiveRunReply(_FollowedRunReply):
     action: Literal["archive"]
     report: ArchiveReport | None
 
@@ -404,8 +434,6 @@ _RUN_REPLIES: dict[str, type[RunReply]] = {
     "publish": PublishRunReply,
     "archive": ArchiveRunReply,
 }
-
-_Report = TidyReport | PublishReport | ArchiveReport
 
 
 @dataclass(frozen=True)
@@ -429,7 +457,7 @@ _REPLIES: dict[int | str, dict[str, Any]] = {
 
 def create_api(
     current_core: CurrentCore,
-    runs: CurrentRun,
+    followed: FollowedRun,
     closing: Closing,
     access: Access,
     page: Path,
@@ -437,6 +465,21 @@ def create_api(
 ) -> FastAPI:
     """The app uvicorn serves: the requests, and the built page at *page*."""
     tree = CurrentTree(current_core)
+    jobs = current_core.jobs
+
+    def after_change(job: Job) -> None:
+        """Runs on the job's thread, before the job is said to have ended."""
+        if job.report is None:  # it broke off: what it changed is unknown
+            if isinstance(job.change, NewBatch | AddDevices):
+                current_core.renew()  # new devices may be stored already
+            tree.forget()
+        elif getattr(job.report, "joins_settings", ()):
+            current_core.renew()
+            tree.forget()  # the next core reads it all: not now too
+        else:
+            tree.update(job.changed)
+
+    current_core.after_change = after_change
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     api.middleware("http")(access.guard)
 
@@ -480,120 +523,70 @@ def create_api(
 
     @api.get("/api/run-going-on", responses={409: {"model": RefusalReply}})
     def read_run_going_on() -> RunGoingOnReply | None:
-        going_on = current_core.setup.run_going_on()
+        going_on = jobs.going_on()
         if going_on is None:
             return None
         return RunGoingOnReply(going_on.action, going_on.since)
 
     @api.post("/api/tidy/preview", responses={409: {"model": RefusalReply}})
     def preview_tidy(request: FolderRequest) -> TidyPreview:
-        path = _folder_id(request.path)
-        return current_core.core().tidying.prepare(path)
+        change = Tidy(_folder_id(request.path))
+        return current_core.core().preview(change)
 
     @api.post("/api/tidy/start", responses={409: {"model": RefusalReply}})
     def start_tidy(request: TidyStartRequest) -> RunState:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            tidying = current_core.core().tidying
-            return start(
-                "tidy",
-                path,
-                lambda watch: tidying.run(path, agreed, request.choice, watch),
-            )
+        change = Tidy(_folder_id(request.path))
+        return start(change, request.fingerprint, request.choice)
 
     @api.post("/api/publish/preview", responses={409: {"model": RefusalReply}})
     def preview_publish(request: FolderRequest) -> PublishPreview:
-        path = _folder_id(request.path)
-        return current_core.core().publishing.prepare(path)
+        change = Publish(_folder_id(request.path))
+        return current_core.core().preview(change)
 
     @api.post("/api/publish/start", responses={409: {"model": RefusalReply}})
     def start_publish(request: PublishStartRequest) -> RunState:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            publishing = current_core.core().publishing
-            return start(
-                "publish",
-                path,
-                lambda watch: publishing.run(path, agreed, request.choice, watch),
-            )
+        change = Publish(_folder_id(request.path))
+        return start(change, request.fingerprint, request.choice)
 
     @api.post("/api/archive/preview", responses={409: {"model": RefusalReply}})
     def preview_archive(request: FolderRequest) -> ArchivePreview:
-        path = _folder_id(request.path)
-        return current_core.core().archiving.prepare(path)
+        change = Archive(_folder_id(request.path))
+        return current_core.core().preview(change)
 
     @api.post("/api/archive/start", responses={409: {"model": RefusalReply}})
     def start_archive(request: ArchiveStartRequest) -> RunState:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            archiving = current_core.core().archiving
-            return start(
-                "archive",
-                path,
-                lambda watch: archiving.run(path, agreed, request.choice, watch),
-            )
+        change = Archive(_folder_id(request.path))
+        return start(change, request.fingerprint, request.choice)
 
     @api.get("/api/new-batch/devices", responses={409: {"model": RefusalReply}})
     def read_known_devices() -> KnownDevices:
-        return current_core.core().starting_batch.known_devices()
+        return current_core.core().known_devices()
 
     @api.post("/api/new-batch/preview", responses={409: {"model": RefusalReply}})
     def preview_new_batch(request: NewBatchRequest) -> NewBatchPreviewReply:
-        date = BatchDate.parse(request.date)
-        starting = current_core.core().starting_batch
-        preview = starting.prepare(request.devices, date, request.title)
-        return _new_batch_preview(preview)
+        change = _new_batch(request)
+        return _new_batch_preview(current_core.core().preview(change))
 
     @api.post("/api/new-batch/create", responses={409: {"model": RefusalReply}})
     def create_batch(request: NewBatchCreateRequest) -> NewBatchReply:
-        date = BatchDate.parse(request.date)
-        agreed = Fingerprint(request.fingerprint)
-        return _start_batch(
-            lambda core: core.starting_batch.run(
-                request.devices, date, request.title, agreed
-            )
-        )
+        report = at_once(_new_batch(request), request.fingerprint)
+        return NewBatchReply(report.path, report.new_batch, report.added)
 
     @api.post("/api/add-devices/preview", responses={409: {"model": RefusalReply}})
     def preview_add_devices(request: AddDevicesRequest) -> NewBatchPreviewReply:
-        path = _folder_id(request.path)
-        starting = current_core.core().starting_batch
-        return _new_batch_preview(starting.prepare_adding(path, request.devices))
+        change = AddDevices(_folder_id(request.path), tuple(request.devices))
+        return _new_batch_preview(current_core.core().preview(change))
 
     @api.post("/api/add-devices/run", responses={409: {"model": RefusalReply}})
     def add_devices(request: AddDevicesRunRequest) -> NewBatchReply:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        return _start_batch(
-            lambda core: core.starting_batch.run_adding(path, request.devices, agreed)
-        )
-
-    def _start_batch(run: Callable[[Core], NewBatchReport]) -> NewBatchReply:
-        with current_core.changing:
-            core = current_core.core()
-
-            def change() -> NewBatchReport:
-                try:
-                    report = run(core)
-                except OSError:
-                    current_core.renew()  # new devices may be stored already
-                    raise
-                if report.joins_settings:
-                    current_core.renew()
-                    tree.forget()  # the next core reads it all: not now too
-                return report
-
-            report = _changing_a_folder(tree, change)
+        change = AddDevices(_folder_id(request.path), tuple(request.devices))
+        report = at_once(change, request.fingerprint)
         return NewBatchReply(report.path, report.new_batch, report.added)
 
     @api.post("/api/rename/preview", responses={409: {"model": RefusalReply}})
     def preview_rename(request: RenameRequest) -> RenamePreviewReply:
-        path = _folder_id(request.path)
-        change = _name_change(request)
-        preview = current_core.core().renaming.prepare(path, change)
+        change = Rename(_folder_id(request.path), _name_change(request))
+        preview = current_core.core().preview(change)
         batch = preview.batch
         return RenamePreviewReply(
             preview.path,
@@ -607,31 +600,51 @@ def create_api(
 
     @api.post("/api/rename/run", responses={409: {"model": RefusalReply}})
     def rename_batch(request: RenameRunRequest) -> RenameReply:
-        path = _folder_id(request.path)
-        change = _name_change(request)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            renaming = current_core.core().renaming
-            report = _changing_a_folder(
-                tree, lambda: renaming.run(path, change, agreed)
-            )
+        change = Rename(_folder_id(request.path), _name_change(request))
+        report = at_once(change, request.fingerprint)
         return RenameReply(report.path, report.new_path)
 
-    def start(
-        action: str, path: DarkroomPath, run: Callable[[RunWatch], _Report]
-    ) -> RunState:
-        def work(watch: RunWatch) -> _Report:
-            return _then_read_again(tree, lambda: run(watch))
-
+    def start_job(
+        change: Change, fingerprint: str, on_clash: OnClash = OnClash.STOP
+    ) -> Job:
+        """Called holding ``current_core.changing``, so that the settings the
+        job works with cannot be saved over before it has its turn."""
+        followed.job()  # seen before the core may forget it
+        core = current_core.core()
         try:
-            runs.start(action, path, work)
-        except RunsClosed:
-            raise HTTPException(503, "the app is closing") from None
+            return core.start_job(change, Fingerprint(fingerprint), on_clash)
+        except JobsClosed:
+            raise _closing_down() from None
+
+    def start(
+        change: Change, fingerprint: str, choice: StopOrSkip | StopSkipOrReplace
+    ) -> RunState:
+        """Start a run, and answer once it is accepted."""
+        # Held until it is followed, so that a later start cannot come first.
+        with current_core.changing:
+            job = start_job(change, fingerprint, OnClash(choice.value))
+            job = jobs.wait(job.id, until=Phase.WORKING)
+            if job.outcome is JobOutcome.REFUSED:
+                assert job.error is not None
+                raise job.error
+            followed.follow(job)
         return run_state()
 
+    def at_once(change: Change, fingerprint: str) -> Any:
+        """Carry out a change of one step, and answer with its report."""
+        with current_core.changing:  # held to the end: a save waits for it
+            job = jobs.wait(start_job(change, fingerprint).id)
+        if isinstance(job.error, OSError):
+            raise _FolderNotChanged(job.error.strerror or str(job.error))
+        if job.error is not None:
+            raise job.error
+        if job.report is None:  # stopped before it began
+            raise _closing_down()
+        return job.report
+
     def run_state() -> RunState:
-        run = runs.snapshot()
-        return RunState(_run_reply(run) if run else None, closing.state)
+        job = followed.job()
+        return RunState(_run_reply(job) if job else None, closing.state)
 
     @api.get("/api/run")
     def read_run() -> RunState:
@@ -641,7 +654,7 @@ def create_api(
     async def follow_run() -> StreamingResponse:
         async def events() -> AsyncIterator[bytes]:
             sent, quiet = b"", 0
-            while not runs.closed:
+            while not jobs.closed:
                 state = _EVENT.dump_json(run_state())
                 if state != sent:
                     sent, quiet = state, 0
@@ -659,12 +672,12 @@ def create_api(
 
     @api.post("/api/run/stop")
     def stop_run(request: RunRequest) -> RunState:
-        runs.stop(request.id)
+        followed.stop(request.id)
         return run_state()
 
     @api.post("/api/run/dismiss")
     def dismiss_run(request: RunRequest) -> RunState:
-        runs.dismiss(request.id)
+        followed.dismiss(request.id)
         return run_state()
 
     @api.post("/api/close")
@@ -680,7 +693,7 @@ def create_api(
         return await waiting(lambda: current_core.core().whereabouts.of_batches())
 
     async def waiting[T](work: Callable[[], T]) -> T:
-        return await in_a_thread_of_its_own(work, lambda: runs.closed)
+        return await in_a_thread_of_its_own(work, lambda: jobs.closed)
 
     @api.get("/api/settings")
     async def read_settings() -> SettingsFormReply:
@@ -719,7 +732,7 @@ def create_api(
                 raise SettingsNotWritten(error.strerror or str(error)) from error
             darkroom_changed = current_core.renew(saved.settings.darkroom)
         if darkroom_changed:
-            runs.forget_ended()
+            followed.forget_ended()
         kept = str(saved.kept_copy) if saved.kept_copy else None
         return SaveSettingsReply(True, {}, saved.warnings, darkroom_changed, kept)
 
@@ -792,17 +805,14 @@ def _new_batch_preview(preview: NewBatchPreview) -> NewBatchPreviewReply:
     )
 
 
-def _changing_a_folder[Report: (NewBatchReport, RenameReport)](
-    tree: CurrentTree, change: Callable[[], Report]
-) -> Report:
-    """Create or rename, then read what changed, before saying it was done."""
-    try:
-        report = change()
-    except OSError as error:
-        tree.forget()  # a new batch may be half made
-        raise _FolderNotChanged(error.strerror or str(error)) from error
-    tree.update(report.changed)
-    return report
+def _closing_down() -> HTTPException:
+    return HTTPException(503, "the app is closing")
+
+
+def _new_batch(request: NewBatchRequest) -> NewBatch:
+    """The batch typed, as the core asks for it."""
+    date = BatchDate.parse(request.date)
+    return NewBatch(tuple(request.devices), date, request.title)
 
 
 def _name_change(request: RenameRequest) -> NameChange:
@@ -821,10 +831,9 @@ def _folder_id(text: str) -> DarkroomPath:
 def describe_api() -> dict[str, Any]:
     """The OpenAPI description the page's types are generated from."""
     # Describing calls no request, so nothing is read and the page is not needed.
-    runs = CurrentRun()
-    api = create_api(
-        CurrentCore(), runs, Closing(runs), Access(), Path(), FolderChooser()
-    )
+    current_core = CurrentCore()
+    run = FollowedRun(current_core.jobs)
+    api = create_api(current_core, run, Closing(run), Access(), Path(), FolderChooser())
     description = api.openapi()
     # Replies are always sent whole, but a field with a default is described
     # as optional, which would hide a renamed field from the page's check.
@@ -834,22 +843,29 @@ def describe_api() -> dict[str, Any]:
     return description
 
 
-def _then_read_again(tree: CurrentTree, run: Callable[[], _Report]) -> _Report:
-    """Run, then read what it changed, before the run is said to have ended."""
-    try:
-        report = run()
-    except Refusal:
-        raise
-    except Exception:
-        tree.forget()  # what it changed before it broke off is unknown
-        raise
-    tree.update(report.changed)
-    return report
-
-
-def _run_reply(run: RunSnapshot) -> RunReply:
-    values = {f.name: getattr(run, f.name) for f in fields(run)}
-    return _RUN_REPLIES[run.action](**values, name=title_of(run.path))
+def _run_reply(job: Job) -> RunReply:
+    change = job.change
+    assert isinstance(change, Tidy | Publish | Archive)  # only these are followed
+    phase: RunPhase = "running"
+    if job.phase is Phase.ENDED:
+        phase = "finished" if job.error is None else "failed"
+    error = None
+    if job.error is not None:
+        error = str(job.error) or type(job.error).__name__
+    values: dict[str, Any] = {
+        "id": job.id,
+        "action": change.kind,
+        "path": change.path,
+        "name": title_of(change.path),
+        "phase": phase,
+        "done": job.done,
+        "total": job.total,
+        "current": job.current.name if job.current else None,
+        "stopping": job.stopping,
+        "report": job.report,
+        "error": error,
+    }
+    return _RUN_REPLIES[change.kind](**values)
 
 
 def _with_actions(

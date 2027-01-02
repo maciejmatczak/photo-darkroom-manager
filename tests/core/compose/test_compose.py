@@ -4,16 +4,36 @@ from pathlib import Path
 
 import pytest
 
+from core.conftest import carry_out
 from photo_darkroom_manager.core import (
     NOT_SET_UP,
+    AddDevices,
+    Archive,
+    ArchivePreview,
+    BatchDate,
+    Change,
     CommandTemplate,
+    Job,
+    NameChange,
+    NewBatch,
+    NewBatchPreview,
     NotReady,
+    Publish,
+    PublishPreview,
+    Rename,
+    RenamePreview,
     Settings,
-    StopOrSkip,
+    Tidy,
+    TidyPreview,
     build_core,
+    darkroom_path,
+    open_jobs,
     open_setup,
 )
 from photo_darkroom_manager.core.compose import Core
+
+WALK = darkroom_path("2026/2026-10 Walk")
+CAMERA = WALK / "Camera"
 
 
 def _settings(
@@ -44,24 +64,51 @@ def test_settings_with_problems_are_refused_before_anything_is_built(
     assert not (tmp_path / "data").exists()
 
 
-def test_every_changing_use_case_shares_one_run_lock(tmp_path: Path) -> None:
+def test_the_jobs_given_run_the_changes_and_after_follows_them(
+    tmp_path: Path,
+) -> None:
+    jobs = open_jobs(tmp_path / "data")
+    followed: list[Job] = []
+    settings = _settings(tmp_path)
     core = build_core(
-        _settings(tmp_path),
+        settings,
+        open_setup(tmp_path / "config", tmp_path / "data"),
+        tmp_path / "logs",
+        jobs=jobs,
+        after=followed.append,
+    )
+    change = NewBatch(("Camera",), BatchDate(2026, 10))
+
+    job = core.start_job(change, core.preview(change).fingerprint)
+    job = jobs.wait(job.id, timeout=30)
+
+    assert core.jobs is jobs
+    assert [(j.id, j.report) for j in followed] == [(job.id, job.report)]
+
+
+@pytest.mark.parametrize(
+    ("change", "preview"),
+    [
+        (Tidy(CAMERA), TidyPreview),
+        (Publish(CAMERA), PublishPreview),
+        (Archive(CAMERA), ArchivePreview),
+        (Rename(WALK, NameChange(title="Hike")), RenamePreview),
+        (NewBatch(("Camera",), BatchDate(2027, 1)), NewBatchPreview),
+        (AddDevices(WALK, ("Phone",)), NewBatchPreview),
+    ],
+)
+def test_each_change_is_planned_by_its_use_case(
+    tmp_path: Path, change: Change, preview: type
+) -> None:
+    settings = _settings(tmp_path)
+    (settings.darkroom / CAMERA).mkdir(parents=True)
+    core = build_core(
+        settings,
         open_setup(tmp_path / "config", tmp_path / "data"),
         tmp_path / "logs",
         tmp_path / "data",
     )
-    locks = {
-        id(service.run_lock)
-        for service in (
-            core.tidying,
-            core.publishing,
-            core.archiving,
-            core.renaming,
-            core.starting_batch,
-        )
-    }
-    assert len(locks) == 1
+    assert type(core.preview(change)) is preview
 
 
 def test_overview_knows_whether_culling_and_editing_are_set(tmp_path: Path) -> None:
@@ -98,17 +145,10 @@ def test_a_built_core_runs_a_use_case_on_real_folders(tmp_path: Path) -> None:
         tmp_path / "data",
     )
     path = core.overview.darkroom().children[0].children[0].children[0].path
-    preview = core.tidying.prepare(path)
+    preview = core.preview(Tidy(path))
     assert preview.photos == 1 and preview.needs_confirmation
 
-    class Quiet:
-        def progress(self, done: int, total: int, current: Path | None) -> None:
-            pass
-
-        def cancelled(self) -> bool:
-            return False
-
-    report = core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, Quiet())
+    report = carry_out(core, Tidy(path))
     assert report.photos_moved == 1
     assert (camera / "PHOTOS" / "a.jpg").is_file()
     assert isinstance(core, Core)
@@ -133,15 +173,6 @@ def test_without_folders_given_the_user_s_own_are_used(tmp_path: Path) -> None:
     (camera / "a.jpg").write_bytes(b"a")
     core = build_core(settings, open_setup())
     path = core.overview.darkroom().children[0].children[0].children[0].path
-    preview = core.tidying.prepare(path)
-
-    class Quiet:
-        def progress(self, done: int, total: int, current: Path | None) -> None:
-            pass
-
-        def cancelled(self) -> bool:
-            return False
-
-    core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, Quiet())
+    carry_out(core, Tidy(path))
     assert any((tmp_path / "logs" / "runs").iterdir())
     assert (tmp_path / "data").is_dir()

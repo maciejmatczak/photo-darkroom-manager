@@ -10,6 +10,8 @@ import pytest
 
 from photo_darkroom_manager.core import open_setup
 from photo_darkroom_manager.core.adapters import builtin_transfer
+from photo_darkroom_manager.core.adapters.builtin_transfer import BuiltinTransfer
+from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.server import start_server
 
@@ -178,6 +180,88 @@ def test_a_changed_plan_is_refused(client, walk):
     assert (walk / "a.jpg").exists()
 
 
+def test_a_refused_start_keeps_the_result_before_it(client, walk):
+    start(client)
+    first = ended(client)
+
+    answer = client.post(
+        "/api/tidy/start",
+        {"path": WALK, "fingerprint": "000000000000", "choice": "skip"},
+    )
+
+    assert answer.json()["kind"] == "PlanChanged"
+    assert run_of(client)["id"] == first["id"]
+
+
+def test_a_job_still_checking_is_not_shown_and_holds_the_turn(
+    client, walk, monkeypatch
+):
+    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
+    checking, may_end = threading.Event(), threading.Event()
+    plan = TidyRecipe.plan
+
+    def slow(recipe, path):
+        checking.set()
+        assert may_end.wait(20)
+        return plan(recipe, path)
+
+    monkeypatch.setattr(TidyRecipe, "plan", slow)
+    body = {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "skip"}
+    answers = []
+    asking = threading.Thread(
+        target=lambda: answers.append(client.post("/api/tidy/start", body))
+    )
+    asking.start()
+    assert checking.wait(20)
+
+    assert run_of(client) is None
+    assert client.get("/api/run-going-on").json()["action"] == "tidy"
+    assert not answers
+    may_end.set()
+    asking.join(20)
+
+    assert answers[0].status == 200
+    assert ended(client)["report"]["photos_moved"] == 3
+
+
+def test_a_run_that_breaks_says_why_and_the_darkroom_is_read_again(
+    client, walk, monkeypatch
+):
+    client.get("/api/darkroom")
+    move = BuiltinTransfer.run
+
+    def broken(*args):
+        move(*args)
+        raise OSError("the drive is gone")
+
+    monkeypatch.setattr(BuiltinTransfer, "run", broken)
+
+    start(client)
+    run = ended(client)
+
+    assert (run["phase"], run["error"], run["report"]) == (
+        "failed",
+        "the drive is gone",
+        None,
+    )
+    kept = client.get("/api/darkroom/kept").json()
+    assert kept["untidy_total"] == 0
+    assert kept == client.get("/api/darkroom").json()
+
+
+def test_nothing_is_started_while_the_app_closes(client, server, walk):
+    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
+    server.jobs.close()
+
+    answer = client.post(
+        "/api/tidy/start",
+        {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "skip"},
+    )
+
+    assert answer.status == 503
+    assert (walk / "a.jpg").is_file()
+
+
 def test_stopping(client, walk, gate):
     run = start(client).json()["run"]
     gate.let_through(1)
@@ -269,14 +353,14 @@ def test_stopping_the_server_stops_the_run_between_files(
     gate.let_through(1)
     stopping = threading.Thread(target=server.stop)
     stopping.start()
-    while not server.runs.closed:
+    while not server.jobs.closed:
         stopping.join(0.005)
 
     gate.let_through()
     stopping.join(timeout=20)
 
     assert not stopping.is_alive()
-    assert not [t for t in threading.enumerate() if t.name.startswith("darkroom-run")]
+    assert not [t for t in threading.enumerate() if t.name.startswith("darkroom-job")]
     files = sorted(p.name for p in walk.rglob("*") if p.is_file())
     assert files == ["a.jpg", "b.jpg", "c.jpg"]
     assert (walk / "c.jpg").is_file(), "the later files were not reached"

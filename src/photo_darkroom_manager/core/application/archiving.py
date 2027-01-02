@@ -18,21 +18,24 @@ folders left empty in the darkroom are removed: those archived, then the batch
 and the year, if nothing at all is left in them. Another folder of the batch is
 never touched, not even an empty one.
 
-Promises: ``prepare`` changes nothing and creates no folder in the archive; it
+Promises: ``plan`` changes nothing and creates no folder in the archive; it
 refuses a path that is not a batch or in one (``NotABatch``,
-``NotADeviceFolder``) or an unreachable archive (``AreaUnreachable``). ``run``
-holds the run lock, plans again under it, and refuses with ``PlanChanged``
-before changing anything when the plan is not the one agreed, and with
-``StoppedOnClashes`` when it has clashes or blockers and the choice is
+``NotADeviceFolder``) or an unreachable archive (``AreaUnreachable``). Its
+``do`` carries out exactly that plan, and raises ``StoppedOnClashes`` before
+changing anything when the plan has clashes or blockers and the choice is
 ``STOP``. A report's counts add up to the preview's files.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from photo_darkroom_manager.core.domain.archive import Archive
+from photo_darkroom_manager.core.domain.changes import (
+    Archive as ArchiveChange,
+)
 from photo_darkroom_manager.core.domain.darkroom import (
     BatchPart,
     Darkroom,
@@ -46,11 +49,11 @@ from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.runs import (
     Failure,
     LeftAlone,
+    OnClash,
     Outcome,
-    PlanChanged,
-    StopOrSkip,
+    Planned,
+    RunWatch,
     StoppedOnClashes,
-    exclusive,
     outcome_of,
 )
 from photo_darkroom_manager.core.domain.settings import (
@@ -59,10 +62,8 @@ from photo_darkroom_manager.core.domain.settings import (
 )
 from photo_darkroom_manager.core.filesystem.content import same_content
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
-from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.file_transfer import (
     FileTransfer,
-    RunWatch,
     TransferResult,
 )
 from photo_darkroom_manager.core.ports.run_log import RunLog, RunLogger
@@ -75,9 +76,6 @@ __all__ = [
     "ArchiveReport",
     "Archiving",
 ]
-
-ACTION = "archive"
-"""The name of an archive run, in the run lock and the run log."""
 
 
 @dataclass(frozen=True)
@@ -153,7 +151,7 @@ class ArchivePreview:
         from_publish: How many of ``files`` and ``already_there`` are in a
             device's ``PUBLISH``: exports that go to the archive, not to the
             showroom.
-        fingerprint: The plan's; ``run`` needs it back.
+        fingerprint: The plan's; a job needs it back.
         needs_confirmation: True when anything would move.
     """
 
@@ -212,7 +210,6 @@ class Archiving:
         archive: The archive, its layout and its root.
         transfer: Moves the files and removes the folders left empty.
         run_log: Opens each run's record.
-        run_lock: Keeps changing runs from overlapping.
     """
 
     def __init__(
@@ -221,27 +218,35 @@ class Archiving:
         archive: Archive,
         transfer: FileTransfer,
         run_log: RunLog,
-        run_lock: RunLock,
     ) -> None:
         self.darkroom = darkroom
         self.archive = archive
         self.transfer = transfer
         self.run_log = run_log
-        self.run_lock = run_lock
 
-    def prepare(self, path: DarkroomPath) -> ArchivePreview:
-        """What archiving the folder at *path* would do; nothing changes.
+    def plan(
+        self, change: ArchiveChange, cancelled: Callable[[], bool] = lambda: False
+    ) -> Planned[ArchivePreview, ArchiveReport]:
+        """What *change* would do; nothing changes.
+
+        Args:
+            change: What to archive.
+            cancelled: True once planning is to stop.
 
         Raises:
-            NotADeviceFolder, NotABatch: *path* is not a batch, a device
+            NotADeviceFolder, NotABatch: The path is not a batch, a device
                 folder or a folder in one.
-            NoSuchFolder: There is no folder at *path*.
+            NoSuchFolder: There is no folder at it.
             AreaUnreachable: The archive is not reachable.
             OSError: The folder, or a folder of the archive, cannot be read.
+            ComparisonStopped: *cancelled* said so.
+
+        Carrying it out raises ``StoppedOnClashes``, or ``OSError`` when the
+        folder cannot be read or the run log created.
         """
-        plan = self._plan(path)
+        plan = self._plan(change.path, cancelled)
         devices, project_folders = self._told_apart(plan)
-        return ArchivePreview(
+        preview = ArchivePreview(
             path=plan.path,
             devices=devices,
             project_folders=project_folders,
@@ -255,70 +260,49 @@ class Archiving:
             fingerprint=fingerprint(plan),
             needs_confirmation=bool(plan.moves or plan.already_there),
         )
+        return Planned(preview, lambda on_clash, watch: self._do(plan, on_clash, watch))
 
-    def run(
-        self,
-        path: DarkroomPath,
-        agreed: Fingerprint,
-        choice: StopOrSkip,
-        watch: RunWatch,
+    def _do(
+        self, plan: ArchivePlan, on_clash: OnClash, watch: RunWatch
     ) -> ArchiveReport:
-        """Archive the folder at *path* as agreed; clashes as *choice* says.
-
-        Raises:
-            RunInProgress: Another changing run is going on.
-            NotADeviceFolder, NotABatch: *path* is not a batch, a device
-                folder or a folder in one.
-            NoSuchFolder: There is no folder at *path*.
-            AreaUnreachable: The archive is not reachable.
-            PlanChanged: The plan is no longer the one *agreed* to.
-            StoppedOnClashes: It has clashes or blockers, and *choice* is
-                ``STOP``.
-            OSError: The folder cannot be read, or the run log created.
-        """
-        with exclusive(self.run_lock, ACTION):
-            plan = self._plan(path)
-            if fingerprint(plan) != agreed:
-                raise PlanChanged(plan.path)
-            held_back = bool(plan.clashes or plan.blockers)
-            if held_back and choice is StopOrSkip.STOP:
-                raise StoppedOnClashes(plan.path)
-            moves = plan.moves + plan.already_there
-            if not moves:
-                return self._report(plan, TransferResult())
-            with self.run_log.start(ACTION, plan.path) as run_log:
+        if (plan.clashes or plan.blockers) and on_clash is OnClash.STOP:
+            raise StoppedOnClashes(plan.path)
+        moves = plan.moves + plan.already_there
+        if not moves:
+            return self._report(plan, TransferResult())
+        with self.run_log.start(ArchiveChange.action, plan.path) as run_log:
+            run_log.info(
+                "archive_started",
+                archive=str(plan.archive_path),
+                files=len(plan.moves),
+                already_there=len(plan.already_there),
+                clashes=len(plan.clashes),
+                blocked=sum(b.holds_back for b in plan.blockers),
+                choice=on_clash.name,
+            )
+            for clash in plan.clashes:
                 run_log.info(
-                    "archive_started",
-                    archive=str(plan.archive_path),
-                    files=len(plan.moves),
-                    already_there=len(plan.already_there),
-                    clashes=len(plan.clashes),
-                    blocked=sum(b.holds_back for b in plan.blockers),
-                    choice=choice.name,
+                    "step_skipped",
+                    reason="taken in the archive",
+                    source=str(self.darkroom.on_disk(clash.file)),
+                    target=str(clash.taken_by),
                 )
-                for clash in plan.clashes:
-                    run_log.info(
-                        "step_skipped",
-                        reason="taken in the archive",
-                        source=str(self.darkroom.on_disk(clash.file)),
-                        target=str(clash.taken_by),
-                    )
-                for blocker in plan.blockers:
-                    run_log.info(
-                        "blocked",
-                        archive_file=str(blocker.archive_file),
-                        holds_back=blocker.holds_back,
-                    )
-                result = self.transfer.run(moves, watch, run_log)
-                kept = self._remove_emptied(plan, run_log)
+            for blocker in plan.blockers:
                 run_log.info(
-                    "archive_finished",
-                    moved=len(result.moved),
-                    failed=len(result.failed),
-                    not_reached=len(result.not_reached),
-                    kept_folders=len(kept),
+                    "blocked",
+                    archive_file=str(blocker.archive_file),
+                    holds_back=blocker.holds_back,
                 )
-            return self._report(plan, result, kept=tuple(kept), log=run_log.path)
+            result = self.transfer.run(moves, watch, run_log)
+            kept = self._remove_emptied(plan, run_log)
+            run_log.info(
+                "archive_finished",
+                moved=len(result.moved),
+                failed=len(result.failed),
+                not_reached=len(result.not_reached),
+                kept_folders=len(kept),
+            )
+        return self._report(plan, result, kept=tuple(kept), log=run_log.path)
 
     def _told_apart(self, plan: ArchivePlan) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The names of the devices and of the project folders *plan* archives."""
@@ -355,7 +339,7 @@ class Archiving:
             kept += self.transfer.remove_empty_folders(above, run_log)
         return kept
 
-    def _plan(self, path: DarkroomPath) -> ArchivePlan:
+    def _plan(self, path: DarkroomPath, cancelled: Callable[[], bool]) -> ArchivePlan:
         path = self.darkroom.spelled_as_on_disk(path)
         is_batch = len(path.parts) <= 2
         if is_batch:
@@ -369,7 +353,7 @@ class Archiving:
             archive_path = self.archive.path_for(parts[0])
         require_reachable("archive", self.archive.root)
         require_apart_from_darkroom("archive", self.archive.root, self.darkroom.root)
-        planner = _Planner(self.darkroom, self.archive.root)
+        planner = _Planner(self.darkroom, self.archive.root, cancelled)
         for part in parts:
             source = self._on_disk(part)
             place = self.archive.path_for(part).relative_to(self.archive.root)
@@ -458,9 +442,12 @@ def _leaves(folder: Path) -> list[Path]:
 class _Planner:
     """Places files in the archive; one for each plan."""
 
-    def __init__(self, darkroom: Darkroom, root: Path) -> None:
+    def __init__(
+        self, darkroom: Darkroom, root: Path, cancelled: Callable[[], bool]
+    ) -> None:
         self._id_of = darkroom.id_finder()
         self.root = root
+        self._cancelled = cancelled
         self.moves: list[Move] = []
         self.already_there: list[Move] = []
         self.clashes: list[ArchiveClash] = []
@@ -480,7 +467,7 @@ class _Planner:
                 self.blocked[there] = self.blocked.get(there, 0) + 1
                 return
             folder = there
-        if folder.is_file() and same_content(leaf, folder):
+        if folder.is_file() and same_content(leaf, folder, self._cancelled):
             self.already_there.append(Move(leaf, folder))
         else:
             self.clashes.append(ArchiveClash(self._id_of(leaf), folder))

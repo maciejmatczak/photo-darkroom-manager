@@ -5,23 +5,31 @@ Promises: ``same_content`` never changes either file; files of different
 sizes are told apart without reading them; files of equal size are
 compared by a hash of their whole content, so a ``True`` means the bytes
 match, not just the names, sizes or dates. A file that cannot be read is
-the OS's ``OSError``, never a guess. ``size_and_date`` looks at a file
-without reading it, so a file rewritten with the same size whose old date
-was put back looks unchanged to it.
+the OS's ``OSError``, never a guess. Comparing can take long on a network
+drive, so the caller can ask for it to stop: it is asked before anything is
+read and between chunks, and then ``ComparisonStopped`` ends it.
+``size_and_date`` looks at a file without reading it, so a file rewritten with
+the same size whose old date was put back looks unchanged to it.
 """
 
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-__all__ = ["SizeAndDate", "same_content", "size_and_date"]
+__all__ = ["ComparisonStopped", "SizeAndDate", "same_content", "size_and_date"]
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 _HASH = "sha256"
+_CHUNK = 1 << 20
+
+
+class ComparisonStopped(Exception):
+    """The caller asked to stop while files were compared; nothing changed."""
 
 
 @dataclass(frozen=True)
@@ -48,17 +56,34 @@ def size_and_date(path: Path) -> SizeAndDate:
     return SizeAndDate(found.st_size, written)
 
 
-def same_content(a: Path, b: Path) -> bool:
+def same_content(
+    a: Path, b: Path, cancelled: Callable[[], bool] = lambda: False
+) -> bool:
     """True if the files *a* and *b* hold the same bytes: size, then a hash.
+
+    Args:
+        a: One file.
+        b: The other.
+        cancelled: True once the comparison is to stop.
 
     Raises:
         OSError: Either file is missing, is not a file, or cannot be read.
+        ComparisonStopped: *cancelled* said so.
     """
     if a.stat().st_size != b.stat().st_size:
         return False
-    return _digest(a) == _digest(b)
+    return _digest(a, cancelled) == _digest(b, cancelled)
 
 
-def _digest(path: Path) -> bytes:
+def _digest(path: Path, cancelled: Callable[[], bool]) -> bytes:
+    def stop_if_asked() -> None:
+        if cancelled():
+            raise ComparisonStopped
+
+    digest = hashlib.new(_HASH)
+    stop_if_asked()
     with path.open("rb") as file:
-        return hashlib.file_digest(file, _HASH).digest()
+        while chunk := file.read(_CHUNK):
+            digest.update(chunk)
+            stop_if_asked()
+    return digest.digest()

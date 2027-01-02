@@ -10,6 +10,9 @@ starting a run, creating and renaming a batch, and the save itself. A
 change that takes the core inside it gets the core of the settings that
 hold while it starts.
 
+Every core built gets the same ``jobs``, and calls ``after_change`` after a
+job that changed things.
+
 Promises: asking changes nothing on disk. After ``renew`` no request gets
 the old core, also one that was building it at that moment.
 
@@ -20,14 +23,18 @@ from __future__ import annotations
 
 import os
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from photo_darkroom_manager.core import (
     Core,
+    Job,
+    Jobs,
     NotReady,
     SettingUp,
     SetupState,
     build_core,
+    open_jobs,
     open_setup,
 )
 
@@ -39,10 +46,16 @@ class CurrentCore:
 
     Args:
         setup: Where the settings come from; the app's own when not given.
+        jobs: Runs the changes; the app's own when not given.
     """
 
-    def __init__(self, setup: SettingUp | None = None) -> None:
+    def __init__(
+        self, setup: SettingUp | None = None, jobs: Jobs | None = None
+    ) -> None:
         self.setup = setup or open_setup()
+        self.jobs = jobs or open_jobs()
+        self.after_change: Callable[[Job], None] = lambda job: None
+        """What follows a job that changed things; the requests set it."""
         self.changing = threading.Lock()
         self._lock = threading.Lock()
         self._built: Core | None = None
@@ -68,7 +81,12 @@ class CurrentCore:
             settings = self.setup.current() if state.ready else None
             if settings is None:
                 raise NotReady(state.problems or {"settings": "not set up yet"})
-            core = build_core(settings, self.setup)
+            core = build_core(
+                settings,
+                self.setup,
+                jobs=self.jobs,
+                after=lambda job: self.after_change(job),
+            )
             with self._lock:
                 if generation == self._generation:
                     if self._built is None:
