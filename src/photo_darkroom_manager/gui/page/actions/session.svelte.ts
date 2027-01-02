@@ -4,12 +4,8 @@
 // rule of the darkroom: the core refuses, the session shows what it said.
 
 import { Refused } from "$server/api";
-import type {
-  ClosingEvent,
-  ClosingReply,
-  JobReply,
-  RunGoingOnReply,
-} from "$server/types";
+import type { JobReply, RunGoingOnReply } from "$server/types";
+import type { Closing, ClosingAnswer } from "$server/window";
 
 import {
   isRun,
@@ -25,11 +21,10 @@ import { otherRunWords } from "./run-words";
 /** "home" is where the user was: the tree or one batch. */
 export type View = "home" | "settings" | "preview" | "run" | "result";
 
-export type Closing = ClosingEvent["closing"];
-
-/** What the session asks the server for, besides the jobs. */
+/** What the session asks for besides the jobs: of the window and the server. */
 export interface SessionRequests {
-  answerClosing(answer: "keep" | "stop"): Promise<ClosingReply>;
+  /** What comes of it is told to `closingIs`. */
+  answerClosing(answer: ClosingAnswer): Promise<void>;
   readRunGoingOn(): Promise<RunGoingOnReply | null>;
 }
 
@@ -105,6 +100,8 @@ export class Session {
   /** Where leaving a run or a result goes: the settings keep what is typed. */
   #back: "home" | "settings" = "home";
   #dismissed = $state.raw<readonly string[]>([]);
+  /** The run the window stayed open for, until its end has been heard of. */
+  #stayedOpen: string | undefined;
   /** The run whose result has its screen. */
   #resultOf = $state<string>();
   /** The job the preview asked for, until it has ended. */
@@ -272,6 +269,7 @@ export class Session {
       this.#ended.add(job.id);
       if (!cameToNothing(job)) this.events.runEnded(job);
     }
+    this.#showStayedOpen();
     if (job.id === this.#asked?.id) this.#followAsked(job);
     else if (justEnded && this.view === "run" && !this.running) {
       this.#leaveRunScreen(job);
@@ -374,24 +372,27 @@ export class Session {
     if (run && this.running) await this.jobs.stop(run.id);
   }
 
-  /** The server's word on the question about closing the window. */
+  /** The window's word on the question about closing it. */
   closingIs(closing: Closing) {
     const stopped = this.closing === "stopping" && closing === "no";
     this.closing = closing;
     // The window stayed open because something could not be done.
-    const run = this.run;
-    if (stopped && run && !this.running && this.view !== "settings") {
-      this.#showResult(run);
+    if (stopped) {
+      this.#stayedOpen = this.run?.id;
+      this.#showStayedOpen();
     }
   }
 
-  async answerClosing(answer: "keep" | "stop") {
-    this.closingIs((await this.requests.answerClosing(answer)).closing);
+  /** The window may say so before the run's end is heard of. */
+  #showStayedOpen() {
+    const job = this.#stayedOpen && this.jobs.get(this.#stayedOpen);
+    if (!job || !isRun(job) || job.phase !== "ended") return;
+    this.#stayedOpen = undefined;
+    if (this.view !== "settings") this.#showResult(job);
   }
 
-  /** The news begins anew: a question still open is said again. */
-  reconnected() {
-    this.closing = "no";
+  async answerClosing(answer: ClosingAnswer) {
+    await this.requests.answerClosing(answer);
   }
 
   /** Ask whether another program is changing files. Not polled. */

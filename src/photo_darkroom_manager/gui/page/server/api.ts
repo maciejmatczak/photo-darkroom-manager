@@ -4,11 +4,6 @@ import type {
   AppFailedReply,
   AreaLook,
   ChangeRequest,
-  ChooseFolderRequest,
-  ChosenFolderReply,
-  ClosingEvent,
-  ClosingReply,
-  CloseRequest,
   ErrorReply,
   EventMessage,
   FolderReply,
@@ -136,11 +131,6 @@ export const lookAtArea = (
   );
 export const saveSettings = (texts: SettingTexts) =>
   send<SaveSettingsReply>("/api/settings", texts, undefined, "PUT");
-export const chooseFolder = (text: string) =>
-  send<ChosenFolderReply>("/api/settings/choose-folder", {
-    text,
-  } satisfies ChooseFolderRequest);
-
 const open = (what: OpenWhat, path: string, name: string | null = null) =>
   send<FolderReply>("/api/open", { path, what, name } satisfies OpenRequest);
 
@@ -175,15 +165,11 @@ export const openPublishFile = (path: string, name: string) =>
 export const openAlbumFile = (path: string, name: string) =>
   open("file_in_album", path, name);
 
-export const answerClosing = (answer: CloseRequest["answer"]) =>
-  send<ClosingReply>("/api/close", { answer } satisfies CloseRequest);
-
 export interface EventHandlers {
   job(job: JobReply): void;
   /** What the server knows of the darkroom has changed. */
   darkroom(): void;
   settings(): void;
-  closing(state: ClosingEvent["closing"]): void;
   /** The stream is open; *again*: it was lost before, so news was missed. */
   connected(again: boolean): void;
 }
@@ -200,7 +186,6 @@ export function followEvents(handlers: EventHandlers): () => void {
   events.onmessage = (event) => {
     const message = JSON.parse(event.data) as EventMessage;
     if (message.changed === "job") handlers.job(message.job);
-    else if (message.changed === "closing") handlers.closing(message.closing);
     else handlers[message.changed]();
   };
   return () => events.close();

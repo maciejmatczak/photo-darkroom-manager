@@ -31,11 +31,14 @@
   let {
     form,
     lock = "",
+    canChooseFolder = false,
     onBack,
   }: {
     form: SettingsForm;
     /** Why nothing may be changed now. */
     lock?: string;
+    /** There is a window, so the system's folder dialog can be opened. */
+    canChooseFolder?: boolean;
     onBack?: () => void;
   } = $props();
 
@@ -182,7 +185,7 @@
             bind:value={() => form.texts[field],
             (value) => form.type(field, value)}
           />
-          {#if form.canChooseFolder}
+          {#if canChooseFolder}
             <Button
               variant="outline"
               aria-label="Choose the {LABELS[field].toLowerCase()} folder"

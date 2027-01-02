@@ -82,6 +82,7 @@ folder, or the other way round, and then the wrong things would move.
 | --- | --- | --- |
 | A batch is published to the album `YEAR/ALBUM`, named after the batch | Policy | `domain/showroom.py` |
 | A batch's devices share its album, with no folder per device | Rule | `domain/showroom.py` |
+| What else a device's or project folder's batch holds, said with a plan | Rule | `domain/darkroom.py` |
 | A batch is archived at `YEAR/BATCH`, and the folders in it stay as they are | Rule | `domain/archive.py` |
 
 An album has no device folders so that it can be looked at as one folder. The
@@ -191,6 +192,7 @@ These are explained in [changing-files.md](changing-files.md).
 | Which answers to a clash there are, and which change takes which | Policy | `domain/runs.py`, `domain/changes.py` |
 | Changing runs never overlap | Rule | `domain/runs.py`, held by `application/jobs.py` |
 | A run's order, progress, stop and last results | Rule | `application/jobs.py` |
+| Which changes move files one by one, so closing asks first | Policy | `domain/changes.py` |
 | How a run ended; stopped wins over failed | Policy | `domain/runs.py` |
 | A file is never half-written, lost or silently overwritten | Rule | `ports/file_transfer.py`, kept by every adapter |
 | How a file gets to another drive | Technique | `adapters/builtin_transfer.py` |

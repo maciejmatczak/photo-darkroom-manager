@@ -16,7 +16,9 @@ changes the plan). A name it holds with the same content is already there (an
 earlier run was interrupted) and the run removes our copy. After the move, the
 folders left empty in the darkroom are removed: those archived, then the batch
 and the year, if nothing at all is left in them. Another folder of the batch is
-never touched, not even an empty one.
+never touched, not even an empty one; when one device's or project folder is
+archived, the preview and the report name those others as ``staying``. That is
+said, not agreed to: it is no part of the fingerprint.
 
 Promises: ``plan`` changes nothing and creates no folder in the archive; it
 refuses a path that is not a batch or in one (``NotABatch``,
@@ -152,6 +154,8 @@ class ArchivePreview:
         from_publish: How many of ``files`` and ``already_there`` are in a
             device's ``PUBLISH``: exports that go to the archive, not to the
             showroom.
+        staying: When one device's or project folder is archived, the names of
+            the others in its batch, devices first; empty otherwise.
         fingerprint: The plan's; a job needs it back.
         needs_confirmation: True when anything would move.
     """
@@ -166,6 +170,7 @@ class ArchivePreview:
     blockers: tuple[ArchiveBlocker, ...]
     left_alone: tuple[LeftAlone, ...]
     from_publish: int
+    staying: tuple[str, ...]
     fingerprint: Fingerprint
     needs_confirmation: bool
 
@@ -183,6 +188,7 @@ class ArchiveReport:
         not_reached: Files the run did not get to.
         outcome: How the run ended.
         left_alone: What the preview left alone, again.
+        staying: What the preview said stays, again.
         kept_folders: Folders emptied but not removed, held open elsewhere.
         log: This run's record; ``None`` when nothing ran.
         changed: The folders to read again: the nearest one above the folder
@@ -197,6 +203,7 @@ class ArchiveReport:
     not_reached: int
     outcome: Outcome
     left_alone: tuple[LeftAlone, ...]
+    staying: tuple[str, ...]
     kept_folders: tuple[Path, ...]
     log: Path | None
     changed: tuple[DarkroomPath, ...]
@@ -249,6 +256,8 @@ class Archiving:
         """
         plan = self._plan(change.path, cancelled)
         devices, project_folders = self._told_apart(plan)
+        other_devices, other_projects = self.darkroom.beside(plan.path)
+        staying = other_devices + other_projects
         preview = ArchivePreview(
             path=plan.path,
             devices=devices,
@@ -260,19 +269,27 @@ class Archiving:
             blockers=plan.blockers,
             left_alone=plan.left_alone,
             from_publish=self._count_from_publish(plan),
+            staying=staying,
             fingerprint=fingerprint(plan),
             needs_confirmation=bool(plan.moves or plan.already_there),
         )
-        return Planned(preview, lambda on_clash, watch: self._do(plan, on_clash, watch))
+        return Planned(
+            preview,
+            lambda on_clash, watch: self._do(plan, staying, on_clash, watch),
+        )
 
     def _do(
-        self, plan: ArchivePlan, on_clash: OnClash, watch: RunWatch
+        self,
+        plan: ArchivePlan,
+        staying: tuple[str, ...],
+        on_clash: OnClash,
+        watch: RunWatch,
     ) -> ArchiveReport:
         if (plan.clashes or plan.blockers) and on_clash is OnClash.STOP:
             raise StoppedOnClashes(plan.path)
         moves = plan.moves + plan.already_there
         if not moves:
-            return self._report(plan, TransferResult())
+            return self._report(plan, staying, TransferResult())
         with self.run_log.start(ArchiveChange.action, plan.path) as run_log:
             run_log.info(
                 "archive_started",
@@ -305,7 +322,7 @@ class Archiving:
                 not_reached=len(result.not_reached),
                 kept_folders=len(kept),
             )
-        return self._report(plan, result, kept=tuple(kept), log=run_log.path)
+        return self._report(plan, staying, result, kept=tuple(kept), log=run_log.path)
 
     def _told_apart(self, plan: ArchivePlan) -> tuple[tuple[str, ...], tuple[str, ...]]:
         """The names of the devices and of the project folders *plan* archives."""
@@ -389,6 +406,7 @@ class Archiving:
     def _report(
         self,
         plan: ArchivePlan,
+        staying: tuple[str, ...],
         result: TransferResult,
         *,
         kept: tuple[Path, ...] = (),
@@ -412,6 +430,7 @@ class Archiving:
                 failed=len(result.failed),
             ),
             left_alone=plan.left_alone,
+            staying=staying,
             kept_folders=kept,
             log=log,
             changed=(self._nearest_above(plan.path),),

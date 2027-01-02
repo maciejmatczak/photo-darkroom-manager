@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable
 from http.client import HTTPConnection
 from urllib.parse import urlsplit
@@ -123,9 +124,10 @@ def current(client):
 def ended(client, job_id: str | None = None) -> dict:
     """The job, by default the current one, once it has ended."""
     job_id = job_id or current(client)["id"]
-    client.server.jobs.wait(job_id, timeout=20)
-    job = client.get(f"/api/jobs/{job_id}").json()
-    assert job["phase"] == "ended"
+    deadline = time.monotonic() + 20
+    while (job := client.get(f"/api/jobs/{job_id}").json())["phase"] != "ended":
+        assert time.monotonic() < deadline, job
+        time.sleep(0.01)
     return job
 
 

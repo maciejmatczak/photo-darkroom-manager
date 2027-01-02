@@ -2,25 +2,22 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
 import { Refused } from "$server/api";
 import type {
-  ClosingReply,
   JobReply,
   RunGoingOnReply,
   StartJobRequest,
   TidyJob,
 } from "$server/types";
 
-import { archiving } from "./archive";
+import { archive } from "./archive";
 import type { ChangingAction, Previewed } from "./changing";
 import { Jobs } from "./jobs.svelte";
-import { publishing } from "./publish";
+import { publish } from "./publish";
 import { sampleReport, samplePreview, sampleRun, WALK } from "./sample-run";
 import { Session, SLOW_CHECK_MS, type Memory } from "./session.svelte";
 import { previewWords, tidy } from "./tidy";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
-
-const archive = archiving(() => []);
 
 const checking = (more: Partial<TidyJob> = {}) =>
   sampleRun({ phase: "checking", total: 0, ...more });
@@ -76,15 +73,13 @@ function make(
     stopJob: vi.fn(async () => checking({ stopping: true })),
   };
   const requests = {
-    answerClosing: vi.fn(
-      async (): Promise<ClosingReply> => ({ closing: "stopping" }),
-    ),
+    answerClosing: vi.fn(async () => {}),
     readRunGoingOn: vi.fn(async () => going),
   };
   const events = { runEnded: vi.fn(), otherRunEnded: vi.fn() };
   const jobs = new Jobs(server);
   const session = new Session(
-    { tidy: action, publish: publishing(() => []), archive },
+    { tidy: action, publish, archive },
     jobs,
     requests,
     events,
@@ -414,14 +409,35 @@ test("our own job is not taken for another program's", async () => {
   expect(made.events.otherRunEnded).not.toHaveBeenCalled();
 });
 
+test("an answer to the closing question goes to the window", async () => {
+  const made = await started();
+
+  await made.session.answerClosing("keep");
+
+  expect(made.requests.answerClosing).toHaveBeenCalledWith("keep");
+});
+
+const failed = () => finished({ not_reached: 3 }, { outcome: "failed" });
+
 test("the window staying open after a failure shows the result", async () => {
   const made = await started();
   made.session.leave();
-  await made.session.answerClosing("stop");
-  expect(made.session.closing).toBe("stopping");
+  made.session.closingIs("stopping");
 
-  made.jobs.receive(finished({ not_reached: 3, outcome: "failed" }));
+  made.jobs.receive(failed());
   made.session.closingIs("no");
+
+  expect(made.session.view).toBe("result");
+});
+
+test("the window may say so before the run's end is heard of", async () => {
+  const made = await started();
+  made.session.leave();
+  made.session.closingIs("stopping");
+
+  made.session.closingIs("no");
+  expect(made.session.view).toBe("home");
+  made.jobs.receive(failed());
 
   expect(made.session.view).toBe("result");
 });

@@ -462,6 +462,26 @@ class Darkroom:
             if self.kind_of_child(FolderKind.BATCH, name) is not FolderKind.UNRECOGNISED
         )
 
+    def beside(self, path: DarkroomPath) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """The devices and the project folders, each by name, that share the
+        batch with the device or project folder at *path*, spelled as on disk;
+        none for a batch, or for a folder deeper in one.
+
+        Raises:
+            OSError: The batch cannot be listed.
+        """
+        found: dict[FolderKind, list[str]] = {
+            FolderKind.DEVICE: [],
+            FolderKind.PROJECT: [],
+        }
+        if len(path.parts) == 3:
+            batch = self.on_disk(DarkroomPath(path.parent))
+            for name in sorted(_listed_folders(batch)):
+                kind = self.kind_of_child(FolderKind.BATCH, name)
+                if name != path.name and kind in found:
+                    found[kind].append(name)
+        return tuple(found[FolderKind.DEVICE]), tuple(found[FolderKind.PROJECT])
+
     def refuse_project_folder(self, path: DarkroomPath) -> None:
         """Refuse *path* when it is a project folder or in one: no work is
         done there.

@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import type { FolderWithActions } from "$server/types";
 
-import { batchAt, batchEntry, besides, folderAt, hiddenOf } from "./batch-page";
+import { batchAt, batchEntry, folderAt, hiddenOf } from "./batch-page";
 import { darkroomTotals, unreadWords } from "./folders";
 import { treeRows, type Filter } from "./rows";
 import { asSeenBy, folder } from "./sample-darkroom";
@@ -66,15 +66,11 @@ test("the totals are of the device's folders", () => {
   });
 });
 
-test("what is hidden, and what else the batch has, can still be named", () => {
+test("what is hidden of a batch can still be named", () => {
   expect(hiddenOf(batchEntry(cameraView, WALK)!)).toEqual([
     "Phone",
     "Resolve",
   ]);
-  expect(besides(cameraView, `${WALK}/Camera`)).toEqual({
-    devices: ["Phone"],
-    projects: ["Resolve"],
-  });
 });
 
 test("the words for what could not be read name a few folders", () => {

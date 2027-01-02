@@ -14,7 +14,9 @@ date of both its files, so a plan made after either changed is another one; a
 file that changes while the run goes on is not replaced, and fails (see
 ``ports/file_transfer.py`` for how far that reaches). Files already in the
 showroom with the same content are finished by removing our copy. A report's
-counts add up to the preview's files.
+counts add up to the preview's files. The preview of one device folder names
+the batch's other devices, which share the album, as ``shared_with``; that is
+no part of the fingerprint.
 """
 
 from __future__ import annotations
@@ -78,6 +80,8 @@ class PublishPreview:
             replaced only if the user chooses.
         left_alone: Subfolders of ``PUBLISH``, files with the same name in
             it or in another device's, and what has no device.
+        shared_with: When one device folder is published, the other devices in
+            its batch, whose photos go to the same album; empty for a batch.
         fingerprint: The darkroom's and the plan's; a job needs it back.
         needs_confirmation: True when anything would move or be replaced.
     """
@@ -89,6 +93,7 @@ class PublishPreview:
     already_there: int
     clashes: tuple[PublishClash, ...]
     left_alone: tuple[LeftAlone, ...]
+    shared_with: tuple[str, ...]
     fingerprint: Fingerprint
     needs_confirmation: bool
 
@@ -181,6 +186,7 @@ class Publishing:
             already_there=len(plan.already_there),
             clashes=plan.clashes,
             left_alone=plan.left_alone,
+            shared_with=self.darkroom.beside(path)[0],
             # With only clashes no path of the plan says which darkroom it is.
             fingerprint=fingerprint(self.darkroom.root, plan),
             needs_confirmation=bool(plan.new or plan.already_there or plan.clashes),

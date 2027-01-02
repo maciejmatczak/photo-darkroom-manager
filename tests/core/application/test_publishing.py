@@ -468,3 +468,53 @@ def test_one_locked_device_folder_stops_the_batch(
 
     with pytest.raises(Unreadable, match="Camera cannot be read"):
         _preview(publishing, CAMERA.parent)
+
+
+@pytest.mark.parametrize(
+    ("path", "shared_with"),
+    [
+        ("2026/2026-10 Walk/Camera", ("Drone", "Phone")),
+        ("2026/2026-10 WALK/camera", ("Drone", "Phone")),
+        ("2026/2026-10 Walk", ()),
+    ],
+)
+def test_the_preview_of_one_device_names_who_shares_the_album(
+    publishing: Publishing,
+    publish: Path,
+    areas: Areas,
+    path: str,
+    shared_with: tuple[str, ...],
+) -> None:
+    for name in ("Phone", "Drone"):
+        (areas.darkroom / CAMERA.parent / name).mkdir()
+
+    assert _preview(publishing, darkroom_path(path)).shared_with == shared_with
+
+
+def test_a_project_folder_does_not_share_the_album(
+    areas: Areas, showroom: Showroom, publish: Path
+) -> None:
+    (areas.darkroom / CAMERA.parent / "Resolve").mkdir()
+    darkroom = Darkroom(areas.darkroom, ("Camera",))
+    publishing = Publishing(
+        darkroom,
+        showroom,
+        PublishRecipe(darkroom, showroom),
+        FakeTransfer(),
+        FakeRunLog(areas.app / "runs", None),
+    )
+
+    assert _preview(publishing).shared_with == ()
+
+
+def test_another_device_appearing_does_not_make_another_plan(
+    publishing: Publishing, publish: Path, areas: Areas
+) -> None:
+    write(publish / "a.jpg")
+    before = _preview(publishing)
+    (areas.darkroom / CAMERA.parent / "Phone").mkdir()
+
+    after = _preview(publishing)
+
+    assert after.shared_with == ("Phone",)
+    assert after.fingerprint == before.fingerprint

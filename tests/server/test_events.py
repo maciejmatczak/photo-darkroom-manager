@@ -120,7 +120,7 @@ def test_two_quick_jobs_are_both_seen_to_end(client, walk, phone, open_events): 
     first_events, second_events = open_events(), open_events()
 
     first = start(client, tidy(WALK)).json()
-    client.server.jobs.wait(first["id"], timeout=20)
+    ended(client, first["id"])
     second = start(client, tidy(PHONE)).json()
 
     for events in (first_events, second_events):
@@ -266,61 +266,6 @@ def test_devices_that_join_the_settings_are_said(
 
     assert {"changed": "darkroom"} in seen
     assert ({"changed": "settings"} in seen) is named
-
-
-def test_the_closing_question_is_told_also_to_who_connects_later(
-    server,
-    client,
-    walk,  # noqa: F811
-    open_events,
-    gate,  # noqa: F811
-):
-    closed = threading.Event()
-    server.closing.close_window = closed.set
-    events = open_events()
-    job = start(client, tidy(WALK)).json()
-    asking = {"changed": "closing", "closing": "asking"}
-
-    assert server.closing.window_wants_to_close() is False
-    events.until(lambda m: m == asking)
-    late = open_events()
-    assert late.next() == asking
-
-    kept = client.post("/api/close", {"answer": "keep"}).json()
-    assert kept == {"closing": "no"}
-    events.until(lambda m: m == {"changed": "closing", "closing": "no"})
-    server.closing.window_wants_to_close()
-    stopping = client.post("/api/close", {"answer": "stop"}).json()
-    assert stopping == {"closing": "stopping"}
-    assert client.get(f"/api/jobs/{job['id']}").json()["stopping"]
-    gate.let_through()
-    assert closed.wait(10)
-
-
-def test_a_rename_under_way_closes_the_window_without_asking(
-    server,
-    client,
-    walk,  # noqa: F811
-    monkeypatch,
-):
-    import os
-
-    may_end = threading.Event()
-    rename = os.rename
-
-    def slow(old, new):
-        assert may_end.wait(20)
-        rename(old, new)
-
-    monkeypatch.setattr(os, "rename", slow)
-    batch = "2026/2026-10 Walk"
-    change = {"kind": "rename", "path": batch, "title": "Hike"}
-    job = start(client, change).json()
-
-    assert server.closing.window_wants_to_close() is True
-
-    may_end.set()
-    assert ended(client, job["id"])["outcome"] == "done"
 
 
 def test_stopping_the_server_ends_open_streams_at_once(

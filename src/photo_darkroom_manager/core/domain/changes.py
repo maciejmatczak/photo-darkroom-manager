@@ -5,7 +5,9 @@ is chosen where the core is put together. Being a value, it can be planned
 later than it was asked, with the settings that hold then.
 
 Each kind says its ``kind``, the ``action`` the run lock and run logs call it,
-and ``allows``: the answers to clashes it takes. Only publishing may replace a
+``allows``: the answers to clashes it takes, and ``file_by_file``: whether it
+moves files one by one, so that it takes a while and can be stopped between two;
+the others are over in one step. Only publishing may replace a
 file; tidying and archiving never do; the others have no clashes, so only
 ``STOP``, the answer when none was given.
 
@@ -46,6 +48,7 @@ class Tidy:
     kind: ClassVar[str] = "tidy"
     action: ClassVar[str] = "tidy"
     allows: ClassVar[frozenset[OnClash]] = _NEVER_REPLACING
+    file_by_file: ClassVar[bool] = True
 
     path: DarkroomPath
 
@@ -57,6 +60,7 @@ class Publish:
     kind: ClassVar[str] = "publish"
     action: ClassVar[str] = "publish"
     allows: ClassVar[frozenset[OnClash]] = frozenset(OnClash)
+    file_by_file: ClassVar[bool] = True
 
     path: DarkroomPath
 
@@ -68,6 +72,7 @@ class Archive:
     kind: ClassVar[str] = "archive"
     action: ClassVar[str] = "archive"
     allows: ClassVar[frozenset[OnClash]] = _NEVER_REPLACING
+    file_by_file: ClassVar[bool] = True
 
     path: DarkroomPath
 
@@ -79,6 +84,7 @@ class Rename:
     kind: ClassVar[str] = "rename"
     action: ClassVar[str] = "rename"
     allows: ClassVar[frozenset[OnClash]] = _NO_CLASHES
+    file_by_file: ClassVar[bool] = False
 
     path: DarkroomPath
     change: NameChange
@@ -91,6 +97,7 @@ class NewBatch:
     kind: ClassVar[str] = "new_batch"
     action: ClassVar[str] = "new_batch"
     allows: ClassVar[frozenset[OnClash]] = _NO_CLASHES
+    file_by_file: ClassVar[bool] = False
 
     devices: tuple[str, ...] | None
     date: BatchDate
@@ -104,6 +111,7 @@ class AddDevices:
     kind: ClassVar[str] = "add_devices"
     action: ClassVar[str] = "new_batch"
     allows: ClassVar[frozenset[OnClash]] = _NO_CLASHES
+    file_by_file: ClassVar[bool] = False
 
     path: DarkroomPath
     devices: tuple[str, ...]

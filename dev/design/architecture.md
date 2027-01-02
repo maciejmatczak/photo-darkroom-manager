@@ -219,6 +219,7 @@ Paths are under `src/photo_darkroom_manager/`.
 | A new CLI command | `cli/_app.py`, with its output in `cli/_render.py`, through the front door only |
 | A new GUI screen or building block | `gui/page/screens/`, `gui/page/blocks/` ([structure](gui/structure.md)) |
 | A new request of the GUI | `server/api.py`, then `npm run types` and `gui/page/server/api.ts` |
+| Something only the window can do | `gui/bridge.py` and `gui/page/server/window.ts` |
 | A value a client needs | Export it from `core/__init__.py` |
 
 Tests mirror the folders

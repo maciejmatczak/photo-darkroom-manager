@@ -52,6 +52,23 @@ def test_what_each_change_is_called_and_which_answers_it_takes(
             assert isinstance(refused.value, Refusal)
 
 
+@pytest.mark.parametrize(
+    ("change", "file_by_file"),
+    [
+        (Tidy(BATCH), True),
+        (Publish(BATCH), True),
+        (Archive(BATCH), True),
+        (Rename(BATCH, NameChange(None, "Hike")), False),
+        (NewBatch(None, BatchDate.parse("2026-10")), False),
+        (AddDevices(BATCH, ("Phone",)), False),
+    ],
+)
+def test_which_changes_move_files_one_by_one(
+    change: Change, file_by_file: bool
+) -> None:
+    assert change.file_by_file is file_by_file
+
+
 def test_changes_are_values() -> None:
     assert Tidy(BATCH) == TIDY
     assert hash(Tidy(BATCH)) == hash(TIDY)

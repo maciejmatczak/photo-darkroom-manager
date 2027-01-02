@@ -2,13 +2,12 @@
 server.
 
 Promises: the server lives exactly as long as the window. Closing it during a
-run asks first, through the server (``RunningServer.closing``): the page shows
-the question, and closing a second time means yes, so a page that does not
-answer cannot keep the window. The program ends when the window has closed,
-after the file a run is on. The server asks the window for a folder
-(``RunningServer.folders``) and gets the system's folder dialog. The browser
-engine runs in private mode, so it keeps no profile: pywebview gives it a
-temporary folder and deletes it when the window closes.
+run asks first (``closing``): the page shows the question, and closing a second
+time means yes, so a page that does not answer cannot keep the window. The
+program ends when the window has closed, after the file a run is on. The page
+asks its window for a folder, and gets the system's folder dialog
+(``bridge``). The browser engine runs in private mode, so it keeps no profile:
+pywebview gives it a temporary folder and deletes it when the window closes.
 
 A window that cannot start says why in a system message box, as it has no
 console: a program started from a shortcut would otherwise just not appear. On
@@ -29,8 +28,10 @@ import webview
 from webview.guilib import initialize as load_window_library
 
 from photo_darkroom_manager.core import configure_logging, open_core
-from photo_darkroom_manager.server import RunningServer, start_server
-from photo_darkroom_manager.server.folder_chooser import AskForFolder
+from photo_darkroom_manager.gui import bridge
+from photo_darkroom_manager.gui.closing import Closing, WatchedJobs
+from photo_darkroom_manager.gui.folder_chooser import AskForFolder, FolderChooser
+from photo_darkroom_manager.server import start_server
 
 __all__ = ["main"]
 
@@ -80,7 +81,8 @@ def _say_why_it_failed(error: Exception, log_file: Path | None) -> None:
 
 
 def _show_window() -> None:
-    server = start_server(open_core())
+    core = open_core()
+    server = start_server(core)
     try:
         window = webview.create_window(
             "Darkroom",
@@ -90,28 +92,30 @@ def _show_window() -> None:
             min_size=(640, 480),
         )
         assert window is not None  # None only once the loop has started
-        _ask_before_closing(window, server)
-        server.folders.ask_with = _folder_dialog(window)
+        _serve_the_page(window, core.jobs)
         webview.start(private_mode=True)
     finally:
         server.stop()
 
 
-def _ask_before_closing(window: webview.Window, server: RunningServer) -> None:
-    """Let the server's question decide whether *window* may close."""
+def _serve_the_page(window: webview.Window, jobs: WatchedJobs) -> None:
+    """Give *window*'s page what only the window can do, and let the question on
+    closing decide whether the window may close."""
+    closing = Closing(jobs, window.destroy, lambda: bridge.announce_closing(window))
+    bridge.expose(window, closing, FolderChooser(_folder_dialog(window)))
+
     minimized = threading.Event()
     window.events.minimized += minimized.set
     window.events.restored += minimized.clear
 
-    def closing() -> bool:
+    def on_closing() -> bool:
         """``False`` keeps the window open; pywebview reads it so."""
-        close = server.closing.window_wants_to_close()
+        close = closing.window_wants_to_close()
         if not close and minimized.is_set():
             window.restore()  # or the question would not be seen
         return close
 
-    window.events.closing += closing
-    server.closing.close_window = window.destroy
+    window.events.closing += on_closing
 
 
 def _folder_dialog(window: webview.Window) -> AskForFolder:
@@ -121,7 +125,8 @@ def _folder_dialog(window: webview.Window) -> AskForFolder:
         chosen = window.create_file_dialog(
             webview.FileDialog.FOLDER, directory=str(start) if start else ""
         )
-        return str(chosen[0]) if chosen else None
+        # Cancelled: ``None``, or with Qt an empty name.
+        return str(chosen[0]) if chosen and chosen[0] else None
 
     return ask
 

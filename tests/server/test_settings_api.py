@@ -64,7 +64,6 @@ def test_the_form_of_a_first_set_up(client, config_dir):
     assert form["stored"] is False and form["unreadable"] is None
     assert form["texts"]["darkroom"] == ""
     assert form["file"] == str(config_dir / "config.yaml")
-    assert form["can_choose_folder"] is False
 
 
 def test_check_names_each_field_and_writes_nothing(client, texts, config_dir):
@@ -249,58 +248,6 @@ def test_a_tree_read_begun_before_a_save_is_not_kept(
     tree = kept_tree(client)
 
     assert [c["name"] for c in tree["children"]] == ["Phone"]
-
-
-def test_without_a_window_there_is_no_folder_to_choose(client):
-    answer = client.post("/api/settings/choose-folder", {"text": ""})
-
-    assert answer.json() == {"path": None}
-
-
-def test_the_windows_folder_dialog_is_asked(client, server, tmp_path):
-    asked = []
-
-    def ask(start):
-        asked.append(start)
-        return str(tmp_path / "picked")
-
-    server.folders.ask_with = ask
-
-    assert client.get("/api/settings").json()["can_choose_folder"] is True
-    body = {"text": f'"{tmp_path}"'}
-    answer = client.post("/api/settings/choose-folder", body).json()
-    assert answer == {"path": str(tmp_path / "picked")}
-    client.post("/api/settings/choose-folder", {"text": str(tmp_path / "gone")})
-
-    assert asked == [tmp_path, None]
-
-
-def test_two_presses_open_one_dialog_and_others_are_answered(client, server, client_of):
-    opened, close = threading.Event(), threading.Event()
-    asked = []
-
-    def ask(start):
-        asked.append(start)
-        opened.set()
-        assert close.wait(30)
-        return None
-
-    server.folders.ask_with = ask
-    first = threading.Thread(
-        target=lambda: client.post("/api/settings/choose-folder", {"text": ""})
-    )
-    first.start()
-    assert opened.wait(30)
-
-    second = client_of(server, client.cookie)
-    assert second.post("/api/settings/choose-folder", {"text": ""}).json() == {
-        "path": None
-    }
-    assert second.get("/api/settings").status == 200
-    close.set()
-    first.join(30)
-
-    assert len(asked) == 1
 
 
 def test_the_settings_need_the_key(stranger, texts):

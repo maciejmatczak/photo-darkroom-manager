@@ -482,3 +482,66 @@ def test_a_locked_folder_of_the_archive_is_refused(
 
     with pytest.raises(Unreadable, match="cannot be read: no permission"):
         _preview(archiving)
+
+
+def _walk_with_a_project(areas: Areas) -> tuple[Archiving, Path]:
+    walk = _walk(areas)
+    write(walk / "Resolve" / "cut.drp")
+    (areas.darkroom / "2026" / "2026-10 Walk" / "PHOTOS").mkdir()
+    darkroom = Darkroom(areas.darkroom, ("Camera", "Drone", "Phone"))
+    archive = Archive(areas.archive)
+    archiving = Archiving(
+        darkroom, archive, FakeTransfer(), FakeRunLog(areas.app / "runs", None)
+    )
+    return archiving, walk
+
+
+@pytest.mark.parametrize(
+    ("folder", "staying"),
+    [
+        ("Camera", ("Drone", "Phone", "Resolve")),
+        ("Resolve", ("Camera", "Drone", "Phone")),
+        ("Camera/PHOTOS", ()),
+        ("", ()),
+    ],
+)
+def test_the_preview_names_what_stays_of_the_batch(
+    areas: Areas, folder: str, staying: tuple[str, ...]
+) -> None:
+    archiving, _ = _walk_with_a_project(areas)
+    path = darkroom_path(f"{WALK}/{folder}".rstrip("/"))
+
+    assert _preview(archiving, path).staying == staying
+
+
+def test_what_stays_is_of_the_folder_however_it_is_typed(areas: Areas) -> None:
+    archiving, _ = _walk_with_a_project(areas)
+
+    preview = _preview(archiving, darkroom_path("2026/2026-10 WALK/camera"))
+
+    assert preview.staying == ("Drone", "Phone", "Resolve")
+
+
+def test_the_report_says_what_the_preview_said_stays(
+    archiving: Archiving, areas: Areas, watch
+) -> None:
+    walk = _walk(areas)
+    planned = archiving.plan(ArchiveChange(CAMERA))
+    (walk / "Tablet").mkdir()
+
+    report = planned.do(OnClash.STOP, watch)
+
+    assert report.staying == planned.preview.staying == ("Drone", "Phone")
+
+
+def test_another_folder_appearing_does_not_make_another_plan(
+    archiving: Archiving, areas: Areas
+) -> None:
+    walk = _walk(areas)
+    before = _preview(archiving)
+    (walk / "Tablet").mkdir()
+
+    after = _preview(archiving)
+
+    assert after.staying == ("Drone", "Phone", "Tablet")
+    assert after.fingerprint == before.fingerprint

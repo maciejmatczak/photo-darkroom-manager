@@ -267,6 +267,15 @@ def _project_folders(p: ArchivePreview) -> list[str]:
     return [f"Project folders: {', '.join(p.project_folders)}"]
 
 
+def _stays(names: Sequence[str], one: str, many: str) -> list[str]:
+    """What stays in the darkroom of a batch, in the window's words."""
+    if not names:
+        return []
+    *first, last = names
+    both = f"{', '.join(first)} and {last}" if first else last
+    return [f"{both} {many if first else one} in the darkroom"]
+
+
 def _left_alone(p: TidyPreview | PublishPreview | ArchivePreview) -> list[str]:
     return _list(
         "Left alone",
@@ -284,6 +293,8 @@ def _publish_text(p: PublishPreview) -> list[str]:
             f"To:   {p.showroom_path}",
             *_devices(p),
         ]
+    if p.shared_with:
+        head.append(f"The album is shared with {', '.join(p.shared_with)}")
     return [
         *head,
         *_file_clashes(p),
@@ -320,6 +331,8 @@ def _archive_text(p: ArchivePreview) -> list[str]:
             f"In PUBLISH: {_counted(p.from_publish, 'file')}; they go to the "
             "archive, not to the showroom"
         )
+    if p.files or p.already_there:
+        head += _stays(p.staying, "stays", "stay")
     return [
         *head,
         *_archive_held_back(p),
@@ -455,7 +468,11 @@ def _publish_report(r: PublishReport) -> list[str]:
 
 
 def _archive_report(r: ArchiveReport) -> list[str]:
-    lines = [f"Archived {shown(r.path)}: {r.archived} files", *_problems(r)]
+    lines = [
+        f"Archived {shown(r.path)}: {r.archived} files",
+        *_stays(r.staying, "stayed", "stayed"),
+        *_problems(r),
+    ]
     if r.kept_folders:
         lines.append(f"kept folders: {len(r.kept_folders)}")
         lines += _capped([str(p) for p in r.kept_folders])

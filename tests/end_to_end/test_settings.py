@@ -9,10 +9,11 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
-from photo_darkroom_manager.core import open_core
+from photo_darkroom_manager.core import Core, open_core
 from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_server
 
 from .conftest import NAME
+from .stand_in_window import StandInWindow
 
 
 @pytest.fixture
@@ -30,12 +31,18 @@ def stored() -> dict[str, object] | None:
 
 
 @pytest.fixture
+def core(config: Path) -> Core:
+    return open_core(config.parent)
+
+
+@pytest.fixture
 def server(
     tmp_path: Path,
     darkroom: Path,
     config: Path,
     stored: dict[str, object] | None,
     request: pytest.FixtureRequest,
+    core: Core,
 ) -> Iterator[RunningServer]:
     assert (BUILT_PAGE / "index.html").is_file(), "build the page first"
     if "camera" in request.fixturenames:  # read as the server starts
@@ -49,7 +56,7 @@ def server(
         data = {k: str(folders.get(str(v), v)) for k, v in stored.items()}
         config.parent.mkdir()
         config.write_text(yaml.safe_dump(data), encoding="utf-8")
-    running = start_server(open_core(config.parent))
+    running = start_server(core)
     yield running
     running.stop()
 
@@ -278,16 +285,23 @@ def test_leaving_with_typed_text_asks(page: Page, camera: Path, config: Path) ->
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_the_folder_dialog_fills_its_field(
-    page: Page, server: RunningServer, tmp_path: Path, camera: Path
+    page: Page, core: Core, tmp_path: Path, darkroom: Path, camera: Path
 ) -> None:
     picked = tmp_path / "picked"
-    server.folders.ask_with = lambda start: str(picked)
+    asked: list[Path | None] = []
+
+    def pick(start: Path | None) -> str:
+        asked.append(start)
+        return str(picked)
+
+    StandInWindow(page, core.jobs, pick)
     page.get_by_role("button", name="Refresh").click()
     open_settings(page)
 
     page.get_by_role("button", name="Choose the archive folder").click()
 
     expect(field(page, "Archive")).to_have_value(str(picked))
+    assert asked == [tmp_path / "archive"]
     expect(page.get_by_text("not there now")).to_be_visible()
 
 

@@ -18,7 +18,7 @@ export type JobOutcome = "done" | "stopped" | "failed" | "refused";
 export type Outcome = "done" | "stopped" | "failed";
 export type ChangeRequest =
   TidyChange | PublishChange | ArchiveChange | RenameChange | NewBatchChange | AddDevicesChange;
-export type EventMessage = JobEvent | DarkroomEvent | SettingsEvent | ClosingEvent;
+export type EventMessage = JobEvent | DarkroomEvent | SettingsEvent;
 export type JobReply = TidyJob | PublishJob | ArchiveJob | RenameJob | NewBatchJob | AddDevicesJob;
 /**
  * What a folder is in the darkroom's layout; ``darkroom`` recognises it.
@@ -125,6 +125,7 @@ export interface ArchiveReport {
   not_reached: number;
   outcome: Outcome;
   left_alone: LeftAlone[];
+  staying: string[];
   kept_folders: string[];
   log: string | null;
   changed: string[];
@@ -148,6 +149,7 @@ export interface ArchivePreview {
   blockers: ArchiveBlocker[];
   left_alone: LeftAlone[];
   from_publish: number;
+  staying: string[];
   fingerprint: string;
   needs_confirmation: boolean;
 }
@@ -182,22 +184,6 @@ export interface NewBatchChange {
   devices: string[];
   date: string;
   title: string;
-}
-export interface ChooseFolderRequest {
-  text: string;
-}
-export interface ChosenFolderReply {
-  path: string | null;
-}
-export interface CloseRequest {
-  answer: "keep" | "stop";
-}
-export interface ClosingEvent {
-  changed: "closing";
-  closing: "no" | "asking" | "stopping";
-}
-export interface ClosingReply {
-  closing: "no" | "asking" | "stopping";
 }
 export interface Counts {
   photos: number;
@@ -403,6 +389,7 @@ export interface PublishPreview {
   already_there: number;
   clashes: PublishClash[];
   left_alone: LeftAlone[];
+  shared_with: string[];
   fingerprint: string;
   needs_confirmation: boolean;
 }
@@ -455,7 +442,6 @@ export interface SettingsFormReply {
   stored: boolean;
   file: string;
   unreadable: string | null;
-  can_choose_folder: boolean;
   setup: SetupState;
 }
 export interface TextsChecked {

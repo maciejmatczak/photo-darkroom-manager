@@ -153,6 +153,10 @@ plan has `photos`, `videos`, `files` and `clashes`, each clash
 `{kind, files, taken: [{file, target, taken_by, reason}]}`. A tidy result
 has `photos_moved`, `videos_moved` and `files_moved`.
 
+When one device's or project folder is archived, the plan and the result name
+the batch's others, which stay: `staying` in `--json`. The plan to publish one
+device's folder names the other devices, which share the album: `shared_with`.
+
 A folder that cannot be read is never shown as empty. `inspect` shows `?` with
 the reason, and under `not all known` what the sums above it miss. In `--json`
 its counts and `child_count` are null, with the reason in `problem` (a folder

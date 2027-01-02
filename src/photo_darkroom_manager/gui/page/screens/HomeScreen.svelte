@@ -15,7 +15,7 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { createActing, type Failed } from "$actions/acting";
-  import { archiving } from "$actions/archive";
+  import { archive } from "$actions/archive";
   import { Jobs } from "$actions/jobs.svelte";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
   import {
@@ -24,7 +24,7 @@
     type NewBatchFields,
   } from "$actions/new-batch";
   import { loadRename, type RenameFields } from "$actions/rename";
-  import { publishing } from "$actions/publish";
+  import { publish } from "$actions/publish";
   import { SettingsForm } from "$actions/settings-form.svelte";
   import { savedLine } from "$actions/settings-words";
   import { Session } from "$actions/session.svelte";
@@ -41,7 +41,8 @@
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
   import type { SaveSettingsReply, SetupState } from "$server/types";
-  import { batchAt, batchEntry, besides, folderAt } from "$tree/batch-page";
+  import { joinWindow } from "$server/window";
+  import { batchAt, batchEntry, folderAt } from "$tree/batch-page";
   import { batchesOf, type BatchToChoose } from "$tree/folders";
   import { isIn } from "$tree/showroom-and-archive";
 
@@ -75,20 +76,21 @@
   const isInView = (path: string): boolean =>
     !!darkroom && !!batchEntry(darkroom, path);
 
-  const publish = publishing((path) =>
-    darkroom ? besides(darkroom, path, ofAll ?? undefined).devices : [],
-  );
-  const archive = archiving((path) => {
-    if (!darkroom) return [];
-    const others = besides(darkroom, path, ofAll ?? undefined);
-    return [...others.devices, ...others.projects];
-  });
-
   const jobs = new Jobs(api);
+  /** A window shows the page, not a plain browser. */
+  let inWindow = $state(false);
+  const appWindow = joinWindow({
+    there: () => (inWindow = true),
+    closing: (closing) => session.closingIs(closing),
+  });
+  $effect(() => appWindow.leave);
   const session = new Session(
     { tidy, publish, archive },
     jobs,
-    api,
+    {
+      answerClosing: appWindow.answerClosing,
+      readRunGoingOn: api.readRunGoingOn,
+    },
     {
       runEnded: (run) => {
         shown.take(() => leaveIfGone(run.path));
@@ -227,15 +229,16 @@
       if (onItsPage) batchPath = path;
     });
     if (onItsPage) batchPath = path;
+    // A new batch without the device on show: all of them, before the line
+    // names it from the tree.
+    const switched = from === null && !isInView(path);
+    if (switched) await shown.choose(null);
     made = line(nameOf(path));
+    if (switched) made = `${made}. All devices are shown now.`;
     await tick();
     if (onItsPage) {
       if (left) left.path = path;
     } else if (from === null) {
-      if (!isInView(path)) {
-        await shown.choose(null);
-        made = `${made}. All devices are shown now.`;
-      }
       await openBatch(path);
     } else {
       await showInTree(path);
@@ -268,7 +271,7 @@
         check: api.checkSettings,
         look: api.lookAtArea,
         save: api.saveSettings,
-        chooseFolder: api.chooseFolder,
+        chooseFolder: appWindow.chooseFolder,
       },
       {
         saved: settingsSaved,
@@ -393,9 +396,7 @@
       job: (job) => jobs.receive(job),
       darkroom: () => isSetUp() && shown.changed(),
       settings: () => readShown(),
-      closing: (closing) => session.closingIs(closing),
       connected: (again) => {
-        session.reconnected();
         jobs.connected();
         if (again) {
           shown.reconnected();
@@ -548,7 +549,7 @@
   </div>
 {:else if setup && !setup.ready && settings && session.view === "home"}
   <AppBar actions={[]} />
-  <SettingsScreen form={settings} {lock} />
+  <SettingsScreen form={settings} {lock} canChooseFolder={inWindow} />
 {:else if session.view === "home"}
   <AppBar actions={[]} />
   {#if reading}
@@ -564,7 +565,12 @@
 {/if}
 {#if settings && session.view === "settings"}
   <AppBar actions={[]} />
-  <SettingsScreen form={settings} {lock} onBack={closeSettings} />
+  <SettingsScreen
+    form={settings}
+    {lock}
+    canChooseFolder={inWindow}
+    onBack={closeSettings}
+  />
 {/if}
 <!-- As a list, so that a dialog going away never reads the one after it. -->
 {#each naming ? [naming] : [] as shown (shown)}

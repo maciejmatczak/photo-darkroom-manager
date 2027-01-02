@@ -74,10 +74,10 @@ function pair(path: string, clash: PublishClash, open: OpenClash): Pair {
 export function previewWords(
   preview: PublishPreview,
   name: string,
-  sharedWith: string[],
   open: OpenClash,
 ): PreviewWords {
   const { path, showroom_path, already_there, clashes, left_alone } = preview;
+  const { shared_with } = preview;
   const moving = preview.new + already_there;
   const clashing = clashes.length;
   const publish = moving ? `Publish ${files(moving)}` : null;
@@ -92,8 +92,8 @@ export function previewWords(
             "your copies in PUBLISH are removed.",
     );
   }
-  if (sharedWith.length) {
-    notes.push(`The album is shared with ${sharedWith.join(", ")}.`);
+  if (shared_with.length) {
+    notes.push(`The album is shared with ${shared_with.join(", ")}.`);
   }
 
   const one = clashing === 1;
@@ -217,13 +217,7 @@ export function resultWords(run: PublishJob): ResultWords {
   };
 }
 
-/**
- * *sharedWith* names the other devices whose batch goes to the same album as
- * the one at a path, as far as that is known now.
- */
-export const publishing = (
-  sharedWith: (path: string) => string[],
-): ChangingAction => ({
+export const publish: ChangingAction = {
   key: "publish",
   name: "Publish",
   doing: "Publishing",
@@ -235,11 +229,7 @@ export const publishing = (
     };
     return {
       path: preview.path,
-      // Worked out when read: which devices share the album may come late.
-      get words() {
-        const others = sharedWith(preview.path);
-        return previewWords(preview, folderName, others, open);
-      },
+        words: previewWords(preview, folderName, open),
       start: (choice) => ({
         change: { kind: "publish", path: preview.path },
         fingerprint: preview.fingerprint,
@@ -252,4 +242,4 @@ export const publishing = (
     to: { title: "Showroom", detail: "the batch's album" },
   }),
   result: (run) => resultWords(run as PublishJob),
-});
+};

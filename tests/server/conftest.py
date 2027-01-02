@@ -14,6 +14,7 @@ import pytest
 from photo_darkroom_manager.core import (
     AppFailed,
     CommandTemplate,
+    Core,
     Settings,
     open_core,
 )
@@ -134,8 +135,14 @@ def page(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def server(config_dir: Path, page: Path) -> Iterator[RunningServer]:
-    running = start_server(open_core(config_dir), page)
+def core(config_dir: Path) -> Core:
+    """The core that ``server`` serves."""
+    return open_core(config_dir)
+
+
+@pytest.fixture
+def server(core: Core, page: Path) -> Iterator[RunningServer]:
+    running = start_server(core, page)
     yield running
     running.stop()
 

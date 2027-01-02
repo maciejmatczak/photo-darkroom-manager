@@ -25,8 +25,6 @@ import uvicorn
 from photo_darkroom_manager.core import Core
 from photo_darkroom_manager.server.access import HOST, Access
 from photo_darkroom_manager.server.api import create_api, describe_api
-from photo_darkroom_manager.server.closing import Closing
-from photo_darkroom_manager.server.folder_chooser import FolderChooser
 
 __all__ = ["BUILT_PAGE", "RunningServer", "describe_api", "start_server"]
 
@@ -46,20 +44,12 @@ class RunningServer:
         listening: socket.socket,
         access: Access,
         core: Core,
-        closing: Closing,
-        folders: FolderChooser,
     ) -> None:
         host, port = listening.getsockname()
         self.address = f"http://{host}:{port}"
         self.opening_address = access.opening_address(self.address)
         self._server = server
         self._core = core
-        self.jobs = core.jobs
-        """The changes under way and ended."""
-        self.closing = closing
-        """Whether the window may close; the window asks it."""
-        self.folders = folders
-        """The folder dialog; the window says how to show it."""
         self._thread = threading.Thread(
             target=server.run,
             kwargs={"sockets": [listening]},
@@ -98,9 +88,7 @@ def start_server(core: Core, page: Path = BUILT_PAGE) -> RunningServer:
         The server, already answering.
     """
     access = Access()
-    closing = Closing(core.jobs)
-    folders = FolderChooser()
-    api = create_api(core, closing, access, page, folders)
+    api = create_api(core, access, page)
     # Bound here, so the port is known and nothing can take it in between.
     listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listening.bind((HOST, 0))
@@ -115,7 +103,7 @@ def start_server(core: Core, page: Path = BUILT_PAGE) -> RunningServer:
             timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
         )
     )
-    running = RunningServer(server, listening, access, core, closing, folders)
+    running = RunningServer(server, listening, access, core)
     running._start_and_wait_until_answering()
     core.darkroom.refresh()
     return running

@@ -11,7 +11,8 @@ published is [knowledge](../knowledge.md#what-is-published).
 1. List the files directly in each device's `PUBLISH`.
 2. Compare each with the album: new, already there, or a clash.
 3. Show the album's path, the numbers, each clash with the size and date of both
-   files, and what is left alone.
+   files, what is left alone, and, for one device's folder, which others share
+   the album. Those are not part of what is agreed to.
 4. Move them, [as every run does](../changing-files.md), with clashes skipped or
    replaced as chosen.
 5. Report what was published, replaced, failed, skipped and not reached.

@@ -93,6 +93,20 @@ def test_archiving_leaves_the_hidden_folders_alone(
     assert files_in(darkroom) == {k: v for k, v in before.items() if k not in of_camera}
 
 
+def test_the_line_about_what_stayed_outlives_the_batchs_row(page: Page) -> None:
+    page.get_by_role("button", name=re.compile(f"^Archive {NAME}")).click()
+    page.get_by_role("button", name="Archive 5 files").click()
+    # The tree without the batch is on show by now.
+    expect(page.get_by_text("2 batches without Camera are hidden.")).to_be_visible()
+    expect(batch(page)).to_have_count(0)
+    said = "Phone and Resolve stayed in the darkroom"
+
+    expect(run_bar(page)).to_contain_text(said)
+    page.reload()
+    expect(page.get_by_text("2 batches without Camera are hidden.")).to_be_visible()
+    expect(run_bar(page)).to_contain_text(said)
+
+
 def test_tidying_leaves_the_hidden_folders_alone(page: Page, darkroom: Path) -> None:
     page.get_by_role("button", name=re.compile(f"^Tidy {NAME}")).click()
     page.get_by_role("button", name=re.compile("^Tidy 5 photos")).click()

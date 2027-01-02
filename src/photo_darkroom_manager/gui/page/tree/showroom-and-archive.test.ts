@@ -4,7 +4,6 @@ import type { AreaFolder } from "$server/types";
 
 import {
   archiveLine,
-  besides,
   darkroomLine,
   foldersDownTo,
   showroomLine,
@@ -96,19 +95,6 @@ test("the lines say why an area is not known", () => {
   expect(showroomLine(walkOf(where(away, no)))).toBe(
     "9 files in PUBLISH. The showroom is not reachable: N:\\show",
   );
-});
-
-test("what else is in a device's batch, also once the device is gone", () => {
-  const phone = { devices: ["Phone"], projects: [] };
-  const nothing = { devices: [], projects: [] };
-
-  expect(besides(sampleDarkroom, `${WALK}/Camera`)).toEqual(phone);
-  expect(besides(sampleDarkroom, `${WALK}/Drone`).devices).toEqual([
-    "Camera",
-    "Phone",
-  ]);
-  expect(besides(sampleDarkroom, WALK)).toEqual(nothing);
-  expect(besides(sampleDarkroom, `${WALK}/Camera/PHOTOS`)).toEqual(nothing);
 });
 
 test("with one device shown, the archive line says what stays", () => {

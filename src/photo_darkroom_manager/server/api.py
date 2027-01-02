@@ -19,7 +19,7 @@ changed (``events``). What a change, a preview and a job look like is in
 ``changes``.
 
 All that is remembered is the core's: the server asks it each time. Looking
-at a typed folder and the folder dialog have a thread of their own.
+at a typed folder has a thread of its own. Nothing here knows of a window.
 
 Promises: no request waits for a reading of the darkroom or for its showroom
 or archive to answer. Nothing is decided here. A ``Refusal`` from any request becomes a
@@ -66,7 +66,6 @@ from photo_darkroom_manager.core import (
     SettingTexts,
     SetupState,
     TextsChecked,
-    folder_from_text,
     open_core,
     title_of,
 )
@@ -82,9 +81,7 @@ from photo_darkroom_manager.server.changes import (
     job_reply,
     preview_reply,
 )
-from photo_darkroom_manager.server.closing import Closing, ClosingState
 from photo_darkroom_manager.server.events import EventMessage, Events
-from photo_darkroom_manager.server.folder_chooser import FolderChooser
 from photo_darkroom_manager.server.threads import in_a_thread_of_its_own
 
 __all__ = ["create_api", "describe_api"]
@@ -181,7 +178,6 @@ class SettingsFormReply:
     stored: bool
     file: str
     unreadable: str | None
-    can_choose_folder: bool
     setup: SetupState
 
 
@@ -210,32 +206,6 @@ class SaveSettingsReply:
     kept_copy: str | None = None
 
 
-@dataclass(frozen=True)
-class ChooseFolderRequest:
-    """The text of the folder's field, to start the dialog there."""
-
-    text: str
-
-
-@dataclass(frozen=True)
-class ChosenFolderReply:
-    """The folder picked; ``None`` when none was."""
-
-    path: str | None
-
-
-@dataclass(frozen=True)
-class CloseRequest:
-    """The page's answer to closing the window during a run."""
-
-    answer: Literal["keep", "stop"]
-
-
-@dataclass(frozen=True)
-class ClosingReply:
-    closing: ClosingState
-
-
 _REPLIES: dict[int | str, dict[str, Any]] = {
     409: {"model": ErrorReply},
     502: {"model": AppFailedReply},
@@ -243,16 +213,10 @@ _REPLIES: dict[int | str, dict[str, Any]] = {
 _REFUSALS: dict[int | str, dict[str, Any]] = {409: {"model": ErrorReply}}
 
 
-def create_api(
-    core: Core,
-    closing: Closing,
-    access: Access,
-    page: Path,
-    folders: FolderChooser,
-) -> FastAPI:
+def create_api(core: Core, access: Access, page: Path) -> FastAPI:
     """The app uvicorn serves: the requests, and the built page at *page*."""
     jobs = core.jobs
-    events = Events(core, closing)
+    events = Events(core)
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     api.middleware("http")(access.guard)
 
@@ -344,14 +308,6 @@ def create_api(
             headers={"Cache-Control": "no-store"},
         )
 
-    @api.post("/api/close")
-    def answer_closing(request: CloseRequest) -> ClosingReply:
-        if request.answer == "keep":
-            closing.keep_running()
-        else:
-            closing.stop_and_close()
-        return ClosingReply(closing.state)
-
     @api.get("/api/devices", responses=_REFUSALS)
     def read_known_devices() -> KnownDevices:
         return core.known_devices()
@@ -371,7 +327,6 @@ def create_api(
             form.stored,
             str(form.file),
             form.unreadable,
-            folders.can_ask,
             core.settings.state(),
         )
 
@@ -398,17 +353,6 @@ def create_api(
         kept = str(saved.kept_copy) if saved.kept_copy else None
         return SaveSettingsReply(True, {}, saved.warnings, saved.darkroom_changed, kept)
 
-    @api.post("/api/settings/choose-folder")
-    async def choose_folder(request: ChooseFolderRequest) -> ChosenFolderReply:
-        def ask() -> str | None:
-            try:
-                start = folder_from_text(request.text)
-            except ValueError:
-                start = None
-            return folders.choose(start)
-
-        return ChosenFolderReply(await waiting(ask))
-
     @api.post("/api/open", responses=_REPLIES)
     def open_folder(request: OpenRequest) -> FolderReply:
         path = folder_id(request.path)
@@ -425,7 +369,7 @@ def describe_api() -> dict[str, Any]:
     """The OpenAPI description the page's types are generated from."""
     # Describing calls no request, so nothing is read and the page is not needed.
     core = open_core()
-    api = create_api(core, Closing(core.jobs), Access(), Path(), FolderChooser())
+    api = create_api(core, Access(), Path())
     description = api.openapi()
     # Replies are always sent whole, but a field with a default is described
     # as optional, which would hide a renamed field from the page's check.

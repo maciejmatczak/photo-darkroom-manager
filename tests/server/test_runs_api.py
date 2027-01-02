@@ -269,9 +269,9 @@ def test_a_run_that_breaks_says_why_and_the_darkroom_is_read_again(
     assert numbers(kept) == numbers(read_tree(client))
 
 
-def test_nothing_is_started_while_the_app_closes(client, server, walk):
+def test_nothing_is_started_while_the_app_closes(client, core, walk):
     fingerprint = previewed(client, tidy(WALK))["fingerprint"]
-    server.jobs.close()
+    core.jobs.close()
 
     answer = start_job(client, tidy(WALK), fingerprint)
 
@@ -301,15 +301,16 @@ def test_stopping(client, walk, gate):
 def test_stopping_the_server_stops_the_run_between_files(
     client_of, config_dir, page, walk, gate
 ):
-    server = start_server(open_core(config_dir), page)
+    core = open_core(config_dir)
+    server = start_server(core, page)
     client = client_of(server)
     client.open_with_key()
     job = start(client, tidy(WALK)).json()
-    server.jobs.wait(job["id"], Phase.WORKING, timeout=20)
+    core.jobs.wait(job["id"], Phase.WORKING, timeout=20)
     gate.let_through(1)
     stopping = threading.Thread(target=server.stop)
     stopping.start()
-    while not server.jobs.closed:
+    while not core.jobs.closed:
         stopping.join(0.005)
 
     gate.let_through()

@@ -5,11 +5,9 @@ it is now; only a job's holds the job, as progress is frequent. ``job``: a
 remembered job is new or in another state. ``darkroom`` and ``settings``: the
 core's version of the known darkroom or of the stored settings grew; the
 darkroom's also when a reading ends.
-``closing``: the question about closing the window changed.
 
 Promises: nothing is replayed: a listener hears what changes from when it
-starts to listen, and reads the rest itself; only a closing question that is
-still open is said at once, as there is nothing to read it from. Every listener
+starts to listen, and reads the rest itself. Every listener
 hears everything, and of each job at least how it ended. A job is told at most
 ten times a second, in its latest state. ``darkroom`` and ``settings`` never
 come after the end of the job that caused them; what its folders have in the
@@ -17,7 +15,7 @@ showroom and archive may be told later. A comment is sent every 15 s of
 quiet. The streams end when the server stops.
 
 May import: ``photo_darkroom_manager.core`` (the front door only), ``changes``,
-``closing``, pydantic.
+pydantic.
 """
 
 from __future__ import annotations
@@ -31,7 +29,6 @@ from pydantic import Field, TypeAdapter
 
 from photo_darkroom_manager.core import Core, Job
 from photo_darkroom_manager.server.changes import JobReply, job_reply
-from photo_darkroom_manager.server.closing import Closing, ClosingState
 
 __all__ = ["EventMessage", "Events"]
 
@@ -52,14 +49,8 @@ class SettingsEvent:
     changed: Literal["settings"]
 
 
-@dataclass(frozen=True)
-class ClosingEvent:
-    changed: Literal["closing"]
-    closing: ClosingState
-
-
 type EventMessage = Annotated[
-    JobEvent | DarkroomEvent | SettingsEvent | ClosingEvent,
+    JobEvent | DarkroomEvent | SettingsEvent,
     Field(discriminator="changed"),
 ]
 
@@ -74,13 +65,11 @@ class Events:
 
     Args:
         core: What is told about; its ``close`` ends the streams.
-        closing: The question about closing the window.
     """
 
-    def __init__(self, core: Core, closing: Closing) -> None:
+    def __init__(self, core: Core) -> None:
         self._core = core
         self._jobs = core.jobs
-        self._closing = closing
 
     def stream(self) -> AsyncIterator[bytes]:
         """What changes from now on, as the lines of one event stream."""
@@ -116,14 +105,11 @@ class _Listener:
         self._events = events
         self._jobs: dict[str, Job] = {job.id: job for job in events._jobs.remembered()}
         self._settings, self._darkroom = events._versions()
-        self._closing: ClosingState = "no"
 
     def news(self) -> list[EventMessage]:
         """What changed since the last call."""
-        # Read in this order. The question is settled after its job ends, so
-        # the end is read with it; a job brings the versions up to date before
-        # it ends, so they are read after the jobs.
-        closing = self._events._closing.state
+        # Read in this order: a job brings the versions up to date before it
+        # ends, so they are read after the jobs.
         jobs = self._events._jobs.remembered()
         settings, darkroom = self._events._versions()
 
@@ -138,10 +124,7 @@ class _Listener:
             for job in jobs
             if self._jobs.get(job.id) is not job
         ]
-        if closing != self._closing:
-            news.append(ClosingEvent("closing", closing))
 
         self._jobs = {job.id: job for job in jobs}
         self._darkroom, self._settings = darkroom, settings
-        self._closing = closing
         return news

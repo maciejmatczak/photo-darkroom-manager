@@ -10,14 +10,11 @@ import {
 } from "./sample-run";
 
 const open = { mine: async () => {}, album: async () => {} };
-const words = (
-  more: Parameters<typeof samplePublishPreview>[0] = {},
-  sharedWith: string[] = [],
-) =>
-  previewWords(samplePublishPreview(more), "2026-10 Walk", sharedWith, open);
+const words = (more: Parameters<typeof samplePublishPreview>[0] = {}) =>
+  previewWords(samplePublishPreview(more), "2026-10 Walk", open);
 
 test("the preview names the album, the count and who shares it", () => {
-  const shown = words({ already_there: 2 }, ["Phone"]);
+  const shown = words({ already_there: 2, shared_with: ["Phone"] });
 
   expect(shown.to.detail).toBe("S:/2026/2026-10 Walk");
   expect(shown.start).toBe("Publish 10 files");
@@ -125,7 +122,6 @@ test("a whole batch names its devices, and each file with its own", async () => 
       left_alone: [{ file: `${batch}/Camera/PUBLISH/b.jpg`, reason: "twice" }],
     }),
     "2026-10 Walk",
-    [],
     { ...open, mine: async (folder, name) => opened.push(folder, name) },
   );
 

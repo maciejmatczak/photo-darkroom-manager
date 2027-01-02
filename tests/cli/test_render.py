@@ -1,6 +1,7 @@
 """Tests for the CLI's renderers of previews, reports and folder views."""
 
 import json
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
@@ -61,6 +62,7 @@ def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePrev
         ),
         left_alone=(),
         from_publish=0,
+        staying=(),
         fingerprint=FP,
         needs_confirmation=files > 0,
     )
@@ -135,6 +137,7 @@ _PREVIEWS = [
             Path("/show/x"),
             2,
             1,
+            (),
             (),
             (),
             FP,
@@ -223,6 +226,7 @@ def test_an_archive_report_in_text_and_json() -> None:
         not_reached=3,
         outcome=Outcome.FAILED,
         left_alone=(),
+        staying=(),
         kept_folders=(),
         log=Path("/logs/x.log"),
         changed=(DarkroomPath(CAMERA.parent),),
@@ -446,3 +450,24 @@ def test_what_is_not_known_is_null_with_the_reason() -> None:
     assert phone["problem"] == "no permission"
     unknown = ("files", "total", "untidy_here", "untidy_total", "child_count")
     assert [phone[key] for key in unknown] == [None] * len(unknown)
+
+
+def test_what_stays_and_who_shares_the_album_are_said_in_one_line() -> None:
+    preview = replace(_archive(), staying=("Phone", "Drone", "Resolve"))
+    said = "Phone, Drone and Resolve stay in the darkroom"
+    assert said in _render.preview_text(preview, None).splitlines()
+    one = replace(preview, staying=("Phone",))
+    assert "Phone stays in the darkroom" in _render.preview_text(one, None)
+    nothing = replace(preview, files=0, needs_confirmation=False)
+    assert "darkroom" not in _render.preview_text(nothing, None)
+
+    published = PublishPreview(
+        CAMERA, ("Camera",), ARCHIVE, 1, 0, (), (), ("Phone", "Drone"), FP, True
+    )
+    assert "The album is shared with Phone, Drone" in _render.preview_text(
+        published, None
+    )
+    report = ArchiveReport(
+        CAMERA, ARCHIVE, 1, (), 0, 0, Outcome.DONE, (), ("Phone",), (), None, ()
+    )
+    assert "Phone stayed in the darkroom" in _render.report_text("ok", report)

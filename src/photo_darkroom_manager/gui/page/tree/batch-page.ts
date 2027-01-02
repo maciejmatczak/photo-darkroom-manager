@@ -1,7 +1,7 @@
 // What the page of one batch says: the line of text in each of the three
 // areas, and the folders that lead to the batch.
 
-import type { FolderKind, FolderWithActions } from "$server/types";
+import type { FolderWithActions } from "$server/types";
 
 import { batchOf, listed, looseWords, unreadWords } from "./folders";
 import { whyUnknown } from "./showroom-and-archive";
@@ -51,24 +51,6 @@ export function batchAt(
   if (whole?.path === path) return whole;
   const entry = batchEntry(darkroom, path);
   return entry && batchOf(entry);
-}
-
-/**
- * What else is in the batch of the device's folder at *path*, which may be
- * gone by now: the folders of the other devices, and the project folders.
- */
-export function besides(
-  darkroom: FolderWithActions,
-  path: string,
-  whole?: FolderWithActions,
-): { devices: string[]; projects: string[] } {
-  const above = path.slice(0, Math.max(0, path.lastIndexOf("/")));
-  const batch = batchAt(darkroom, above, whole);
-  const named = (kind: FolderKind) =>
-    (batch?.children ?? [])
-      .filter((child) => child.kind === kind && child.path !== path)
-      .map((child) => child.name);
-  return { devices: named("device"), projects: named("project") };
 }
 
 /** What is hidden of a batch while one device's folder stands for it. */

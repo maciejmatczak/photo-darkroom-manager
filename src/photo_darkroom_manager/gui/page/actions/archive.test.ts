@@ -41,10 +41,11 @@ test("with everything held back nothing can be started", () => {
 });
 
 test("what stays of the batch is said before and after", () => {
-  const before = previewWords(sampleArchivePreview(), "2026-10 Walk / Camera", ["Phone"]);
+  const before = words({ staying: ["Phone"] });
   expect(before.notes).toContain("Phone stays in the darkroom.");
 
-  const after = resultWords(sampleArchiveRun(), ["Phone", "Drone", "Resolve"]);
+  const staying = ["Phone", "Drone", "Resolve"];
+  const after = resultWords(sampleArchiveRun({ staying }));
   expect(after.line).toBe(
     "150 files archived. Phone, Drone and Resolve stayed in the darkroom",
   );

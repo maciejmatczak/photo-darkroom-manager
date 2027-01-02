@@ -7,7 +7,6 @@
 import { Refused } from "$server/api";
 import type {
   AreaLook,
-  ChosenFolderReply,
   SaveSettingsReply,
   SettingsFormReply,
   SettingTexts,
@@ -44,7 +43,8 @@ export interface SettingsRequests {
     signal: AbortSignal,
   ): Promise<AreaLook>;
   save(texts: SettingTexts): Promise<SaveSettingsReply>;
-  chooseFolder(text: string): Promise<ChosenFolderReply>;
+  /** The window's folder dialog; `null`: none chosen. */
+  chooseFolder(text: string): Promise<string | null>;
 }
 
 export interface SettingsEvents {
@@ -86,7 +86,6 @@ export class SettingsForm {
   readonly stored: boolean;
   readonly file: string;
   readonly unreadable: string | null;
-  readonly canChooseFolder: boolean;
 
   constructor(
     reply: SettingsFormReply,
@@ -100,7 +99,6 @@ export class SettingsForm {
     this.startsEmpty = !reply.stored || reply.unreadable !== null;
     this.file = reply.file;
     this.unreadable = reply.unreadable;
-    this.canChooseFolder = reply.can_choose_folder;
     for (const area of LOOKED_AT) this.#look(area);
   }
 
@@ -137,7 +135,7 @@ export class SettingsForm {
     this.choosing = true;
     this.failure = "";
     try {
-      const { path } = await this.requests.chooseFolder(this.texts[field]);
+      const path = await this.requests.chooseFolder(this.texts[field]);
       if (path !== null) this.type(field, path);
     } catch (error) {
       this.failure = problemOf(error).message;
