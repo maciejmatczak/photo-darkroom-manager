@@ -127,7 +127,7 @@ Inside `core`, from top to bottom:
 
 - All business logic and everything remembered belongs in `core`; frontends
   only translate. Test new code against the
-  [questions](dev/design/architecture.md#engine-or-frontend), and add no
+  [questions](dev/design/architecture.md#core-or-frontend), and add no
   logic to `cli`, `server` or `gui`.
 - Imports point down. `application` and `adapters` never import each
   other: use cases are typed against ports, and only `compose` picks an

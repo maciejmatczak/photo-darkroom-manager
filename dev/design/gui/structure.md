@@ -43,8 +43,8 @@ nothing about a window. Should a background program ever be wanted, it is this
 server started on its own.
 
 This is how it is built now. It goes against
-[engine or frontend](../architecture.md#engine-or-frontend), and moves into the
-core with the [engine plan](../../plans/engine.md).
+[core or frontend](../architecture.md#core-or-frontend), and moves into the core
+with [one long-lived core](../../plans/long-lived-core.md).
 
 ## Where things are
 

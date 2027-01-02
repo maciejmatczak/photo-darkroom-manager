@@ -68,9 +68,9 @@ not on the check: R2 forbids only `webview`, `fastapi`, `starlette` and
   down; importing one from the other would tie their changes together.
 - **Type-only imports count**, because they tie modules together all the same.
 
-## Engine or frontend
+## Core or frontend
 
-The core is the engine: everything the app knows and does. A frontend (`cli`,
+The core is everything the app knows and does. A frontend (`cli`,
 `server`, `gui`) only translates: what the user asks into a call, and the answer
 into text, JSON or a screen.
 
@@ -100,7 +100,8 @@ It belongs in a frontend only if every answer is no, and it is one of these:
   count, not who asks today.
 
 The code does not follow this everywhere yet: the
-[engine plan](../plans/engine.md) lists where, and the way there.
+[plan of one long-lived core](../plans/long-lived-core.md) lists where, and the
+way there.
 
 ## The front door
 

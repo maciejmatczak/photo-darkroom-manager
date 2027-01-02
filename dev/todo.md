@@ -27,23 +27,26 @@ plan, when it is done: Git keeps the history.
       [showroom-albums.md](plans/showroom-albums.md).
 - [ ] **The drop-off folder**: sorting new files into batches, which is done by
       hand today. The core knows nothing about it, so it needs its own design.
-- [ ] **One engine behind every frontend**: all business logic and everything
-      remembered moves into the core, which later runs as a daemon that the
-      window and the command line share. The direction, what is in the wrong
-      place and what to decide are in [engine.md](plans/engine.md). In this
-      order:
-  - [ ] Move the session into the core: the settings in use, the tree, the run
-        going on, and the steps around them that `server/api.py` does.
-  - [ ] Move the other rules out of the server, the command line and the page.
+- [ ] **One long-lived core**: one `Core` object that every frontend talks to,
+      with the settings, the known darkroom and the jobs inside; later it runs
+      as a daemon that the window and the command line share. What is in the
+      wrong place, and what to decide, is in
+      [long-lived-core.md](plans/long-lived-core.md). In this order:
+  - [ ] The small ones: the outcome of a run, the main device, a blank title and
+        the files to publish are decided in the core.
+  - [ ] Make `Core` long-lived, with jobs; the server becomes only its HTTP
+        surface. This also fixes a fault: a new batch can be made without its
+        device being stored in the settings.
+  - [ ] Give the view of one device from the core.
   - [ ] Cache the darkroom tree: the window shows it at once, a worker crawls
         the folders, and only a real change updates the window.
-  - [ ] Run the engine as a daemon: started by the window, and ending by itself
+  - [ ] Run the core as a daemon: started by the window, and ending by itself
         some minutes after the last use.
   - [ ] Let the command line use the daemon too.
 - [ ] **Archived events in New batch**: when photos arrive after their event
       was archived, offer its name instead of having it typed from memory.
       Typing it again works until then. The archive can be slow or away, so
-      this could use the engine's store above, extended to known batches and
+      this could use the stored tree above, extended to known batches and
       filled by scanning the areas. To decide then: whether it is worth having,
       and when it is scanned again. It must be safe to delete and rebuild: the
       folders stay the truth.
