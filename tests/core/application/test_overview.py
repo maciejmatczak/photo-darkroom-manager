@@ -40,7 +40,7 @@ def tree(areas: Areas) -> Areas:
 def test_the_whole_tree_has_a_kind_for_every_folder(
     overview: Overview, tree: Areas
 ) -> None:
-    view = overview.darkroom()
+    view = overview.folder(DARKROOM)
     assert (view.path, view.kind) == (DARKROOM, FolderKind.DARKROOM)
     year, misc = view.children
     assert (year.name, year.kind) == ("2026", FolderKind.YEAR)
@@ -75,7 +75,7 @@ def test_an_unrecognised_folder_has_a_name_and_kind_only(
     assert misc.kind is FolderKind.UNRECOGNISED
     assert (misc.here, misc.total, misc.children) == (None, None, ())
     assert (misc.untidy_here, misc.untidy_total) == (0, 0)
-    assert overview.darkroom().total == Counts(1, 1, 1, 1, 4)
+    assert overview.folder(DARKROOM).total == Counts(1, 1, 1, 1, 4)
 
 
 @pytest.mark.parametrize(
@@ -92,7 +92,7 @@ def test_publish_is_left_out_of_every_total_above_it(
 
 def test_the_untidy_are_counted_up_the_tree(overview: Overview, tree: Areas) -> None:
     write(tree.darkroom / CAMERA / "new.jpg")
-    view = overview.darkroom()
+    view = overview.folder(DARKROOM)
     camera = overview.folder(CAMERA)
     assert (camera.untidy_here, camera.untidy_total) == (1, 1)
     assert overview.folder(CAMERA / "PUBLISH").untidy_total == 0
@@ -101,16 +101,16 @@ def test_the_untidy_are_counted_up_the_tree(overview: Overview, tree: Areas) -> 
 
 
 def test_a_tidy_darkroom_has_no_untidy_files(overview: Overview, tree: Areas) -> None:
-    assert overview.darkroom().untidy_total == 0
+    assert overview.folder(DARKROOM).untidy_total == 0
 
 
 def test_a_part_read_again_replaces_its_old_self(
     overview: Overview, tree: Areas
 ) -> None:
-    before = overview.darkroom()
+    before = overview.folder(DARKROOM)
     write(tree.darkroom / CAMERA / "new.jpg")
     after = before.replaced(overview.folder(CAMERA))
-    assert after == overview.darkroom()
+    assert after == overview.folder(DARKROOM)
     assert after != before
 
 
@@ -123,7 +123,7 @@ def test_a_missing_folder_is_refused(overview: Overview, tree: Areas) -> None:
 def test_an_empty_darkroom_is_a_darkroom_with_nothing_in_it(
     overview: Overview,
 ) -> None:
-    view = overview.darkroom()
+    view = overview.folder(DARKROOM)
     assert (view.children, view.total) == ((), Counts())
 
 

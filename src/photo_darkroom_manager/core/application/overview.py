@@ -1,9 +1,8 @@
-"""Overview: what the darkroom holds, as a tree the client keeps.
+"""Overview: reading what the darkroom holds, as a tree.
 
-A query: it reads the disk each time and holds nothing between calls, so
-nothing in the core goes stale. The tree is an immutable ``FolderView``;
-the client refreshes the parts a report says changed, and the view works
-the sums out again (``FolderView.replaced``).
+A query: it reads the disk each time and holds nothing between calls. The
+tree is an immutable ``FolderView``; what is known of it between readings is
+``known_darkroom``'s.
 
 Promises: nothing is changed, and no run lock is taken. A folder that is
 not part of the layout is shown by name and kind only: it is never
@@ -25,7 +24,7 @@ from pathlib import Path
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
 )
-from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
+from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.folder_view import (
     Action,
     Counts,
@@ -60,14 +59,6 @@ class Overview:
         self.recipe = recipe
         self.culling = culling
         self.editing = editing
-
-    def darkroom(self) -> FolderView:
-        """The whole tree.
-
-        Raises:
-            NoSuchFolder: The darkroom folder is not there.
-        """
-        return self.folder(DARKROOM)
 
     def folder(self, path: DarkroomPath) -> FolderView:
         """The folder at *path* and everything below it, spelled as on disk.

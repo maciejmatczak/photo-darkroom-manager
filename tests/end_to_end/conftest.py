@@ -25,7 +25,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from photo_darkroom_manager.core import Settings, open_setup
+from photo_darkroom_manager.core import Settings, open_core
 from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_server
@@ -109,9 +109,9 @@ def settings(tmp_path: Path, darkroom: Path) -> Settings:
 def server(tmp_path: Path, settings: Settings) -> Iterator[RunningServer]:
     built = (BUILT_PAGE / "index.html").is_file()
     assert built, "build the page first: npm run build (see dev/README.md)"
-    setup = open_setup(tmp_path / "config")
-    setup.store(settings)
-    running = start_server(setup)
+    core = open_core(tmp_path / "config")
+    core.settings.store(settings)
+    running = start_server(core)
     yield running
     running.stop()
 

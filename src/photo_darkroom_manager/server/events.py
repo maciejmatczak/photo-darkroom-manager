@@ -2,8 +2,8 @@
 
 Owns the messages and when each is sent. A message says what changed, not what
 it is now; only a job's holds the job, as progress is frequent. ``job``: a
-remembered job is new or in another state. ``darkroom``: the kept tree was
-updated or forgotten. ``settings``: they were saved, or devices joined them.
+remembered job is new or in another state. ``darkroom`` and ``settings``: the
+core's version of the known darkroom or of the stored settings grew.
 ``closing``: the question about closing the window changed.
 
 Promises: nothing is replayed: a listener hears what changes from when it
@@ -21,14 +21,13 @@ May import: ``photo_darkroom_manager.core`` (the front door only), ``changes``,
 from __future__ import annotations
 
 import asyncio
-import threading
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from pydantic import Field, TypeAdapter
 
-from photo_darkroom_manager.core import Job, Jobs
+from photo_darkroom_manager.core import Core, Job
 from photo_darkroom_manager.server.changes import JobReply, job_reply
 from photo_darkroom_manager.server.closing import Closing, ClosingState
 
@@ -72,25 +71,14 @@ class Events:
     """The news of one server.
 
     Args:
-        jobs: The jobs told about; their ``close`` ends the streams.
+        core: What is told about; its ``close`` ends the streams.
         closing: The question about closing the window.
     """
 
-    def __init__(self, jobs: Jobs, closing: Closing) -> None:
-        self._jobs = jobs
+    def __init__(self, core: Core, closing: Closing) -> None:
+        self._core = core
+        self._jobs = core.jobs
         self._closing = closing
-        self._lock = threading.Lock()
-        self._darkroom = 0
-        self._settings = 0
-
-    def darkroom_changed(self) -> None:
-        """Call once the kept tree was updated or forgotten."""
-        with self._lock:
-            self._darkroom += 1
-
-    def settings_changed(self) -> None:
-        with self._lock:
-            self._settings += 1
 
     def stream(self) -> AsyncIterator[bytes]:
         """What changes from now on, as the lines of one event stream."""
@@ -112,9 +100,11 @@ class Events:
 
         return lines()
 
-    def _counts(self) -> tuple[int, int]:
-        with self._lock:
-            return self._darkroom, self._settings
+    def _versions(self) -> tuple[int, int]:
+        """Of the settings and of the darkroom."""
+        # In this order: new settings forget the darkroom first, so who sees
+        # the one sees the other.
+        return self._core.settings.version, self._core.darkroom.version
 
 
 class _Listener:
@@ -123,17 +113,17 @@ class _Listener:
     def __init__(self, events: Events) -> None:
         self._events = events
         self._jobs: dict[str, Job] = {job.id: job for job in events._jobs.remembered()}
-        self._darkroom, self._settings = events._counts()
+        self._settings, self._darkroom = events._versions()
         self._closing: ClosingState = "no"
 
     def news(self) -> list[EventMessage]:
         """What changed since the last call."""
         # Read in this order. The question is settled after its job ends, so
-        # the end is read with it; a job counts the tree as changed before it
-        # ends, so the count is read after the jobs.
+        # the end is read with it; a job brings the versions up to date before
+        # it ends, so they are read after the jobs.
         closing = self._events._closing.state
         jobs = self._events._jobs.remembered()
-        darkroom, settings = self._events._counts()
+        settings, darkroom = self._events._versions()
 
         news: list[EventMessage] = []
         if darkroom != self._darkroom:

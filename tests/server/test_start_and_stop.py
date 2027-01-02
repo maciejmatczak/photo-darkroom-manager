@@ -2,7 +2,7 @@ import threading
 
 import pytest
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import open_core
 from photo_darkroom_manager.server import start_server
 
 
@@ -20,7 +20,7 @@ def test_serves_the_page(client):
 
 
 def test_says_what_to_run_when_the_page_is_not_built(client_of, config_dir, tmp_path):
-    running = start_server(open_setup(config_dir), tmp_path / "no page")
+    running = start_server(open_core(config_dir), tmp_path / "no page")
     try:
         answer = client_of(running).get("/")
     finally:
@@ -31,7 +31,7 @@ def test_says_what_to_run_when_the_page_is_not_built(client_of, config_dir, tmp_
 
 
 def test_stop_ends_the_thread_and_the_listening(client_of, config_dir, page):
-    running = start_server(open_setup(config_dir), page)
+    running = start_server(open_core(config_dir), page)
     client = client_of(running)
     assert client.get("/").status == 200
 

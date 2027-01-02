@@ -18,10 +18,9 @@ from core.conftest import carry_out
 from photo_darkroom_manager.core import (
     Settings,
     Tidy,
-    build_core,
     configure_logging,
     darkroom_path,
-    open_setup,
+    open_core,
 )
 from photo_darkroom_manager.core.compose import app_folders
 
@@ -153,8 +152,8 @@ def test_an_explicit_folder_wins_over_everything(
 
     log_file = configure_logging(logs_dir=logs)
     settings = Settings(darkroom, showroom, archive)
-    open_setup(config, data).store(settings)
-    core = build_core(settings, open_setup(config, data), logs / "runs", data)
+    core = open_core(config, data, logs / "runs")
+    core.settings.store(settings)
     path = darkroom_path("2026/2026-10 Walk/Camera")
     carry_out(core, Tidy(path))
 

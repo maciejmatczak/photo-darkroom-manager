@@ -1,7 +1,8 @@
 # Overview
 
 Seeing what the darkroom holds and what waits. It changes nothing. Modules:
-`application/overview.py` and `application/whereabouts.py`.
+`application/overview.py` reads, `application/known_darkroom.py` keeps what was
+read, and `application/whereabouts.py` looks in the other areas.
 
 ## Steps
 
@@ -17,9 +18,17 @@ of it, and of each of its devices?
 
 ## Choices, and why
 
-- **The core keeps no tree.** It reads the disk each time, and the client keeps
-  what it shows. Nothing in the core can go stale, and the window and the
-  command line need no different care.
+- **The core keeps the last tree**, as reading 600 batches with 16,000 files
+  takes about a second, one batch a few milliseconds. After a job only the
+  folders its report calls `changed` are read again, before the job shows as
+  ended. Refresh reads everything. All is forgotten when other settings hold,
+  when devices joined, or when what changed is unknown.
+- **The kept tree is only for showing.** Before a change the core plans again
+  from the disk, so an old tree can show a wrong number but never cause a wrong
+  move.
+- **Nothing older replaces something newer.** A folder that changes while
+  everything is read is read again before that reading is taken, and a reading
+  begun before the tree was forgotten is dropped.
 - **The tree works out its own sums.** After a change, a report names the
   folders to read again, and the tree swaps them in (`FolderView.replaced`).
   A client never adds up, so the rule for sums stays in the core.

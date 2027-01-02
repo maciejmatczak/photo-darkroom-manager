@@ -2,18 +2,18 @@
 
 import stat
 import threading
-import time
 
 import pytest
 import yaml
 
-from photo_darkroom_manager.core import SettingTexts, open_setup
 from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.adapters.yaml_settings_store import (
     YamlSettingsStore,
 )
+from photo_darkroom_manager.core.compose.app_folders import data_folder
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-from .asking import ended, previewed, start, start_job, tidy
+from .asking import previewed, start, start_job, tidy
 
 WALK = "2026/2026-10 Walk/Camera"
 
@@ -169,9 +169,8 @@ def test_saving_during_a_run_is_refused(client, texts, walk, held_transfer):
 
 def test_saving_during_another_programs_run_is_refused(client, texts, server):
     save(client, texts)
-    setup = open_setup()  # another process's view of the same run lock
 
-    with setup.run_lock.held("archive"):
+    with RunLock(data_folder()).held("archive"):  # as another process holds it
         answer = save(client, texts | {"cull_command": ""})
         going_on = client.get("/api/run-going-on").json()
 
@@ -183,7 +182,7 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
     client, texts, walk, monkeypatch, client_of, server, tmp_path
 ):
     """The save is held inside the store while a run is asked to start: the
-    start waits for it, and then plans with the new settings."""
+    start is refused, as the save has the turn."""
     save(client, texts)
     fingerprint = previewed(client, tidy(WALK))["fingerprint"]
     inside, release = threading.Event(), threading.Event()
@@ -202,24 +201,16 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
     def saving():
         answers["save"] = save(client, texts | {"darkroom": str(other)})
 
-    def starting():
-        second = client_of(server, client.cookie)
-        answers["start"] = start_job(second, tidy(WALK), fingerprint)
-
     first = threading.Thread(target=saving)
     first.start()
     assert inside.wait(30)
-    second = threading.Thread(target=starting)
-    second.start()
-    time.sleep(0.5)
-    assert "start" not in answers
+    started = start_job(client_of(server, client.cookie), tidy(WALK), fingerprint)
     release.set()
     first.join(30)
-    second.join(30)
 
     assert answers["save"].json()["saved"] is True
+    assert (started.status, started.json()["kind"]) == (409, "RunInProgress")
     # Nothing was tidied in the darkroom that was left.
-    assert ended(client, answers["start"].json()["id"])["outcome"] == "refused"
     assert sorted(p.name for p in walk.iterdir()) == ["a.jpg", "b.jpg"]
 
 
@@ -230,16 +221,16 @@ def test_a_tree_read_begun_before_a_save_is_not_kept(
 
     save(client, texts)
     inside, release = threading.Event(), threading.Event()
-    read = Overview.darkroom
+    read = Overview.folder
 
-    def slow(overview):
-        tree = read(overview)
+    def slow(overview, path):
+        tree = read(overview, path)
         if not inside.is_set():
             inside.set()
             assert release.wait(30)
         return tree
 
-    monkeypatch.setattr(Overview, "darkroom", slow)
+    monkeypatch.setattr(Overview, "folder", slow)
     other = tmp_path / "other"
     (other / "Phone").mkdir(parents=True)
     old = threading.Thread(
@@ -254,28 +245,6 @@ def test_a_tree_read_begun_before_a_save_is_not_kept(
     tree = client.get("/api/darkroom/kept").json()
 
     assert [c["name"] for c in tree["children"]] == ["Phone"]
-
-
-def test_a_core_being_built_during_a_save_is_not_kept(texts, tmp_path, monkeypatch):
-    from photo_darkroom_manager.server import current_core as module
-
-    setup = module.open_setup(tmp_path / "config")
-    current = module.CurrentCore(setup)
-    setup.save_texts(SettingTexts(**texts))
-    build = module.build_core
-    built = []
-
-    def saved_meanwhile(settings, setup, **kwargs):
-        core = build(settings, setup, **kwargs)
-        if not built:
-            current.renew(settings.darkroom)
-        built.append(core)
-        return core
-
-    monkeypatch.setattr(module, "build_core", saved_meanwhile)
-    core = current.core()
-
-    assert len(built) == 2 and core is built[1]
 
 
 def test_without_a_window_there_is_no_folder_to_choose(client):

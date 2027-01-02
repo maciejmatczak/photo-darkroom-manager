@@ -16,9 +16,10 @@ import yaml
 from conftest import write_config
 
 from cli.conftest import CAMERA, Cli, Run
-from photo_darkroom_manager.cli import _app, main, run
+from photo_darkroom_manager.cli import main, run
 from photo_darkroom_manager.core import Jobs
 from photo_darkroom_manager.core.adapters import builtin_transfer, os_external_apps
+from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.domain import publish_recipe
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
@@ -1013,17 +1014,16 @@ def test_a_new_device_the_settings_cannot_keep_makes_no_batch(
 ) -> None:
     cli("config", "set", "devices", "Camera")
     file = cli.settings_file
-    build = _app.build_core
+    store = StartingBatch._store_devices
 
-    def broken_after_reading(*args):
-        core = build(*args)
+    def broken_after_planning(starting, devices):
         if fault == "garbled":
             file.write_text("devices: [")
         else:
             file.chmod(stat.S_IREAD)
-        return core
+        return store(starting, devices)
 
-    monkeypatch.setattr(_app, "build_core", broken_after_reading)
+    monkeypatch.setattr(StartingBatch, "_store_devices", broken_after_planning)
     try:
         out = cli("new-batch", "Drone", "--date", "2027-01", "--yes")
     finally:

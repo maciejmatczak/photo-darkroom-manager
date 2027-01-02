@@ -14,7 +14,7 @@ Under `src/photo_darkroom_manager/`:
 | `server/` | The local API between the page and the core |
 | `core/` | The front door, `__init__.py`: all that a frontend may import |
 | `core/compose/` | The composition root, and the app log's setup |
-| `core/application/` | One service per use case (tidying, ...), and the jobs |
+| `core/application/` | One service per use case, the known darkroom, the jobs |
 | `core/adapters/` | The ports, each implemented with one technology |
 | `core/ports/` | What the core asks of the outside world, as interfaces |
 | `core/domain/` | The darkroom's rules: layout, names, recipes, settings |
@@ -105,30 +105,30 @@ way there.
 
 ## The front door
 
-A client imports from `photo_darkroom_manager.core` and nothing deeper:
+A client imports from `photo_darkroom_manager.core` and nothing deeper. A
+program opens one `Core`, set up or not, and keeps it as long as it runs. It is
+the only way to the use cases, and holds all that is remembered: which settings
+hold now, the darkroom as known, and the jobs.
 
 ```python
-from photo_darkroom_manager.core import (
-    OnClash,
-    Tidy,
-    build_core,
-    darkroom_path,
-    open_setup,
-)
+from photo_darkroom_manager.core import OnClash, Tidy, darkroom_path, open_core
 
-setup = open_setup()
-state = setup.state()
+core = open_core()
+state = core.settings.state()
 if not state.ready:
-    # show state.problems, then setup.store(Settings(...))
+    # show state.problems, then core.settings.store(Settings(...))
     raise SystemExit("not set up")
-core = build_core(setup.current(), setup)
 
 change = Tidy(darkroom_path("2026/2026-10 Walk/Camera"))
 preview = core.preview(change)
 if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
     job = core.start_job(change, preview.fingerprint, OnClash.SKIP)
     job = core.jobs.wait(job.id)  # job.report, or job.error
+core.close()
 ```
+
+A client that shows the darkroom or the settings sees that one of them changed
+by its `version`.
 
 **The one rule for clients:** ask the user when a preview's
 `needs_confirmation` says so, unless the user said yes in advance (a `--yes`
@@ -144,28 +144,22 @@ a change is planned and carried out is in
 
 ## Composition root
 
-`core/compose/__init__.py` is the one place that knows every concrete class.
+`core/compose/` is the one place that knows every concrete class.
 
-`core/compose/app_folders.py` alone decides where the settings, logs and data
-folders are when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`,
-else under `.dev/` in a source checkout, else the user's folders.
+- `__init__.py` holds `Core` and `open_core`. Opening builds only what needs no
+  settings, so it works before set up, reads nothing and makes nothing on disk.
+- `services.py` builds the rest for one version of the settings: it refuses
+  settings with problems (`NotReady`), then builds the domain services, the
+  adapters and the application services. Each time one is needed, it asks the
+  store [which settings hold](use-cases/set-up.md#choices-and-why).
+- `app_folders.py` alone decides where the settings, logs and data folders are
+  when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`, else under
+  `.dev/` in a source checkout, else the user's folders.
 
-- `open_setup(config_dir=None, data_dir=None)` builds `SettingUp` on
-  `YamlSettingsStore` and the run lock.
-- `open_jobs(data_dir=None)` builds `Jobs` on the run lock, for a client that
-  builds more than one core.
-- `build_core(settings, setup, log_dir=None, data_dir=None, jobs=None,
-  after=...)` refuses settings with problems (`NotReady`), then builds the
-  domain services, then the adapters, then the application services, and
-  returns them as `Core`. New devices are stored through `setup`'s store, so
-  never in another file than the settings came from. `after` is what the client
-  wants done after a job that changed things.
-
-Which use case plans which change is decided here and nowhere else. Each service
-gets only what it needs, never the whole `Settings`, so a test builds only that.
-The three file-moving use cases share one transfer and one run log. `Core` holds
-no state of its own: build a new one when the settings change, with the same
-`Jobs`.
+Which use case plans which change is decided in `services.py` and nowhere else.
+Each service gets only what it needs, never the whole `Settings`, so a test
+builds only that. The three file-moving use cases share one transfer and one
+run log.
 
 ## Ports and the filesystem
 
@@ -215,8 +209,8 @@ Paths are under `src/photo_darkroom_manager/`.
 | What counts as a photo, video or sidecar | `core/domain/media.py` only |
 | A darkroom layout rule | `core/domain/darkroom.py` |
 | A new folder kind, or what a kind allows | `core/domain/darkroom.py` (recognising it) and `core/domain/folder_view.py` (`FolderKind.allows`) |
-| A new change | The value in `core/domain/changes.py`; `core/application/<activity>.py` with `plan`, its preview and report; its case in `core/compose/__init__.py`; the front door |
-| A new query | `core/application/<name>.py`; then `Core` and `build_core` in `core/compose/__init__.py`, and the front door |
+| A new change | The value in `core/domain/changes.py`; `core/application/<activity>.py` with `plan`, its preview and report; its case in `core/compose/services.py`; the front door |
+| A new query | `core/application/<name>.py`; then `core/compose/services.py` and `Core`, and the front door |
 | A new setting | `Settings` in `core/domain/settings.py`, with its rule in `Settings.problems()`; pass it in `compose` only to the service that needs it; add its key to `cli/_app.py` |
 | A new outside program or system | A port in `core/ports/` if it can be swapped or needs a test fake; `core/adapters/<technology>_<port>.py`; one line in `compose` |
 | A new OS fact (a name rule) | `core/filesystem/names.py` |
@@ -227,9 +221,9 @@ Paths are under `src/photo_darkroom_manager/`.
 
 Tests mirror the folders
 (`tests/core/domain/test_tidy_recipe.py`). Unit tests build a service
-directly with fakes, as `compose` has no hooks for them; a few tests run the
-real `build_core` on temporary folders. A new transfer joins `ADAPTERS`
-in `tests/core/ports/test_file_transfer.py`.
+directly with fakes, as `compose` has no hooks for them; others run the real
+`open_core` on temporary folders. A new transfer joins `ADAPTERS` in
+`tests/core/ports/test_file_transfer.py`.
 
 Each folder's `__init__.py` says what it owns and may import; each module's
 docstring says what it knows and what it promises.

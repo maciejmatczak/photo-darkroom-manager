@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from photo_darkroom_manager.core import Phase, open_setup
+from photo_darkroom_manager.core import Phase, open_core
 from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.adapters.builtin_transfer import BuiltinTransfer
 from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
@@ -298,7 +298,7 @@ def test_stopping(client, walk, gate):
 def test_stopping_the_server_stops_the_run_between_files(
     client_of, config_dir, page, walk, gate
 ):
-    server = start_server(open_setup(config_dir), page)
+    server = start_server(open_core(config_dir), page)
     client = client_of(server)
     client.open_with_key()
     job = start(client, tidy(WALK)).json()

@@ -5,7 +5,8 @@ import threading
 import pytest
 from core.conftest import AGREED, WORK_CHANGE, FakeReport, FakeWork
 
-from photo_darkroom_manager.core import OnClash, Phase, open_jobs
+from photo_darkroom_manager.core import Jobs, OnClash, Phase
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.server.closing import Closing
 
 
@@ -16,7 +17,7 @@ class Window:
 
 @pytest.fixture
 def jobs(tmp_path):
-    jobs = open_jobs(tmp_path / "data")
+    jobs = Jobs(RunLock(tmp_path / "data"))
     yield jobs
     jobs.close()
 

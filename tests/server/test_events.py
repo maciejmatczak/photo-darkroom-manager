@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import open_core
 from photo_darkroom_manager.server import events as events_module
 from photo_darkroom_manager.server import start_server
 
@@ -235,7 +235,7 @@ def test_devices_that_join_the_settings_are_said(
 
         from photo_darkroom_manager.core.domain.device_names import DeviceNames
 
-        setup = open_setup(config_dir)
+        setup = open_core(config_dir).settings
         settings = setup.current()
         assert settings is not None
         setup.store(replace(settings, devices=DeviceNames("Camera")))
@@ -312,7 +312,7 @@ def test_a_rename_under_way_closes_the_window_without_asking(
 def test_stopping_the_server_ends_open_streams_at_once(
     client_of, config_dir, page, set_up
 ):
-    server = start_server(open_setup(config_dir), page)
+    server = start_server(open_core(config_dir), page)
     client = client_of(server)
     client.open_with_key()
     first, second = Events(client), Events(client)

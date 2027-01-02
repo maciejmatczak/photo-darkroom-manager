@@ -55,13 +55,11 @@ from photo_darkroom_manager.core import (
     Settings,
     SettingsNotWritten,
     SettingsUnreadable,
-    SettingUp,
     StoppedOnClashes,
     Tidy,
     TransferKind,
-    build_core,
     configure_logging,
-    open_setup,
+    open_core,
 )
 
 log = structlog.get_logger(__name__)
@@ -110,17 +108,14 @@ class _Context:
     args: argparse.Namespace
     cwd: Path
     stderr: TextIO
-    setup: SettingUp
-    logs_dir: Path | None
-    data_dir: Path | None
+    core: Core
     _settings: Settings | None = field(default=None, init=False)
-    _core: Core | None = field(default=None, init=False)
 
     def settings(self) -> Settings:
         """The stored settings; a CliError says how to fix a missing set up."""
         if self._settings is None:
             try:
-                stored = self.setup.current()
+                stored = self.core.settings.current()
             except SettingsUnreadable as unreadable:
                 raise _not_ready(f"the settings cannot be read: {unreadable}") from None
             if stored is None:
@@ -128,20 +123,14 @@ class _Context:
             self._settings = stored
         return self._settings
 
-    def core(self) -> Core:
-        """The core for the stored settings.
+    def set_up_core(self) -> Core:
+        """The core, once settings are stored; a CliError says how else.
 
-        Raises:
-            NotReady: The settings have problems.
+        Settings with problems are refused by what is asked of it
+        (``NotReady``).
         """
-        if self._core is None:
-            self._core = build_core(
-                self.settings(),
-                self.setup,
-                self.logs_dir / "runs" if self.logs_dir else None,
-                self.data_dir,
-            )
-        return self._core
+        self.settings()
+        return self.core
 
     def target(self) -> DarkroomPath:
         return resolve(self.args.target, self.cwd, self.settings().darkroom)
@@ -312,10 +301,10 @@ def build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 
-def _stored(setup: SettingUp) -> Settings | None:
+def _stored(core: Core) -> Settings | None:
     """The stored settings, ``None`` when there are none or they are unreadable."""
     try:
-        return setup.current()
+        return core.settings.current()
     except SettingsUnreadable:
         return None
 
@@ -333,8 +322,8 @@ def _setting(settings: Settings | None, key: str) -> object:
 
 
 def _status(ctx: _Context) -> Reply:
-    state = ctx.setup.state()
-    settings = _stored(ctx.setup)
+    state = ctx.core.settings.state()
+    settings = _stored(ctx.core)
     problems = dict(state.problems)
     if state.ready:
         status = "ready"
@@ -360,13 +349,13 @@ def _status(ctx: _Context) -> Reply:
 
 
 def _config(ctx: _Context) -> Reply:
-    args, setup = ctx.args, ctx.setup
+    args = ctx.args
     if args.config_command == "set":
         return _config_set(ctx)
-    settings = _stored(setup)
+    settings = _stored(ctx.core)
     if args.config_command == "list":
         values = {k: _render.value_data(_setting(settings, k)) for k in CONFIG_KEYS}
-        state = setup.state()
+        state = ctx.core.settings.state()
         lines = [f"{k}: {_render.value_text(v)}" for k, v in values.items()]
         if state.problems:
             lines.append("issues:")
@@ -421,7 +410,7 @@ def _config_set(ctx: _Context) -> Reply:
             raise _unknown_key(key)
         changes[key] = _parsed(key, text, ctx.cwd)
 
-    stored = _stored(ctx.setup)
+    stored = _stored(ctx.core)
 
     def pick(key: str) -> Any:
         if key in changes:
@@ -446,7 +435,7 @@ def _config_set(ctx: _Context) -> Reply:
         transfer=pick("transfer") or TransferKind.BUILTIN,
         devices=pick("devices"),
     )
-    state = ctx.setup.store(settings)
+    state = ctx.core.settings.store(settings)
     values = {k: _render.value_data(_setting(settings, k)) for k in changes}
     lines = [f"{k}: {_render.value_text(v)}" for k, v in values.items()]
     lines += _render.problems_text(state.warnings)
@@ -466,12 +455,12 @@ def _config_set(ctx: _Context) -> Reply:
 
 def _inspect(ctx: _Context) -> Reply:
     args = ctx.args
-    core = ctx.core()
+    core = ctx.set_up_core()
+    actions = core.darkroom.actions()  # refuses settings with problems
     darkroom = ctx.settings().darkroom
     path = default_target(ctx.cwd, darkroom) if args.target is None else ctx.target()
-    view = core.overview.folder(path)
+    view = core.darkroom.read(path)
     depth = max(args.depth, 0)
-    actions = core.overview.actions
     return Reply(
         EXIT_OK,
         _render.view_data(view, actions, depth),
@@ -481,7 +470,7 @@ def _inspect(ctx: _Context) -> Reply:
 
 def _direct(ctx: _Context) -> Reply:
     command = ctx.args.command
-    opening = ctx.core().opening
+    opening = ctx.set_up_core().opening
     path = ctx.target()
     if command == "open":
         path = opening.in_file_manager(path)
@@ -596,7 +585,7 @@ def _changing(ctx: _Context) -> Reply:
     args = ctx.args
     change = _change(ctx)
     on_clash = _on_clash(change, args)
-    core = ctx.core()
+    core = ctx.set_up_core()
     preview = core.preview(change)
     confirm = _confirm_argv(args, preview)
     asks = preview.needs_confirmation
@@ -805,7 +794,8 @@ def run(
         args.log_level, logs_dir=logs_dir, console_level=_console_level(args.verbose)
     )
     config_dir = cwd / Path(args.config).expanduser() if args.config else None
-    ctx = _Context(args, cwd, stderr, open_setup(config_dir), logs_dir, data_dir)
+    core = open_core(config_dir, data_dir, logs_dir / "runs" if logs_dir else None)
+    ctx = _Context(args, cwd, stderr, core)
     try:
         reply = _COMMANDS[args.command](ctx)
     except Exception as error:

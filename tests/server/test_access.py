@@ -1,6 +1,6 @@
 import pytest
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import open_core
 from photo_darkroom_manager.server import start_server
 
 REQUESTS = ["/api/setup", "/api/darkroom", "/api/unknown", "/api"]
@@ -50,7 +50,7 @@ def test_key_becomes_a_cookie_and_the_address_loses_it(stranger):
 
 
 def test_each_start_has_a_new_key(server, config_dir, page):
-    other = start_server(open_setup(config_dir), page)
+    other = start_server(open_core(config_dir), page)
     try:
         assert (
             other.opening_address.split("=")[1]

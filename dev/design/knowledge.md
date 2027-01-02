@@ -142,6 +142,15 @@ Owner: `domain/folder_view.py`
 Kind, not state: a rule such as "nothing to publish" would need the disk
 watched to stay true.
 
+## The known darkroom
+
+Owner: `application/known_darkroom.py`
+
+| Knowledge | Kind |
+| --- | --- |
+| The tree is read once, then only what a job changed, or what is asked for | Policy |
+| Nothing older ever replaces something newer in it | Rule |
+
 ## Changing files
 
 These are explained in [changing-files.md](changing-files.md).
@@ -166,6 +175,7 @@ These are explained in [changing-files.md](changing-files.md).
 | No area is inside another or the same folder as another | Rule | `domain/settings.py` |
 | The darkroom must be there to start; the showroom and archive only when needed | Rule | `domain/settings.py` |
 | A new device joins `devices` only when they name any | Policy | `domain/settings.py` |
+| The settings that hold are the ones stored now | Rule | `compose/services.py` |
 | Cull and edit are off until their command is set | Rule | `application/overview.py` for what is offered, `application/opening.py` as a guard |
 | A command's tokens are `{folder}` and `{first_image_in_folder}` | Format | `domain/command_template.py` |
 | The first image is the first by name in the folder, else in its `PHOTOS` | Policy | `application/opening.py` |

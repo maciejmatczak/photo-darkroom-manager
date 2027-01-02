@@ -35,7 +35,7 @@ too. It is stored nowhere.
 | --- | --- | --- |
 | 1 | The answer to clashes is checked against the change | `AnswerNotAllowed` |
 | 2 | The [turn](#one-run-at-a-time) is taken; the caller gets the job | `RunInProgress` |
-| 3 | On the job's own thread, the change is planned again | A refusal, a stop |
+| 3 | On the job's own thread, the change is planned again, with the settings stored then | A refusal, a stop |
 | 4 | The fingerprint is compared with the one agreed to | `PlanChanged`, a stop |
 | 5 | The plan is carried out | `StoppedOnClashes` and other refusals, a stop |
 | 6 | What follows a change is done, if anything may have changed | |
@@ -46,8 +46,8 @@ too. It is stored nowhere.
   changes nothing before it, so a refused job never shows as working.
 - Step 3 may compare large files whole, slow on a network drive, so it can be
   stopped between two files and inside a large one.
-- Step 6 is the client's: reading the changed folders again. An error in it is
-  logged and does not change how the job ended.
+- Step 6 brings [the known darkroom](use-cases/overview.md#choices-and-why) up
+  to date. An error in it is logged and does not change how the job ended.
 - Step 7 is in that order so that whoever reacts to the end at once is not
   refused.
 
@@ -137,7 +137,6 @@ about one: its phase, files done and to do, the file being moved, whether it is
 stopping, and once ended how (done, stopped, failed or refused), with its report
 or error. A client reads it, waits for it, or asks it to stop. The last 20 jobs
 are remembered, so a client can still read one that ended before another began.
-Jobs outlive any one core.
 
 - **A file is never interrupted in the middle.** A stop takes effect between two
   files, or before the first, and then nothing changed and there is no report.
@@ -158,7 +157,9 @@ refused (`RunInProgress`) with what is running and since when; jobs never queue.
 - The lock is a file lock of the system, not a file that exists. It works
   across processes, and a crash cannot leave it behind.
 - It is taken before planning, so nothing of ours changes between the check and
-  the moves, and what is planned is what holds once the turn is taken.
+  the moves, and what is planned is what holds once the turn is taken, settings
+  included. An edit of the settings file by hand takes no turn; a job goes on
+  with what it planned with.
 - Previews and the overview take no lock. An outdated preview is caught by its
   fingerprint.
 - Asking whether a run goes on (`Jobs.going_on`) is about every program, and

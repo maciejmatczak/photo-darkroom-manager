@@ -9,7 +9,7 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import open_core
 from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_server
 
 from .conftest import NAME
@@ -43,7 +43,7 @@ def server(
         data = {k: str(folders.get(str(v), v)) for k, v in stored.items()}
         config.parent.mkdir()
         config.write_text(yaml.safe_dump(data), encoding="utf-8")
-    running = start_server(open_setup(config.parent))
+    running = start_server(open_core(config.parent))
     yield running
     running.stop()
 

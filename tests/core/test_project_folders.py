@@ -17,11 +17,10 @@ from photo_darkroom_manager.core import (
     Settings,
     SettingsNotWritten,
     SettingsUnreadable,
-    SettingUp,
     Tidy,
-    build_core,
-    open_setup,
+    open_core,
 )
+from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.domain.batch import BatchDate, InvalidName
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
 from photo_darkroom_manager.core.domain.darkroom import NotADeviceFolder
@@ -62,16 +61,11 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def setup(settings: Settings, tmp_path: Path) -> SettingUp:
-    """The settings stored, as the app has them."""
-    setup = open_setup(tmp_path / "config", tmp_path / "data")
-    setup.store(settings)
-    return setup
-
-
-@pytest.fixture
-def core(settings: Settings, setup: SettingUp, tmp_path: Path) -> Core:
-    return build_core(settings, setup, tmp_path / "logs", tmp_path / "data")
+def core(settings: Settings, tmp_path: Path) -> Core:
+    """A core with the settings stored, as the app has them."""
+    core = open_core(tmp_path / "config", tmp_path / "data", tmp_path / "logs")
+    core.settings.store(settings)
+    return core
 
 
 def _below(folder: Path) -> dict[str, str]:
@@ -87,7 +81,7 @@ def _new(core: Core, devices: list[str], date: BatchDate, title: str | None = No
 
 
 def test_it_is_one_entry_that_counts_all_it_holds(core: Core) -> None:
-    batch = core.overview.folder(WALK)
+    batch = core.darkroom.read(WALK)
     camera, resolve = batch.children
     assert (camera.kind, resolve.kind) == (FolderKind.DEVICE, FolderKind.PROJECT)
     assert resolve.total is not None and batch.total is not None
@@ -95,7 +89,7 @@ def test_it_is_one_entry_that_counts_all_it_holds(core: Core) -> None:
     assert (resolve.total.files, resolve.children) == (5, ())
     assert batch.total.files == 6  # all but the device's PUBLISH
     assert (resolve.untidy_total, batch.untidy_total) == (0, 1)
-    assert core.overview.actions(resolve) == {Action.OPEN, Action.ARCHIVE}
+    assert core.darkroom.actions()(resolve) == {Action.OPEN, Action.ARCHIVE}
 
 
 def test_tidying_and_publishing_the_batch_pass_it_by(
@@ -169,13 +163,9 @@ def test_without_named_devices_every_folder_is_a_devices(
         plain = Settings(
             settings.darkroom, settings.showroom, settings.archive, devices=devices
         )
-        core = build_core(
-            plain,
-            open_setup(tmp_path / "config", tmp_path / "data"),
-            tmp_path / "logs",
-            tmp_path / "data",
-        )
-        kinds = {c.kind for c in core.overview.folder(WALK).children}
+        core = open_core(tmp_path / "config", tmp_path / "data", tmp_path / "logs")
+        core.settings.store(plain)
+        kinds = {c.kind for c in core.darkroom.read(WALK).children}
         assert kinds == {FolderKind.DEVICE}
 
 
@@ -213,16 +203,27 @@ def test_a_device_that_cannot_be_kept_in_the_settings_is_refused(core: Core) -> 
 
 @pytest.mark.parametrize("fault", ["read only", "garbled"])
 def test_a_settings_file_that_cannot_keep_the_device_stops_the_batch(
-    core: Core, settings: Settings, tmp_path: Path, fault: str
+    core: Core,
+    settings: Settings,
+    tmp_path: Path,
+    fault: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     file = tmp_path / "config" / "config.yaml"
     change = NewBatch(("Drone",), DATE)
     agreed = core.preview(change).fingerprint
-    if fault == "garbled":
-        file.write_text("devices: [")
-    else:
-        file.chmod(stat.S_IREAD)
-    content = file.read_bytes()
+    broken: list[bytes] = []
+    store = StartingBatch._store_devices
+
+    def broken_after_planning(starting, devices):
+        if fault == "garbled":
+            file.write_text("devices: [")
+        else:
+            file.chmod(stat.S_IREAD)
+        broken.append(file.read_bytes())
+        return store(starting, devices)
+
+    monkeypatch.setattr(StartingBatch, "_store_devices", broken_after_planning)
     before = _below(settings.darkroom)
     refusal = SettingsUnreadable if fault == "garbled" else SettingsNotWritten
     try:
@@ -233,6 +234,6 @@ def test_a_settings_file_that_cannot_keep_the_device_stops_the_batch(
     finally:
         file.chmod(stat.S_IREAD | stat.S_IWRITE)
 
-    assert file.read_bytes() == content
+    assert [file.read_bytes()] == broken
     assert _below(settings.darkroom) == before
     assert not (settings.darkroom / "2026" / "2026-11").exists()

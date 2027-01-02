@@ -132,3 +132,52 @@ def test_an_unavailable_transfer_is_not_stored(
     with pytest.raises(SettingUnavailable, match="set transfer to builtin"):
         setting_up.store(replace(settings, transfer=TransferKind.RCLONE))
     assert store.saved == []
+
+
+def test_the_version_grows_when_a_look_finds_other_settings(
+    store: FakeStore, settings: Settings, tmp_path: Path
+) -> None:
+    told: list[int] = []
+    setting_up = SettingUp(
+        store,
+        RunLock(tmp_path / "data"),
+        when_changed=lambda: told.append(setting_up.version),
+    )
+    other = replace(settings, transfer=TransferKind.RCLONE)
+
+    assert setting_up.current() is None
+    assert (setting_up.version, told) == (0, [])  # the first look
+    store.save(settings)  # as another program does
+    assert setting_up.version == 0
+    assert setting_up.state().ready
+    assert (setting_up.version, told) == (1, [0])  # told before it grows
+    setting_up.current()
+    assert setting_up.version == 1
+    store.save(other)
+    setting_up.current()
+    assert setting_up.version == 2
+
+
+def test_the_version_grows_when_the_store_becomes_unreadable_and_back(
+    setting_up: SettingUp, store: FakeStore, settings: Settings
+) -> None:
+    store.save(settings)
+    setting_up.current()
+    store.unreadable = SettingsUnreadable({FILE: "bad"})
+    for _ in range(2):
+        with pytest.raises(SettingsUnreadable):
+            setting_up.current()
+    assert setting_up.version == 1
+
+    store.unreadable = None
+    setting_up.current()
+
+    assert setting_up.version == 2
+
+
+def test_storing_counts_as_a_change_at_once(
+    setting_up: SettingUp, store: FakeStore, settings: Settings
+) -> None:
+    setting_up.store(settings)
+
+    assert setting_up.version == 1

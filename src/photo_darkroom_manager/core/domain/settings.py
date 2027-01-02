@@ -47,6 +47,7 @@ __all__ = [
     "overlapping_areas",
     "require_apart_from_darkroom",
     "require_reachable",
+    "same_folder",
     "text_without_spaces",
 ]
 
@@ -162,6 +163,14 @@ def _is_folder(path: Path) -> bool:
         return False
 
 
+def same_folder(one: Path, other: Path) -> bool:
+    """Whether two full paths are spelled for one folder: as the system
+    compares them, links not followed."""
+    return os.path.normcase(os.path.normpath(one)) == os.path.normcase(
+        os.path.normpath(other)
+    )
+
+
 def text_without_spaces(text: str) -> str:
     """A setting's text as it is kept: without outer spaces."""
     return text.strip()
@@ -207,7 +216,7 @@ class SettingTexts:
 
 
 class NotReady(Refusal):
-    """Settings with problems were given to build the core; nothing was built."""
+    """The settings are not good enough for what was asked; nothing changed."""
 
     def __init__(self, problems: Mapping[str, str]) -> None:
         super().__init__("; ".join(f"{k}: {v}" for k, v in problems.items()))

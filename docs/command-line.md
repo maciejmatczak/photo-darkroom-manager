@@ -80,6 +80,8 @@ change any setting alone. `config list` shows every setting and
   refused for now.
 - `config set` is refused while a run goes on. It replaces the file in one
   step, and keeps a copy of a file it could not read as `config.broken.yaml`.
+- An open window uses a changed setting from your next step in it; it needs no
+  restart.
 - `--config DIR` changes only the settings folder. To keep settings, logs and
   the run lock together somewhere else, set `PHOTO_DARKROOM_MANAGER_HOME` to a
   folder.

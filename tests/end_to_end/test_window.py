@@ -18,7 +18,7 @@ from pathlib import Path
 
 from playwright.sync_api import Page, Playwright, expect
 
-from photo_darkroom_manager.core import Settings, open_setup
+from photo_darkroom_manager.core import Settings, open_core
 
 from .conftest import NAME
 from .hidden_window import HiddenWindow, hidden_program, hidden_window
@@ -31,7 +31,7 @@ def home(tmp_path: Path, darkroom: Path, camera: Path) -> Path:
     """The app's home folder, set up on the temporary areas."""
     home = tmp_path / "home"
     settings = Settings(darkroom, tmp_path / "showroom", tmp_path / "archive")
-    open_setup(home / "config").store(settings)
+    open_core(home / "config").settings.store(settings)
     return home
 
 

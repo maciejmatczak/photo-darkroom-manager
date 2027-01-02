@@ -1,15 +1,17 @@
 """The core's front door: what a client imports, and nothing else.
 
-A client (``cli``, ``gui``) builds the core, asks it, and gives it changes::
+A client (``cli``, ``gui``) opens the core once, asks it, and gives it
+changes::
 
-    setup = open_setup()
-    if setup.state().ready:  # else show state().problems
-        core = build_core(setup.current(), setup)
+    core = open_core()
+    if core.settings.state().ready:  # else show state().problems
+        tree = core.darkroom.tree()
         change = Tidy(path)
         preview = core.preview(change)
         # ask the user here, if preview.needs_confirmation
         job = core.start_job(change, preview.fingerprint, OnClash.SKIP)
         job = core.jobs.wait(job.id)  # job.report, or job.error
+    core.close()
 
 One rule for clients: ask the user when a preview's ``needs_confirmation``
 says so, unless the user said yes in advance (a ``--yes`` flag); never
@@ -22,8 +24,9 @@ refused with ``RunInProgress``. Every refusal inherits ``Refusal`` and is
 raised, or ends a job, before anything changes; catch it once to show any
 refusal.
 
-What is not here is not the client's: the use cases that change things, the
-domain services, the plans, the ports, the adapters and the filesystem layer.
+``Core`` is the only way in. What is not here is not the client's: building
+the use cases, the domain services, the plans, the ports, the adapters and
+the filesystem layer.
 """
 
 from photo_darkroom_manager.core.application.archiving import (
@@ -60,7 +63,6 @@ from photo_darkroom_manager.core.application.setting_up import (
     Setting,
     SettingsHaveProblems,
     SettingsToEdit,
-    SettingUp,
     SetupState,
     TextsChecked,
 )
@@ -81,9 +83,7 @@ from photo_darkroom_manager.core.application.whereabouts import (
 )
 from photo_darkroom_manager.core.compose import (
     Core,
-    build_core,
-    open_jobs,
-    open_setup,
+    open_core,
 )
 from photo_darkroom_manager.core.compose.logging import (
     configure_logging,
@@ -248,7 +248,6 @@ __all__ = [
     "Setting",
     "SettingTexts",
     "SettingUnavailable",
-    "SettingUp",
     "Settings",
     "SettingsHaveProblems",
     "SettingsToEdit",
@@ -265,11 +264,9 @@ __all__ = [
     "TidyPreview",
     "TidyReport",
     "TransferKind",
-    "build_core",
     "configure_logging",
     "darkroom_path",
     "folder_from_text",
-    "open_jobs",
-    "open_setup",
+    "open_core",
     "title_of",
 ]

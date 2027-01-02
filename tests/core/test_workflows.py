@@ -37,10 +37,13 @@ from photo_darkroom_manager.core import (
     RunInProgress,
     Settings,
     Tidy,
-    build_core,
     darkroom_path,
-    open_setup,
+    open_core,
 )
+from photo_darkroom_manager.core.adapters.yaml_settings_store import (
+    YamlSettingsStore,
+)
+from photo_darkroom_manager.core.compose.services import build_services
 from photo_darkroom_manager.core.domain.runs import RunWatch
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
@@ -56,12 +59,9 @@ def areas(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def core(areas: Settings, tmp_path: Path) -> Core:
-    return build_core(
-        areas,
-        open_setup(tmp_path / "config", tmp_path / "data"),
-        tmp_path / "logs",
-        tmp_path / "data",
-    )
+    core = open_core(tmp_path / "config", tmp_path / "data", tmp_path / "logs")
+    core.settings.store(areas)
+    return core
 
 
 def _new_batch(
@@ -84,18 +84,20 @@ def _archive(core: Core, path) -> ArchiveReport:
     return carry_out(core, Archive(path))
 
 
-def _tidy_watched(core: Core, path, watch: RunWatch):
+def _tidy_watched(areas: Settings, path, watch: RunWatch):
     """A tidy that *watch* follows itself, to stop after a certain file."""
-    planned = core.planner(Tidy(path), lambda: False)
+    store = YamlSettingsStore(areas.darkroom.parent / "config")
+    services = build_services(areas, store, areas.darkroom.parent / "logs")
+    planned = services.planner(Tidy(path), lambda: False)
     return planned.do(OnClash.STOP, watch)
 
 
 def test_a_new_batch_is_seen_from_the_darkroom_down(core: Core, areas: Settings):
-    assert core.overview.darkroom().children == ()
+    assert core.darkroom.read().children == ()
     path = _new_batch(core, "Camera", BatchDate(2026, 10))
     assert path == darkroom_path("2026/2026-10/Camera")
     (areas.darkroom / path / "loose.jpg").write_bytes(b"image")
-    view = core.overview.darkroom()
+    view = core.darkroom.read()
     (year,) = view.children
     (batch,) = year.children
     (device,) = batch.children
@@ -139,7 +141,7 @@ def test_the_untidy_count_is_what_tidy_would_move_or_clash(core: Core, areas: Se
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(name.encode())
 
-    views = [core.overview.folder(batch)]
+    views = [core.darkroom.read(batch)]
     for view in views:
         views.extend(view.children)
     for view in views:
@@ -207,7 +209,7 @@ def test_an_archived_device_folder_leaves_the_darkroom(core: Core, areas: Settin
     report = _archive(core, batch)
     assert report.archived == 1
     assert not (areas.darkroom / batch).exists()
-    assert core.overview.darkroom().children == ()
+    assert core.darkroom.read().children == ()
 
 
 def test_a_rename_leaves_the_archive_and_showroom_at_the_old_name(
@@ -409,7 +411,7 @@ def test_stopped_after_any_file_the_next_tidy_brings_all_together(
     core: Core, areas: Settings, files: int
 ):
     path, folder = _messy_batch(core, areas)
-    _tidy_watched(core, path, _StopAfter(files))
+    _tidy_watched(areas, path, _StopAfter(files))
     _tidy(core, path)
     assert _contents(folder) == EVERYTHING_TIDIED
 
@@ -442,7 +444,7 @@ def test_the_untidy_count_is_what_tidy_would_move_or_clash_everywhere(
 ):
     taken = ("PHOTOS/A.raf.dop", "VIDEOS/live.mov.xmp", "PHOTOS/wrong.jpg")
     path, _ = _messy_batch(core, areas, (*MESSY, *taken))
-    views = [core.overview.folder(path)]
+    views = [core.darkroom.read(path)]
     for view in views:
         views.extend(view.children)
     for view in views:
@@ -471,7 +473,7 @@ def test_a_misplaced_namesake_never_takes_an_arriving_sidecar(
     core: Core, areas: Settings, there, arriving, together, files: int
 ):
     path, folder = _messy_batch(core, areas, (there, *arriving))
-    _tidy_watched(core, path, _StopAfter(files))
+    _tidy_watched(areas, path, _StopAfter(files))
     _tidy(core, path)
     assert set(_contents(folder)) == together
 
@@ -538,19 +540,17 @@ def test_no_change_starts_while_another_program_changes_files(
 def test_a_new_device_is_stored_in_the_job_s_turn(
     areas: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    setup = open_setup(tmp_path / "config", tmp_path / "data")
-    settings = replace(areas, devices=DeviceNames("Camera"))
-    setup.store(settings)
-    core = build_core(settings, setup, tmp_path / "logs", tmp_path / "data")
+    core = open_core(tmp_path / "config", tmp_path / "data", tmp_path / "logs")
+    core.settings.store(replace(areas, devices=DeviceNames("Camera")))
     held: list[str | None] = []
-    save = setup.settings_store.save
+    save = YamlSettingsStore.save
 
-    def watched(settings: Settings) -> None:
+    def watched(store: YamlSettingsStore, settings: Settings) -> None:
         going_on = core.jobs.going_on()
         held.append(going_on.action if going_on else None)
-        save(settings)
+        save(store, settings)
 
-    monkeypatch.setattr(setup.settings_store, "save", watched)
+    monkeypatch.setattr(YamlSettingsStore, "save", watched)
     carry_out(core, NewBatch(("Drone",), BatchDate(2026, 10)))
 
     assert held == ["new_batch"]

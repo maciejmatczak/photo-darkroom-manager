@@ -1,4 +1,5 @@
-"""The window: starts the server, shows the page, stops the server.
+"""The window: opens the core, starts the server, shows the page, stops the
+server.
 
 Promises: the server lives exactly as long as the window. Closing it during a
 run asks first, through the server (``RunningServer.closing``): the page shows
@@ -27,7 +28,7 @@ import structlog
 import webview
 from webview.guilib import initialize as load_window_library
 
-from photo_darkroom_manager.core import configure_logging
+from photo_darkroom_manager.core import configure_logging, open_core
 from photo_darkroom_manager.server import RunningServer, start_server
 from photo_darkroom_manager.server.folder_chooser import AskForFolder
 
@@ -79,7 +80,7 @@ def _say_why_it_failed(error: Exception, log_file: Path | None) -> None:
 
 
 def _show_window() -> None:
-    server = start_server()
+    server = start_server(open_core())
     try:
         window = webview.create_window(
             "Darkroom",

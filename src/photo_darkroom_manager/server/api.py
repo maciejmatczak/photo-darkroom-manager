@@ -15,15 +15,9 @@ and ``/api/jobs`` carries it out, answering at once with the job.
 changed (``events``). What a change, a preview and a job look like is in
 ``changes``.
 
-What follows a job that changed things is done here, before it is said to have
-ended: the changed folders are read again, the core is renewed when devices
-joined the settings, and the events are told.
-
-Settings are read, checked and saved through the core's ``SettingUp``; the
+All that is remembered is the core's: the server asks it each time. The
 showroom and archive are looked at on request, on a thread of their own, as
-the folder dialog is. Saving replaces the core, so the next request reads
-with the new settings; it shares a gate with the start of a job, so that the
-settings a job starts with are not replaced before it has its turn.
+the folder dialog is.
 
 Promises: nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, and an
@@ -51,17 +45,16 @@ from fastapi.staticfiles import StaticFiles
 
 from photo_darkroom_manager.core import (
     Action,
-    AddDevices,
     AppFailed,
     AreaLook,
     BatchWhereabouts,
+    Core,
     DarkroomPath,
     Fingerprint,
     FolderView,
     Job,
     JobsClosed,
     KnownDevices,
-    NewBatch,
     OnClash,
     Refusal,
     SettingsHaveProblems,
@@ -70,6 +63,7 @@ from photo_darkroom_manager.core import (
     SetupState,
     TextsChecked,
     folder_from_text,
+    open_core,
     title_of,
 )
 from photo_darkroom_manager.server.access import Access
@@ -85,8 +79,6 @@ from photo_darkroom_manager.server.changes import (
     preview_reply,
 )
 from photo_darkroom_manager.server.closing import Closing, ClosingState
-from photo_darkroom_manager.server.current_core import CurrentCore
-from photo_darkroom_manager.server.current_tree import CurrentTree
 from photo_darkroom_manager.server.events import EventMessage, Events
 from photo_darkroom_manager.server.folder_chooser import FolderChooser
 from photo_darkroom_manager.server.threads import in_a_thread_of_its_own
@@ -230,34 +222,15 @@ _REFUSALS: dict[int | str, dict[str, Any]] = {409: {"model": ErrorReply}}
 
 
 def create_api(
-    current_core: CurrentCore,
+    core: Core,
     closing: Closing,
     access: Access,
     page: Path,
     folders: FolderChooser,
 ) -> FastAPI:
     """The app uvicorn serves: the requests, and the built page at *page*."""
-    tree = CurrentTree(current_core)
-    jobs = current_core.jobs
-    events = Events(jobs, closing)
-
-    def after_change(job: Job) -> None:
-        """Runs on the job's thread, before the job is said to have ended."""
-        joined = bool(getattr(job.report, "joins_settings", ()))
-        # A job that broke off may have stored new devices already.
-        unknown = job.report is None
-        if joined or (unknown and isinstance(job.change, NewBatch | AddDevices)):
-            current_core.renew()
-            events.settings_changed()
-        if unknown or joined:
-            tree.forget()  # the next reading reads it all: not now too
-        elif job.changed:
-            tree.update(job.changed)
-        else:
-            return
-        events.darkroom_changed()
-
-    current_core.after_change = after_change
+    jobs = core.jobs
+    events = Events(core, closing)
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     api.middleware("http")(access.guard)
 
@@ -275,20 +248,20 @@ def create_api(
 
     @api.get("/api/setup")
     def read_setup() -> SetupState:
-        return current_core.setup_state()
+        return core.settings.state()
 
     def shown(folder: FolderView) -> FolderWithActions:
-        return _with_actions(folder, current_core.core().overview.actions)
+        return _with_actions(folder, core.darkroom.actions())
 
     @api.get("/api/darkroom", responses=_REFUSALS)
     def read_darkroom() -> FolderWithActions:
         """Everything, read again."""
-        return shown(tree.read())
+        return shown(core.darkroom.read())
 
     @api.get("/api/darkroom/kept", responses=_REFUSALS)
     def read_kept_darkroom() -> FolderWithActions:
         """The tree as last read, with what runs changed read again."""
-        return shown(tree.kept())
+        return shown(core.darkroom.tree())
 
     @api.get("/api/run-going-on", responses=_REFUSALS)
     def read_run_going_on() -> RunGoingOnReply | None:
@@ -300,20 +273,16 @@ def create_api(
     @api.post("/api/previews", responses=_REFUSALS)
     def preview_change(request: ChangeRequest) -> PreviewReply:
         change = change_of(request)
-        return preview_reply(change, current_core.core().preview(change))
+        return preview_reply(change, core.preview(change))
 
     @api.post("/api/jobs", responses=_REFUSALS)
     def start_job(request: StartJobRequest) -> JobReply:
         change = change_of(request.change)
         agreed = Fingerprint(request.fingerprint)
-        # Held so that a save cannot replace the settings before the job has
-        # its turn.
-        with current_core.changing:
-            try:
-                core = current_core.core()
-                return job_reply(core.start_job(change, agreed, request.on_clash))
-            except JobsClosed:
-                raise HTTPException(503, "the app is closing") from None
+        try:
+            return job_reply(core.start_job(change, agreed, request.on_clash))
+        except JobsClosed:
+            raise HTTPException(503, "the app is closing") from None
 
     def reply_to(job: Job | None) -> JobReply:
         if job is None:
@@ -355,18 +324,18 @@ def create_api(
 
     @api.get("/api/new-batch/devices", responses=_REFUSALS)
     def read_known_devices() -> KnownDevices:
-        return current_core.core().known_devices()
+        return core.known_devices()
 
     @api.get("/api/whereabouts", responses=_REFUSALS)
     async def read_whereabouts() -> tuple[BatchWhereabouts, ...]:
-        return await waiting(lambda: current_core.core().whereabouts.of_batches())
+        return await waiting(lambda: core.whereabouts.of_batches())
 
     async def waiting[T](work: Callable[[], T]) -> T:
         return await in_a_thread_of_its_own(work, lambda: jobs.closed)
 
     @api.get("/api/settings")
     async def read_settings() -> SettingsFormReply:
-        form = await waiting(current_core.setup.to_edit)
+        form = await waiting(core.settings.to_edit)
         return SettingsFormReply(
             form.texts,
             form.checked,
@@ -378,32 +347,26 @@ def create_api(
 
     @api.post("/api/settings/check")
     async def check_settings(texts: SettingTexts) -> TextsChecked:
-        return await waiting(lambda: current_core.setup.check_texts(texts))
+        return await waiting(lambda: core.settings.check_texts(texts))
 
     @api.post("/api/settings/look")
     async def look_at_area(request: LookRequest) -> AreaLook:
-        return await waiting(
-            lambda: current_core.setup.look(request.area, request.texts)
-        )
+        return await waiting(lambda: core.settings.look(request.area, request.texts))
 
     @api.post("/api/settings/save", responses=_REFUSALS)
     async def save_settings(texts: SettingTexts) -> SaveSettingsReply:
         return await waiting(lambda: _save(texts))
 
     def _save(texts: SettingTexts) -> SaveSettingsReply:
-        with current_core.changing:
-            try:
-                saved = current_core.setup.save_texts(texts)
-            except SettingsHaveProblems as refused:
-                checked = refused.checked
-                return SaveSettingsReply(False, checked.problems, checked.warnings)
-            except OSError as error:
-                raise SettingsNotWritten(error.strerror or str(error)) from error
-            darkroom_changed = current_core.renew(saved.settings.darkroom)
-        events.darkroom_changed()
-        events.settings_changed()
+        try:
+            saved = core.settings.save_texts(texts)
+        except SettingsHaveProblems as refused:
+            checked = refused.checked
+            return SaveSettingsReply(False, checked.problems, checked.warnings)
+        except OSError as error:
+            raise SettingsNotWritten(error.strerror or str(error)) from error
         kept = str(saved.kept_copy) if saved.kept_copy else None
-        return SaveSettingsReply(True, {}, saved.warnings, darkroom_changed, kept)
+        return SaveSettingsReply(True, {}, saved.warnings, saved.darkroom_changed, kept)
 
     @api.post("/api/settings/choose-folder")
     async def choose_folder(request: ChooseFolderRequest) -> ChosenFolderReply:
@@ -419,40 +382,37 @@ def create_api(
     @api.post("/api/open", responses=_REPLIES)
     def open_folder(request: FolderRequest) -> FolderReply:
         path = folder_id(request.path)
-        return FolderReply(current_core.core().opening.in_file_manager(path))
+        return FolderReply(core.opening.in_file_manager(path))
 
     @api.post("/api/cull", responses=_REPLIES)
     def cull_folder(request: FolderRequest) -> FolderReply:
         path = folder_id(request.path)
-        return FolderReply(current_core.core().opening.for_culling(path))
+        return FolderReply(core.opening.for_culling(path))
 
     @api.post("/api/edit", responses=_REPLIES)
     def edit_folder(request: FolderRequest) -> FolderReply:
         path = folder_id(request.path)
-        return FolderReply(current_core.core().opening.for_editing(path))
+        return FolderReply(core.opening.for_editing(path))
 
     @api.post("/api/open-album", responses=_REPLIES)
     def open_album(request: FolderRequest) -> FolderReply:
         path = folder_id(request.path)
-        return FolderReply(current_core.core().opening.album_in_file_manager(path))
+        return FolderReply(core.opening.album_in_file_manager(path))
 
     @api.post("/api/open-publish-file", responses=_REPLIES)
     def open_publish_file(request: ClashFileRequest) -> FolderReply:
         path = folder_id(request.path)
-        opening = current_core.core().opening
-        return FolderReply(opening.file_to_publish(path, request.name))
+        return FolderReply(core.opening.file_to_publish(path, request.name))
 
     @api.post("/api/open-album-file", responses=_REPLIES)
     def open_album_file(request: ClashFileRequest) -> FolderReply:
         path = folder_id(request.path)
-        opening = current_core.core().opening
-        return FolderReply(opening.file_in_album(path, request.name))
+        return FolderReply(core.opening.file_in_album(path, request.name))
 
     @api.post("/api/open-archive-folder", responses=_REPLIES)
     def open_archive_folder(request: FolderRequest) -> FolderReply:
         path = folder_id(request.path)
-        opening = current_core.core().opening
-        return FolderReply(opening.archive_folder_in_file_manager(path))
+        return FolderReply(core.opening.archive_folder_in_file_manager(path))
 
     _serve_page(api, page)
     return api
@@ -461,9 +421,8 @@ def create_api(
 def describe_api() -> dict[str, Any]:
     """The OpenAPI description the page's types are generated from."""
     # Describing calls no request, so nothing is read and the page is not needed.
-    current_core = CurrentCore()
-    closing = Closing(current_core.jobs)
-    api = create_api(current_core, closing, Access(), Path(), FolderChooser())
+    core = open_core()
+    api = create_api(core, Closing(core.jobs), Access(), Path(), FolderChooser())
     description = api.openapi()
     # Replies are always sent whole, but a field with a default is described
     # as optional, which would hide a renamed field from the page's check.

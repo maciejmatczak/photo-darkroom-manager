@@ -4,9 +4,9 @@ The parts between the core and the screen, and the one job of each.
 
 | Part | Its job | Must not |
 | --- | --- | --- |
-| `server/` | Translates a request into a core call, and answers and news into JSON | Decide anything about photos, or remember anything of a job |
+| `server/` | Translates a request into a core call, and answers and news into JSON | Decide anything about photos, or remember anything of the darkroom, the settings or a run |
 | The page, `gui/page/` | Draws the screens; remembers open folders, device, filter, search and the results put away | Build paths, or judge what is allowed |
-| The window, `gui/window.py` | Starts the server, shows the page, stops the server on closing | Do anything else |
+| The window, `gui/window.py` | Opens the core, starts the server on it, shows the page, stops both on closing | Do anything else |
 
 ## Rules
 
@@ -31,6 +31,10 @@ The parts between the core and the screen, and the one job of each.
 The server sends events. Each says **what changed, not what it is now**: the
 page reads that again. Only a job's event carries the job, as progress comes
 often. The question about closing the window comes the same way.
+
+The server finds what changed in the jobs and in the core's version numbers of
+the settings and of the darkroom. Settings changed outside the app are noticed
+at the next request that needs them.
 
 Nothing is replayed, so after connecting, and again after losing the server,
 the page reads what it shows. A job's end is told after the kept tree was
@@ -64,15 +68,6 @@ Each module of `server/` says in its docstring what it knows.
 
 `gui/built/` is the finished page, made by Vite. It is never edited or
 committed.
-
-## Reading the tree again
-
-Reading 600 batches with 16,000 files takes about a second, one batch a few
-milliseconds. So the server keeps the last tree and, after a change, reads only
-the folders the report calls `changed`. Refresh reads everything.
-
-The kept tree is only for showing. Before a change the core plans again from the
-disk, so an old tree can show a wrong number but never cause a wrong move.
 
 ## What is tested
 

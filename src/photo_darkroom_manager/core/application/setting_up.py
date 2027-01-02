@@ -1,9 +1,13 @@
 """Setting up: reading, checking and storing the user's settings.
 
-It lives outside the core it helps build: it needs only the store and the
-run lock, so it works before the first set up, and says "not set up yet"
-instead of failing. Which settings are good enough to run is the domain's
-rule (``Settings.problems``); this use case reports it, and stores.
+It needs only the store and the run lock, so it works before the first set
+up, and says "not set up yet" instead of failing. Which settings are good
+enough to run is the domain's rule (``Settings.problems``); this use case
+reports it, and stores.
+
+It also knows whether what is stored changed since it last looked: every
+read of the store is a look, and ``version`` grows when a look finds
+something else than the one before, whoever wrote it.
 
 A form works with the settings as text (``SettingTexts``): ``to_edit``
 hands over what is stored, good or bad, ``check_texts`` says what is wrong
@@ -29,6 +33,9 @@ never guessed.
 
 from __future__ import annotations
 
+import contextlib
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,6 +58,7 @@ from photo_darkroom_manager.core.domain.settings import (
     folder_from_text,
     overlapping_areas,
     require_apart_from_darkroom,
+    same_folder,
     text_without_spaces,
 )
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
@@ -163,11 +171,14 @@ class SavedSettings:
         settings: The settings now stored.
         warnings: What is still worth a look.
         kept_copy: Where the old file was copied, when it could not be read.
+        darkroom_changed: The darkroom stored now is another than the one
+            that was in use, or none was in use.
     """
 
     settings: Settings
     warnings: dict[Setting, str]
     kept_copy: Path | None = None
+    darkroom_changed: bool = False
 
 
 class SettingsHaveProblems(Refusal):
@@ -184,11 +195,31 @@ class SettingUp:
     Args:
         store: Keeps the settings between runs.
         run_lock: The lock every changing run holds.
+        when_changed: Called when a look finds other settings than the one
+            before, before ``version`` grows.
+        darkroom_in_use: The darkroom the app works in now; ``None``: none.
     """
 
-    def __init__(self, store: SettingsStore, run_lock: RunLock) -> None:
-        self.settings_store = store
-        self.run_lock = run_lock
+    def __init__(
+        self,
+        store: SettingsStore,
+        run_lock: RunLock,
+        *,
+        when_changed: Callable[[], None] = lambda: None,
+        darkroom_in_use: Callable[[], Path | None] = lambda: None,
+    ) -> None:
+        self._store = store
+        self._run_lock = run_lock
+        self._when_changed = when_changed
+        self._darkroom_in_use = darkroom_in_use
+        self._looking = threading.Lock()
+        self._seen: object = _NOT_LOOKED
+        self._version = 0
+
+    @property
+    def version(self) -> int:
+        """Grows each time the stored settings are found to have changed."""
+        return self._version
 
     def current(self) -> Settings | None:
         """The stored settings; ``None`` when not set up.
@@ -197,13 +228,31 @@ class SettingUp:
             SettingsUnreadable: Settings are stored but cannot be read;
                 ``state`` reports that as a state instead.
         """
-        return self.settings_store.load()
+        with self._looking:
+            try:
+                settings = self._store.load()
+            except SettingsUnreadable as unreadable:
+                self._saw(tuple(sorted(unreadable.problems.items())))
+                raise
+            self._saw(None if settings is None else _as_written(settings))
+            return settings
+
+    def _saw(self, stored: object) -> None:
+        if self._seen is not _NOT_LOOKED and stored != self._seen:
+            self._when_changed()
+            self._version += 1
+        self._seen = stored
+
+    def _look(self) -> None:
+        """Notice a change of the stored settings, readable or not."""
+        with contextlib.suppress(SettingsUnreadable):
+            self.current()
 
     def state(self) -> SetupState:
         """The state of the stored settings: ``NOT_SET_UP`` before the
         first set up, the problems of an unreadable store, else ``check``."""
         try:
-            settings = self.settings_store.load()
+            settings = self.current()
         except SettingsUnreadable as unreadable:
             return SetupState(ready=False, problems=dict(unreadable.problems))
         return NOT_SET_UP if settings is None else self.check(settings)
@@ -235,15 +284,18 @@ class SettingUp:
         unavailable = settings.unavailable()
         if unavailable:
             raise SettingUnavailable(unavailable)
-        with exclusive(self.run_lock, SAVING):
-            self.settings_store.save(settings)
+        with exclusive(self._run_lock, SAVING):
+            self._look()
+            self._store.save(settings)
+            self._look()
         log.info("settings_stored")
         return self.check(settings)
 
     def to_edit(self) -> SettingsToEdit:
         """The stored settings as text, with what is wrong with each."""
-        stored = self.settings_store.read_texts()
-        file = self.settings_store.location
+        self._look()
+        stored = self._store.read_texts()
+        file = self._store.location
         if stored is None:
             texts = SettingTexts()
             return SettingsToEdit(texts, self.check_texts(texts), False, file)
@@ -332,17 +384,21 @@ class SettingUp:
         if checked.problems:
             raise SettingsHaveProblems(checked)
         settings = _settings_from(texts)
-        with exclusive(self.run_lock, SAVING):
+        with exclusive(self._run_lock, SAVING):
+            in_use = self._darkroom_in_use()
             try:
-                before = self.settings_store.load()
+                before = self.current()
             except SettingsUnreadable:
                 before = None
             kept_copy = None
             if before is None or _as_written(before) != _as_written(settings):
-                kept_copy = self.settings_store.save(settings)
+                kept_copy = self._store.save(settings)
                 log.info("settings_stored")
+                self._look()
+        changed = in_use is None or not same_folder(in_use, settings.darkroom)
         # What the file held wrong is gone now.
-        return SavedSettings(settings, self.check(settings).warnings, kept_copy)
+        warnings = self.check(settings).warnings
+        return SavedSettings(settings, warnings, kept_copy, changed)
 
     def _add_what_the_file_holds_wrong(
         self,
@@ -352,7 +408,7 @@ class SettingUp:
     ) -> None:
         """A command or the devices written as something else than text read as
         text in a form; say so while the field still shows it."""
-        stored = self.settings_store.read_texts()
+        stored = self._store.read_texts()
         if stored is None:
             return
         for name in (*_COMMANDS, _DEVICES):
@@ -365,6 +421,9 @@ class SettingUp:
                 problems[name] = _DEVICES_NOT_TEXT
             else:
                 warnings[name] = _NOT_TEXT
+
+
+_NOT_LOOKED = object()
 
 
 def _why_broken(template: CommandTemplate) -> str | None:

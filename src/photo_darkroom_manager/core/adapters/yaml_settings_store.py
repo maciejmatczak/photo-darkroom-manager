@@ -16,6 +16,10 @@ read as a full path: ``~`` expanded, a relative path taken from the
 current folder. Links are not followed and nothing is looked at, so a
 network folder that is off does not hold up reading the file.
 
+``load`` is asked again and again, so it parses the file only when its
+content is not what it parsed last. The content is compared whole, not its
+date or size: two writes within the clock's resolution are told apart.
+
 Promises: ``save`` keeps the keys of the file it does not own (such as a
 client's ``log_level``) and leaves out settings at their default, so the
 file stays the one written before this store existed; ``load`` ignores
@@ -77,6 +81,8 @@ class YamlSettingsStore:
 
     def __init__(self, folder: Path) -> None:
         self.file = folder / FILE_NAME
+        self._parsed: tuple[bytes, Settings] | None = None
+        """The content read last that holds settings, and those."""
 
     @property
     def location(self) -> Path:
@@ -108,8 +114,15 @@ class YamlSettingsStore:
             SettingsUnreadable: The file cannot be read, is not a mapping,
                 lacks a required setting or holds a value of the wrong kind.
         """
-        data = read_mapping(self.file)
-        return None if data is None else self._settings_from(data)
+        content = _read(self.file)
+        if content is None:
+            return None
+        parsed = self._parsed
+        if parsed is not None and parsed[0] == content:
+            return parsed[1]
+        settings = self._settings_from(_mapping(self.file, content))
+        self._parsed = (content, settings)
+        return settings
 
     def _settings_from(self, data: dict[str, object]) -> Settings:
         values: dict[str, Any] = {}
@@ -162,19 +175,35 @@ def read_mapping(file: Path) -> dict[str, object] | None:
         SettingsUnreadable: The file cannot be read, is not YAML, or holds
             something other than a mapping; the problem is under ``FILE``.
     """
+    content = _read(file)
+    return None if content is None else _mapping(file, content)
+
+
+def _read(file: Path) -> bytes | None:
+    """What *file* holds; ``None`` when it does not exist."""
     if not file.exists():
         return None
     try:
-        text = _waiting_for_other_programs(lambda: file.read_text(encoding="utf-8"))
-        data = yaml.safe_load(text)
-    except (OSError, UnicodeDecodeError, yaml.YAMLError, ValueError) as error:
-        why = _why_not_yaml(error)
-        raise SettingsUnreadable({FILE: f"cannot read {file}: {why}"}) from None
+        return _waiting_for_other_programs(file.read_bytes)
+    except OSError as error:
+        raise _unreadable(file, error) from None
+
+
+def _mapping(file: Path, content: bytes) -> dict[str, object]:
+    """The keys and values in *content*, which was read from *file*."""
+    try:
+        data = yaml.safe_load(content.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError, ValueError) as error:
+        raise _unreadable(file, error) from None
     if data is None:
         return {}
     if not isinstance(data, dict):
         raise SettingsUnreadable({FILE: "file must contain a mapping of keys"})
     return {str(key): value for key, value in data.items()}
+
+
+def _unreadable(file: Path, error: Exception) -> SettingsUnreadable:
+    return SettingsUnreadable({FILE: f"cannot read {file}: {_why_not_yaml(error)}"})
 
 
 def _why_not_yaml(error: Exception) -> str:

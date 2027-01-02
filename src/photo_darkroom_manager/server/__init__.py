@@ -1,12 +1,12 @@
 """The server between the page and the core, on this computer only.
 
-``start_server`` listens on a free port of ``127.0.0.1`` in a thread; the
+``start_server`` serves a ``Core`` on a free port of ``127.0.0.1`` in a thread; the
 ``RunningServer`` it returns says where, and stops it. ``describe_api``
 gives the description the page's types are generated from.
 
 Promises: only a holder of this start's key gets anything from ``/api``
-(``access``). Stopping ends a job between two files, ends the event
-streams at once, and returns only when the threads have ended.
+(``access``). Stopping closes the core, which ends a job between two files,
+ends the event streams at once, and returns only when the threads have ended.
 
 May import: ``photo_darkroom_manager.core`` (the front door, nothing inside
 it), FastAPI, Starlette and uvicorn; never ``gui`` or ``cli``.
@@ -21,11 +21,10 @@ from pathlib import Path
 
 import uvicorn
 
-from photo_darkroom_manager.core import Jobs, SettingUp, open_jobs
+from photo_darkroom_manager.core import Core
 from photo_darkroom_manager.server.access import HOST, Access
 from photo_darkroom_manager.server.api import create_api, describe_api
 from photo_darkroom_manager.server.closing import Closing
-from photo_darkroom_manager.server.current_core import CurrentCore
 from photo_darkroom_manager.server.folder_chooser import FolderChooser
 
 __all__ = ["BUILT_PAGE", "RunningServer", "describe_api", "start_server"]
@@ -45,7 +44,7 @@ class RunningServer:
         server: uvicorn.Server,
         listening: socket.socket,
         access: Access,
-        jobs: Jobs,
+        core: Core,
         closing: Closing,
         folders: FolderChooser,
     ) -> None:
@@ -53,7 +52,8 @@ class RunningServer:
         self.address = f"http://{host}:{port}"
         self.opening_address = access.opening_address(self.address)
         self._server = server
-        self.jobs = jobs
+        self._core = core
+        self.jobs = core.jobs
         """The changes under way and ended."""
         self.closing = closing
         """Whether the window may close; the window asks it."""
@@ -73,8 +73,8 @@ class RunningServer:
             self._thread.join(0.2)
 
     def stop(self) -> None:
-        """End a job between two files, then the requests and the thread."""
-        self.jobs.close()
+        """Close the core, then end the requests and the thread."""
+        self._core.close()
         self._server.should_exit = True
         self._thread.join()
 
@@ -86,23 +86,20 @@ class RunningServer:
             time.sleep(0.01)
 
 
-def start_server(
-    setup: SettingUp | None = None, page: Path = BUILT_PAGE
-) -> RunningServer:
+def start_server(core: Core, page: Path = BUILT_PAGE) -> RunningServer:
     """Start a server with a new key.
 
     Args:
-        setup: Where the settings come from; the app's own when not given.
+        core: What is served; ``stop`` closes it.
         page: The folder of the built page.
 
     Returns:
         The server, already answering.
     """
     access = Access()
-    jobs = open_jobs()
-    closing = Closing(jobs)
+    closing = Closing(core.jobs)
     folders = FolderChooser()
-    api = create_api(CurrentCore(setup, jobs), closing, access, page, folders)
+    api = create_api(core, closing, access, page, folders)
     # Bound here, so the port is known and nothing can take it in between.
     listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listening.bind((HOST, 0))
@@ -117,6 +114,6 @@ def start_server(
             timeout_graceful_shutdown=_SHUTDOWN_TIMEOUT_S,
         )
     )
-    running = RunningServer(server, listening, access, jobs, closing, folders)
+    running = RunningServer(server, listening, access, core, closing, folders)
     running._start_and_wait_until_answering()
     return running

@@ -6,7 +6,8 @@ from dataclasses import replace
 
 import pytest
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import open_core
+from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.filesystem import folders
 
@@ -218,7 +219,7 @@ def test_a_new_device_joins_the_settings_and_is_known_at_once(
 ):
     for device in ("Camera", "Phone"):
         (darkroom_root / WALK / device).mkdir(parents=True)
-    setup = open_setup(config_dir)
+    setup = open_core(config_dir).settings
     settings = setup.current()
     assert settings is not None
     setup.store(replace(settings, devices=DeviceNames("Camera")))
@@ -264,7 +265,7 @@ def camera_named(set_up, darkroom_root, config_dir):
     """The user names ``Camera``; ``Drone`` is a project folder in a batch."""
     (darkroom_root / WALK / "Camera").mkdir(parents=True)
     (darkroom_root / WALK / "Drone").mkdir()
-    setup = open_setup(config_dir)
+    setup = open_core(config_dir).settings
     settings = setup.current()
     assert settings is not None
     setup.store(replace(settings, devices=DeviceNames("Camera")))
@@ -293,23 +294,43 @@ def test_a_folder_in_another_batch_becomes_the_new_device_s(client, camera_named
     [("read only", "SettingsNotWritten"), ("garbled", "SettingsUnreadable")],
 )
 def test_settings_that_cannot_keep_a_device_stop_a_new_batch(
-    client, camera_named, darkroom_root, config_dir, fault, kind
+    client, camera_named, darkroom_root, config_dir, fault, kind, monkeypatch
 ):
     change = new_batch("Drone")
     shown = previewed(client, change)
     file = config_dir / "config.yaml"
-    if fault == "garbled":
-        file.write_text("devices: [")
-    else:
-        file.chmod(stat.S_IREAD)
-    content = file.read_bytes()
+    broken: list[bytes] = []
+    store = StartingBatch._store_devices
+
+    def broken_after_planning(starting, devices):
+        if fault == "garbled":
+            file.write_text("devices: [")
+        else:
+            file.chmod(stat.S_IREAD)
+        broken.append(file.read_bytes())
+        return store(starting, devices)
+
+    monkeypatch.setattr(StartingBatch, "_store_devices", broken_after_planning)
     try:
         job = carried_out(client, change, shown)
     finally:
         file.chmod(stat.S_IREAD | stat.S_IWRITE)
 
     assert (job["outcome"], job["error"]["kind"]) == ("refused", kind)
-    assert file.read_bytes() == content
+    assert [file.read_bytes()] == broken
+    assert [p.name for p in (darkroom_root / "2026").iterdir()] == ["2026-10 Walk"]
+
+
+def test_settings_broken_after_the_preview_refuse_the_start(
+    client, camera_named, darkroom_root, config_dir
+):
+    change = new_batch("Drone")
+    shown = previewed(client, change)
+    (config_dir / "config.yaml").write_text("devices: [")
+
+    answer = start_job(client, change, shown["fingerprint"])
+
+    assert (answer.status, answer.json()["kind"]) == (409, "NotReady")
     assert [p.name for p in (darkroom_root / "2026").iterdir()] == ["2026-10 Walk"]
 
 
