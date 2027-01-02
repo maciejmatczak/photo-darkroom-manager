@@ -13,7 +13,8 @@ that moment, whoever stored them. Every change goes through ``Jobs``, so
 changing runs never overlap, across processes too; a job plans after it has
 the turn, which saving the settings takes too, so it works with the settings
 that hold while it runs. A job that changed things has brought the known
-darkroom up to date before it shows as ended.
+darkroom up to date before it shows as ended; no job waits for a reading
+asked in the background, or for a showroom or archive to answer.
 
 May import everything inside the core; only the front door imports this
 package. Production wiring only: no hooks for test fakes.
@@ -29,10 +30,9 @@ from typing import Any
 from photo_darkroom_manager.core.adapters.yaml_settings_store import YamlSettingsStore
 from photo_darkroom_manager.core.application.jobs import Job, Jobs
 from photo_darkroom_manager.core.application.known_darkroom import KnownDarkroom
-from photo_darkroom_manager.core.application.opening import Opening
+from photo_darkroom_manager.core.application.opening import OpenWhat
 from photo_darkroom_manager.core.application.setting_up import SettingUp
 from photo_darkroom_manager.core.application.starting_batch import KnownDevices
-from photo_darkroom_manager.core.application.whereabouts import Whereabouts
 from photo_darkroom_manager.core.compose.app_folders import (
     data_folder,
     logs_folder,
@@ -40,6 +40,7 @@ from photo_darkroom_manager.core.compose.app_folders import (
 )
 from photo_darkroom_manager.core.compose.services import CurrentServices
 from photo_darkroom_manager.core.domain.changes import Change
+from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 from photo_darkroom_manager.core.domain.runs import OnClash, Planned
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
@@ -54,7 +55,8 @@ class Core:
     Attributes:
         settings: Reads, checks and stores the settings; works before the app
             is set up.
-        darkroom: The darkroom as known, and reading it again.
+        darkroom: The darkroom as known, and reading it again, also in the
+            background.
         jobs: The changes under way and ended: to read, wait for and stop.
 
     A change is previewed with ``preview``, and carried out as a job with
@@ -75,6 +77,12 @@ class Core:
             lambda path: self._current.services().overview.folder(path),
             check=self._current.services,
             actions=lambda: self._current.services().overview.actions,
+            albums=lambda batches: self._current.services().showroom_and_archive.albums(
+                batches
+            ),
+            archive_folders=lambda folders: (
+                self._current.services().showroom_and_archive.archive_folders(folders)
+            ),
         )
         self.jobs = Jobs(run_lock)
 
@@ -109,28 +117,22 @@ class Core:
         """
         return self._current.services().known_devices()
 
-    @property
-    def opening(self) -> Opening:
-        """Opens folders and files in other programs, with the settings of now.
+    def open(
+        self, path: DarkroomPath, what: OpenWhat, name: str | None = None
+    ) -> DarkroomPath:
+        """Hand a folder or file to another program; see ``Opening.open``.
 
         Raises:
             NotReady: The settings are not good enough.
         """
-        return self._current.services().opening
-
-    @property
-    def whereabouts(self) -> Whereabouts:
-        """Finds the batches in the showroom and archive of now.
-
-        Raises:
-            NotReady: The settings are not good enough.
-        """
-        return self._current.services().whereabouts
+        return self._current.services().opening.open(path, what, name)
 
     def close(self) -> None:
         """Start no job any more, stop what runs between two files, and return
-        when it has ended. Reading goes on working."""
+        when it has ended. ``darkroom.read`` goes on working; nothing is read
+        in the background any more, and what is under way is not waited for."""
         self.jobs.close()
+        self.darkroom.close()
 
     def _plan(self, change: Change, cancelled: Callable[[], bool]) -> Planned[Any, Any]:
         return self._current.services().planner(change, cancelled)
@@ -138,15 +140,19 @@ class Core:
     def _after_job(self, job: Job) -> None:
         """Runs on the job's thread, before it gives the turn back."""
         joined = bool(getattr(job.report, "joins_settings", ()))
-        # New devices change what folders are; without a report, anything may
-        # have changed.
-        if joined or job.report is None:
-            self.darkroom.forget()
-        else:
-            self.darkroom.update(job.changed)
-        # A new batch stores devices; that is told before the job ends.
+        known = self.darkroom.has_tree
+        # A new batch stores devices; noticing it forgets the darkroom.
         with contextlib.suppress(SettingsUnreadable):
             self.settings.current()
+        # New devices change what folders are; without a report, anything may
+        # have changed. What was known is read again here, so that it is up to
+        # date when the job ends.
+        if not joined and job.report is not None:
+            self.darkroom.update(job.changed)
+        elif known:
+            self.darkroom.reread()
+        else:
+            self.darkroom.forget()
 
 
 def open_core(

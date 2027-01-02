@@ -11,7 +11,7 @@ from photo_darkroom_manager.core.application.starting_batch import StartingBatch
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.filesystem import folders
 
-from .asking import ended, preview, previewed, run, start_job
+from .asking import ended, kept_tree, preview, previewed, read_tree, run, start_job
 
 WALK = "2026/2026-10 Walk"
 
@@ -22,7 +22,7 @@ def walk(set_up, darkroom_root, client):
     for device in ("Camera", "Phone"):
         (darkroom_root / WALK / device).mkdir(parents=True)
     (darkroom_root / WALK / "Camera" / "a.jpg").write_bytes(b"a")
-    client.get("/api/darkroom")
+    read_tree(client)
     return darkroom_root / WALK
 
 
@@ -32,7 +32,7 @@ def names(client) -> list[str]:
     def below(folder):
         return [folder["path"], *[p for c in folder["children"] for p in below(c)]]
 
-    return below(client.get("/api/darkroom/kept").json())
+    return below(kept_tree(client))
 
 
 def new_batch(*devices, date="2026-11", title="Forest"):
@@ -231,7 +231,7 @@ def test_a_new_device_joins_the_settings_and_is_known_at_once(
 
     stored = setup.current()
     assert stored is not None and stored.devices == DeviceNames("Camera, Drone")
-    (year,) = client.get("/api/darkroom/kept").json()["children"]
+    (year,) = kept_tree(client)["children"]
     kinds = {
         child["path"]: child["kind"]
         for batch in year["children"]
@@ -245,7 +245,7 @@ def test_a_new_device_joins_the_settings_and_is_known_at_once(
 
 
 def test_devices_are_added_to_a_batch_by_its_path(client, walk, darkroom_root):
-    known = client.get("/api/new-batch/devices").json()
+    known = client.get("/api/devices").json()
     assert known == {"names": ["Camera", "Phone"], "main": None}
     change = add_devices("Camera", "Drone")
     shown = previewed(client, change)
@@ -272,7 +272,7 @@ def camera_named(set_up, darkroom_root, config_dir):
 
 
 def kinds(client) -> dict:
-    (year,) = client.get("/api/darkroom/kept").json()["children"]
+    (year,) = kept_tree(client)["children"]
     return {
         child["path"]: child["kind"]
         for batch in year["children"]
@@ -281,7 +281,7 @@ def kinds(client) -> dict:
 
 
 def test_a_folder_in_another_batch_becomes_the_new_device_s(client, camera_named):
-    client.get("/api/darkroom")
+    read_tree(client)
     assert kinds(client)[f"{WALK}/Drone"] == "project"
 
     run(client, new_batch("Drone"))
@@ -348,5 +348,5 @@ def test_a_device_stored_before_a_folder_failed_is_known_next(
     job = carried_out(client, change, shown)
 
     assert (job["outcome"], job["error"]["kind"]) == ("failed", "FolderNotChanged")
-    assert client.get("/api/new-batch/devices").json()["names"] == ["Camera", "Drone"]
+    assert client.get("/api/devices").json()["names"] == ["Camera", "Drone"]
     assert kinds(client)[f"{WALK}/Drone"] == "device"

@@ -13,7 +13,16 @@ from photo_darkroom_manager.core.adapters.yaml_settings_store import (
 from photo_darkroom_manager.core.compose.app_folders import data_folder
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-from .asking import previewed, start, start_job, tidy
+from .asking import (
+    kept_tree,
+    previewed,
+    read_tree,
+    refresh,
+    save_settings,
+    start,
+    start_job,
+    tidy,
+)
 
 WALK = "2026/2026-10 Walk/Camera"
 
@@ -41,11 +50,11 @@ def walk(darkroom_root):
 
 
 def save(client, texts):
-    return client.post("/api/settings/save", texts)
+    return save_settings(client, texts)
 
 
 def actions_of_walk(client):
-    tree = client.get("/api/darkroom").json()
+    tree = read_tree(client)
     return tree["children"][0]["children"][0]["children"][0]["actions"]
 
 
@@ -81,7 +90,7 @@ def test_a_first_save_sets_the_app_up(client, texts, walk):
     saved = save(client, texts).json()
 
     assert saved["saved"] is True and saved["darkroom_changed"] is True
-    assert client.get("/api/setup").json()["ready"] is True
+    assert client.get("/api/settings").json()["setup"]["ready"] is True
     assert "cull" in actions_of_walk(client)
     assert "edit" not in actions_of_walk(client)
 
@@ -107,8 +116,7 @@ def test_the_next_requests_use_the_new_settings(client, texts, walk, tmp_path):
     saved = save(client, texts | {"darkroom": str(other)}).json()
 
     assert saved["darkroom_changed"] is True
-    for address in ("/api/darkroom/kept", "/api/darkroom"):
-        tree = client.get(address).json()
+    for tree in (kept_tree(client), read_tree(client)):
         assert [c["name"] for c in tree["children"]] == ["Phone"]
 
 
@@ -215,7 +223,7 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
 
 
 def test_a_tree_read_begun_before_a_save_is_not_kept(
-    client, texts, walk, monkeypatch, client_of, server, tmp_path
+    client, texts, walk, monkeypatch, tmp_path
 ):
     from photo_darkroom_manager.core.application.overview import Overview
 
@@ -233,16 +241,12 @@ def test_a_tree_read_begun_before_a_save_is_not_kept(
     monkeypatch.setattr(Overview, "folder", slow)
     other = tmp_path / "other"
     (other / "Phone").mkdir(parents=True)
-    old = threading.Thread(
-        target=lambda: client_of(server, client.cookie).get("/api/darkroom")
-    )
-    old.start()
+    assert refresh(client).status == 202
     assert inside.wait(30)
     assert save(client, texts | {"darkroom": str(other)}).json()["saved"]
     release.set()
-    old.join(30)
 
-    tree = client.get("/api/darkroom/kept").json()
+    tree = kept_tree(client)
 
     assert [c["name"] for c in tree["children"]] == ["Phone"]
 
@@ -292,7 +296,7 @@ def test_two_presses_open_one_dialog_and_others_are_answered(client, server, cli
     assert second.post("/api/settings/choose-folder", {"text": ""}).json() == {
         "path": None
     }
-    assert second.get("/api/setup").status == 200
+    assert second.get("/api/settings").status == 200
     close.set()
     first.join(30)
 
@@ -301,4 +305,4 @@ def test_two_presses_open_one_dialog_and_others_are_answered(client, server, cli
 
 def test_the_settings_need_the_key(stranger, texts):
     assert stranger.get("/api/settings").status == 401
-    assert stranger.post("/api/settings/save", texts).status == 401
+    assert save_settings(stranger, texts).status == 401

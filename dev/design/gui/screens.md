@@ -38,6 +38,9 @@ archive work on all its devices, as one run.
   part of the tree is read again, but not between starts.
 - A folder that is not recognised stays in its place, marked, with what is wrong
   and only the open button.
+- **Refresh reads everything again.** It turns until that ended; all stays
+  usable, and what differs appears by itself. A reading that failed is said
+  above what was read before.
 - A project folder has an icon of its own and cannot be opened up in the tree.
 - A batch's row says how many photos and videos lie directly in it, in no
   device's folder.
@@ -68,9 +71,12 @@ rows, to work on one device alone. It says when a `PUBLISH` still holds files.
 Back (the button, Escape or the mouse's back button) returns to the tree as it
 was left.
 
-The buttons for the album and the archive folder are faded, with the reason,
-when the folder is not there or its area cannot be reached. This is asked beside
-reading the darkroom, so a slow drive holds up nothing.
+Refresh here reads this batch only.
+
+The buttons for the album and the archive folder, here and in the tree, are
+faded, with the reason, when the folder is not there or its area cannot be
+reached, and pulse while that is still being found out. A slow drive holds up
+nothing else.
 
 ## Tidy, publish, archive
 

@@ -10,7 +10,20 @@ from photo_darkroom_manager.core import open_core
 from photo_darkroom_manager.server import events as events_module
 from photo_darkroom_manager.server import start_server
 
-from .asking import Events, ended, job_ended, previewed, start, start_job, tidy
+from .asking import (
+    Events,
+    ended,
+    job_ended,
+    kept_tree,
+    looked,
+    previewed,
+    read_tree,
+    save_settings,
+    start,
+    start_job,
+    tidy,
+    wait_for,
+)
 from .test_runs_api import FILES, WALK, gate, planning, walk  # noqa: F401
 
 PHONE = "2026/2026-10 Walk/Phone"
@@ -29,6 +42,7 @@ def open_events(client):
     streams = []
 
     def open_one(of=client) -> Events:
+        wait_for(of, looked)  # or what the server does from its start is news
         streams.append(Events(of))
         return streams[-1]
 
@@ -121,14 +135,14 @@ def test_the_darkroom_is_said_to_have_changed_by_when_the_job_ends(
     open_events,
     round_,
 ):
-    assert client.get("/api/darkroom").json()["untidy_total"] == 3
+    assert read_tree(client)["untidy_total"] == 3
     events = open_events()
 
     job = start(client, tidy(WALK)).json()
     seen = events.until(job_ended(job["id"]))
 
     assert {"changed": "darkroom"} in seen
-    assert client.get("/api/darkroom/kept").json()["untidy_total"] == 0
+    assert kept_tree(client)["untidy_total"] == 0
 
 
 @pytest.mark.parametrize("came_to", ["refused", "stopped while checking"])
@@ -206,7 +220,7 @@ def test_a_save_says_that_settings_and_darkroom_changed(
     first, second = open_events(), open_events()
     texts = client.get("/api/settings").json()["texts"]
 
-    client.post("/api/settings/save", texts | {"cull_command": ""})
+    save_settings(client, texts | {"cull_command": ""})
 
     for events in (first, second):
         assert events.next() == {"changed": "darkroom"}
@@ -217,7 +231,7 @@ def test_a_save_with_problems_says_nothing(client, set_up, open_events, soon_qui
     events = open_events()
     texts = client.get("/api/settings").json()["texts"]
 
-    client.post("/api/settings/save", texts | {"darkroom": ""})
+    save_settings(client, texts | {"darkroom": ""})
 
     assert events.line() == b": still here"
 

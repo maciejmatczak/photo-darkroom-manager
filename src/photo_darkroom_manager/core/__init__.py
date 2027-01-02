@@ -5,7 +5,8 @@ changes::
 
     core = open_core()
     if core.settings.state().ready:  # else show state().problems
-        tree = core.darkroom.tree()
+        core.darkroom.refresh()  # read in the background
+        known = core.darkroom.known()  # at once; tree is None until read
         change = Tidy(path)
         preview = core.preview(change)
         # ask the user here, if preview.needs_confirmation
@@ -42,11 +43,15 @@ from photo_darkroom_manager.core.application.jobs import (
     JobsClosed,
     Phase,
 )
+from photo_darkroom_manager.core.application.known_darkroom import (
+    KnownTree,
+)
 from photo_darkroom_manager.core.application.opening import (
     NoAreaFolder,
     NoImageFound,
     NoSuchFile,
     NotConfigured,
+    OpenWhat,
 )
 from photo_darkroom_manager.core.application.publishing import (
     PublishPreview,
@@ -75,11 +80,6 @@ from photo_darkroom_manager.core.application.starting_batch import (
 from photo_darkroom_manager.core.application.tidying import (
     TidyPreview,
     TidyReport,
-)
-from photo_darkroom_manager.core.application.whereabouts import (
-    AreaFolder,
-    BatchWhereabouts,
-    DeviceWhereabouts,
 )
 from photo_darkroom_manager.core.compose import (
     Core,
@@ -128,6 +128,7 @@ from photo_darkroom_manager.core.domain.fingerprint import (
 )
 from photo_darkroom_manager.core.domain.folder_view import (
     Action,
+    AreaFolder,
     Counts,
     FolderKind,
     FolderView,
@@ -192,7 +193,6 @@ __all__ = [
     "AreasOverlap",
     "Batch",
     "BatchDate",
-    "BatchWhereabouts",
     "Change",
     "CommandTemplate",
     "DeviceNames",
@@ -200,7 +200,6 @@ __all__ = [
     "Counts",
     "DARKROOM",
     "DarkroomPath",
-    "DeviceWhereabouts",
     "Failure",
     "Fingerprint",
     "FolderKind",
@@ -220,6 +219,7 @@ __all__ = [
     "NameTaken",
     "NoAreaFolder",
     "KnownDevices",
+    "KnownTree",
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",
@@ -231,6 +231,7 @@ __all__ = [
     "NotConfigured",
     "NotReady",
     "OnClash",
+    "OpenWhat",
     "Outcome",
     "Phase",
     "PlanChanged",

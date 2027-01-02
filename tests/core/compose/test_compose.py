@@ -12,10 +12,12 @@ from conftest import Roots, write_config
 
 from core.conftest import carry_out
 from photo_darkroom_manager.core import (
+    DARKROOM,
     NOT_SET_UP,
     AddDevices,
     Archive,
     ArchivePreview,
+    AreaFolder,
     BatchDate,
     Change,
     CommandTemplate,
@@ -26,12 +28,15 @@ from photo_darkroom_manager.core import (
     FolderView,
     JobOutcome,
     JobsClosed,
+    KnownTree,
     NameChange,
     NewBatch,
     NewBatchPreview,
     NoSuchFolder,
+    NotConfigured,
     NotReady,
     OnClash,
+    OpenWhat,
     Phase,
     PlanChanged,
     Publish,
@@ -47,6 +52,7 @@ from photo_darkroom_manager.core import (
     open_core,
 )
 from photo_darkroom_manager.core.adapters import builtin_transfer
+from photo_darkroom_manager.core.application.known_darkroom import _at
 from photo_darkroom_manager.core.application.overview import Overview
 from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
 
@@ -84,6 +90,38 @@ def _photo(darkroom: Path, name: str = "a.jpg", folder: Path = Path(CAMERA)) -> 
     return file
 
 
+def _tree(core: Core, path=DARKROOM) -> FolderView:
+    """The folder as the core keeps it, read first when nothing is."""
+    core.darkroom.actions()  # notices new settings, and refuses without any
+    if not core.darkroom.has_tree:
+        core.darkroom.read()
+    assert core.darkroom._tree is not None
+    return _at(core.darkroom._tree, path)
+
+
+def _batch_views(known: KnownTree) -> list[FolderView]:
+    years = known.tree.children if known.tree else ()
+    return [
+        folder
+        for year in years
+        for folder in year.children
+        if folder.kind is FolderKind.BATCH
+    ]
+
+
+def _there(answer: AreaFolder | None) -> bool | None:
+    assert answer is not None
+    return answer.there
+
+
+def _looked(known: KnownTree) -> bool:
+    """Read, and every batch's album and archive folder found out."""
+    return not known.reading and all(
+        _there(batch.album) is not None and _there(batch.archive_folder) is not None
+        for batch in _batch_views(known)
+    )
+
+
 def _photos(view: FolderView) -> int:
     assert view.total is not None
     return view.total.photos
@@ -91,7 +129,7 @@ def _photos(view: FolderView) -> int:
 
 def _fresh(settings: Settings, tmp_path: Path) -> FolderView:
     """The darkroom as another program, which knows nothing yet, reads it."""
-    return _open(tmp_path).darkroom.tree()
+    return _tree(_open(tmp_path))
 
 
 def _versions(core: Core) -> tuple[int, int]:
@@ -155,24 +193,22 @@ def test_opening_reads_neither_the_settings_nor_the_darkroom(
     [
         lambda core: core.preview(Tidy(CAMERA)),
         lambda core: core.start_job(Tidy(CAMERA), Fingerprint("agreed")),
-        lambda core: core.darkroom.tree(),
+        lambda core: core.darkroom.known(),
         lambda core: core.darkroom.read(),
         lambda core: core.darkroom.read(CAMERA),
         lambda core: core.darkroom.actions(),
         lambda core: core.known_devices(),
-        lambda core: core.opening,
-        lambda core: core.whereabouts,
+        lambda core: core.open(CAMERA, OpenWhat.FOLDER),
     ],
     ids=[
         "preview",
         "job",
-        "tree",
+        "known",
         "read",
         "read a folder",
         "actions",
         "devices",
-        "opening",
-        "whereabouts",
+        "open",
     ],
 )
 def test_what_needs_settings_is_refused_without_them(tmp_path: Path, ask) -> None:
@@ -206,7 +242,7 @@ def test_a_core_opened_before_set_up_sees_it_done_by_another_program(
     core = _open(tmp_path)
     assert core.settings.state() == NOT_SET_UP
     with pytest.raises(NotReady):
-        core.darkroom.tree()
+        _tree(core)
     versions = _versions(core)
     settings = _settings(tmp_path)
     _photo(settings.darkroom)
@@ -231,7 +267,7 @@ def test_a_core_opened_before_set_up_sees_it_done_by_another_program(
         capture_output=True,
     )
 
-    assert _photos(core.darkroom.tree()) == 1
+    assert _photos(_tree(core)) == 1
     assert all(now > then for now, then in zip(_versions(core), versions, strict=True))
     assert core.settings.state().ready
 
@@ -261,12 +297,12 @@ def _edit_by_hand(tmp_path: Path, settings: Settings) -> None:
 def test_a_file_edited_by_hand_takes_effect_at_the_next_call(tmp_path: Path) -> None:
     one, two = _two_darkrooms(tmp_path)
     core = _set_up(tmp_path, one)
-    assert _photos(core.darkroom.tree()) == 1
+    assert _photos(_tree(core)) == 1
     versions = _versions(core)
 
     _edit_by_hand(tmp_path, two)
 
-    assert _photos(core.darkroom.tree()) == 2
+    assert _photos(_tree(core)) == 2
     assert all(now > then for now, then in zip(_versions(core), versions, strict=True))
     assert core.preview(Tidy(CAMERA)).photos == 2
 
@@ -274,21 +310,21 @@ def test_a_file_edited_by_hand_takes_effect_at_the_next_call(tmp_path: Path) -> 
 def test_the_same_settings_written_again_change_nothing(tmp_path: Path) -> None:
     one, _ = _two_darkrooms(tmp_path)
     core = _set_up(tmp_path, one)
-    core.darkroom.tree()
-    opening = core.opening
+    _tree(core)
+    services = core._current.services()
     versions = _versions(core)
 
     _edit_by_hand(tmp_path, one)
-    core.darkroom.tree()
+    _tree(core)
 
-    assert core.opening is opening
+    assert core._current.services() is services
     assert _versions(core) == versions
 
 
 def test_a_save_takes_effect_at_the_next_call(tmp_path: Path) -> None:
     one, two = _two_darkrooms(tmp_path)
     core = _set_up(tmp_path, one)
-    core.darkroom.tree()
+    _tree(core)
     versions = _versions(core)
     texts = core.settings.to_edit().texts
 
@@ -296,7 +332,7 @@ def test_a_save_takes_effect_at_the_next_call(tmp_path: Path) -> None:
 
     assert saved.darkroom_changed
     assert all(now > then for now, then in zip(_versions(core), versions, strict=True))
-    assert _photos(core.darkroom.tree()) == 2
+    assert _photos(_tree(core)) == 2
 
 
 def test_saving_says_whether_the_darkroom_is_another_than_the_one_in_use(
@@ -307,10 +343,10 @@ def test_saving_says_whether_the_darkroom_is_another_than_the_one_in_use(
     texts = SettingTexts(str(one.darkroom), str(one.showroom), str(one.archive))
 
     assert core.settings.save_texts(texts).darkroom_changed  # none was in use
-    core.darkroom.tree()
+    _tree(core)
     again = replace(texts, cull_command='cull "{folder}"')
     assert not core.settings.save_texts(again).darkroom_changed
-    core.darkroom.tree()
+    _tree(core)
     other = replace(texts, darkroom=str(two.darkroom))
     assert core.settings.save_texts(other).darkroom_changed
 
@@ -320,7 +356,7 @@ def test_a_file_edited_during_a_job_does_not_change_that_job(
 ) -> None:
     one, two = _two_darkrooms(tmp_path)
     core = _set_up(tmp_path, one)
-    core.darkroom.tree()
+    _tree(core)
     move = builtin_transfer._make
 
     def edited_meanwhile(*args):
@@ -333,8 +369,8 @@ def test_a_file_edited_during_a_job_does_not_change_that_job(
     assert job.outcome is JobOutcome.DONE
     assert (one.darkroom / CAMERA / "PHOTOS" / "a.jpg").is_file()
     assert (two.darkroom / CAMERA / "a.jpg").is_file()
-    assert core.darkroom.tree() == _fresh(two, tmp_path)
-    assert _photos(core.darkroom.tree()) == 2
+    assert _tree(core) == _fresh(two, tmp_path)
+    assert _photos(_tree(core)) == 2
 
 
 def test_a_save_and_job_starts_racing_never_work_in_the_darkroom_left(
@@ -447,13 +483,13 @@ def test_what_is_known_after_a_job_is_as_read_fresh(
     settings = _settings(tmp_path)
     _messy(settings.darkroom)
     core = _set_up(tmp_path, settings)
-    before = core.darkroom.tree()
+    before = _tree(core)
     version = core.darkroom.version
 
     report = carry_out(core, Tidy(darkroom_path(folder.as_posix())), OnClash.SKIP)
 
     assert report.files_moved > 0
-    assert core.darkroom.tree() == _fresh(settings, tmp_path) != before
+    assert _tree(core) == _fresh(settings, tmp_path) != before
     assert core.darkroom.version > version
 
 
@@ -463,7 +499,8 @@ def test_the_darkroom_is_up_to_date_before_a_job_gives_its_turn_back(
     settings = _settings(tmp_path)
     _photo(settings.darkroom)
     core = _set_up(tmp_path, settings)
-    core.darkroom.tree()
+    core.darkroom.refresh()
+    core.darkroom.wait_for(_looked, 10)  # or an answer counts as a change too
     version = core.darkroom.version
     seen: list[tuple[int, int, str | None]] = []
     update = core.darkroom.update
@@ -471,7 +508,7 @@ def test_the_darkroom_is_up_to_date_before_a_job_gives_its_turn_back(
     def watched(changed):
         update(changed)
         going_on = core.jobs.going_on()
-        tree = core.darkroom.tree()
+        tree = _tree(core)
         job = core.jobs.current()
         assert job is not None and job.phase is not Phase.ENDED
         seen.append(
@@ -493,7 +530,7 @@ def test_devices_joined_by_a_job_are_known_when_it_ends(tmp_path: Path) -> None:
     _photo(settings.darkroom)
     (settings.darkroom / WALK / "Drone").mkdir()
     core = _set_up(tmp_path, settings)
-    assert {c.kind for c in core.darkroom.tree(WALK).children} == {
+    assert {c.kind for c in _tree(core, WALK).children} == {
         FolderKind.DEVICE,
         FolderKind.PROJECT,
     }
@@ -505,7 +542,7 @@ def test_devices_joined_by_a_job_are_known_when_it_ends(tmp_path: Path) -> None:
     assert job.report.joins_settings == ("Drone",)
     assert all(now > then for now, then in zip(_versions(core), versions, strict=True))
     assert core.known_devices().names == ("Camera", "Drone")
-    assert {c.kind for c in core.darkroom.tree(WALK).children} == {FolderKind.DEVICE}
+    assert {c.kind for c in _tree(core, WALK).children} == {FolderKind.DEVICE}
 
 
 @pytest.mark.parametrize("ends_first", ["the job", "the reading"])
@@ -515,7 +552,7 @@ def test_a_job_changing_a_folder_during_a_full_reading(
     settings = _settings(tmp_path)
     _photo(settings.darkroom)
     core = _set_up(tmp_path, settings)
-    core.darkroom.tree()
+    _tree(core)
     agreed = core.preview(Tidy(CAMERA)).fingerprint
     reached, may_end = threading.Event(), threading.Event()
     read = Overview.folder
@@ -556,7 +593,7 @@ def test_a_job_changing_a_folder_during_a_full_reading(
         update_may_start.set()
         _end(core, job.id)
 
-    assert core.darkroom.tree().untidy_total == 0
+    assert _tree(core).untidy_total == 0
 
 
 def test_a_darkroom_that_goes_missing_and_comes_back(tmp_path: Path) -> None:
@@ -569,19 +606,19 @@ def test_a_darkroom_that_goes_missing_and_comes_back(tmp_path: Path) -> None:
     unread = _open(tmp_path)
     for _ in range(2):
         with pytest.raises(NotReady):
-            unread.darkroom.tree()
+            _tree(unread)
     away.rename(settings.darkroom)
-    known = unread.darkroom.tree()
+    known = _tree(unread)
     assert _photos(known) == 1
 
     # Once in use, it is the reading that says the folder is not there.
     settings.darkroom.rename(away)
-    assert unread.darkroom.tree() == known
+    assert _tree(unread) == known
     with pytest.raises(NoSuchFolder):
         unread.darkroom.read()
     away.rename(settings.darkroom)
     assert unread.darkroom.read() == known
-    assert core.darkroom.tree() == known
+    assert _tree(core) == known
 
 
 def test_closing_during_a_reading_and_a_job(
@@ -610,7 +647,7 @@ def test_closing_during_a_reading_and_a_job(
     monkeypatch.setattr(Overview, "folder", held_reading)
     monkeypatch.setattr(builtin_transfer, "_make", held_move)
     found: list[FolderView] = []
-    reading = threading.Thread(target=lambda: found.append(core.darkroom.tree()))
+    reading = threading.Thread(target=lambda: found.append(_tree(core)))
     reading.start()
     assert reading_reached.wait(10)
     job = core.start_job(Tidy(CAMERA), agreed)
@@ -663,10 +700,11 @@ def test_actions_and_opening_follow_whether_commands_are_set(tmp_path: Path) -> 
     settings = _settings(tmp_path)
     (settings.darkroom / CAMERA).mkdir(parents=True)
     core = _set_up(tmp_path, settings)
-    camera = core.darkroom.tree(CAMERA)
+    camera = _tree(core, CAMERA)
     off = {a.value for a in core.darkroom.actions()(camera)}
     assert not off & {"cull", "edit"}
-    assert not core.opening.culling_enabled
+    with pytest.raises(NotConfigured):
+        core.open(CAMERA, OpenWhat.CULL)
 
     core.settings.store(
         replace(
@@ -678,7 +716,8 @@ def test_actions_and_opening_follow_whether_commands_are_set(tmp_path: Path) -> 
 
     on = {a.value for a in core.darkroom.actions()(camera)}
     assert on - off == {"cull", "edit"}
-    assert core.opening.culling_enabled and core.opening.editing_enabled
+    opening = core._current.services().opening
+    assert opening.culling_enabled and opening.editing_enabled
 
 
 def test_a_core_runs_a_use_case_on_real_folders(tmp_path: Path) -> None:
@@ -737,3 +776,46 @@ def test_a_plan_is_made_with_the_settings_that_hold_once_the_job_has_its_turn(
 
     assert roots[0] == two.darkroom
     assert isinstance(job.error, PlanChanged)
+
+
+def test_albums_and_archive_folders_are_in_the_tree_and_follow_the_jobs(
+    tmp_path: Path,
+) -> None:
+    settings = replace(_settings(tmp_path), devices=DeviceNames("Camera"))
+    _photo(settings.darkroom)
+    _photo(settings.darkroom, "best.jpg", Path(CAMERA) / "PUBLISH")
+    core = _set_up(tmp_path, settings)
+    core.darkroom.refresh()
+
+    def batch() -> FolderView:
+        (found,) = _batch_views(core.darkroom.wait_for(_looked, 10))
+        return found
+
+    assert _there(batch().album) is False
+    assert _there(batch().archive_folder) is False
+
+    carry_out(core, Publish(CAMERA))
+
+    core.darkroom.wait_for(lambda k: _there(_batch_views(k)[0].album) is True, 10)
+    carry_out(core, Archive(CAMERA))
+    core.darkroom.wait_for(
+        lambda k: (
+            bool(_batch_views(k)) and _there(_batch_views(k)[0].archive_folder) is True
+        ),
+        10,
+    )
+
+
+def test_one_depth_of_the_tree(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    _photo(settings.darkroom)
+    core = _set_up(tmp_path, settings)
+    core.darkroom.read()
+
+    year = core.darkroom.known(darkroom_path("2026"), depth=1).tree
+
+    assert year is not None
+    assert [(c.name, c.children, c.child_count) for c in year.children] == [
+        ("2026-10 Walk", (), 1)
+    ]
+    core.close()

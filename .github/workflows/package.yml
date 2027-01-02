@@ -101,9 +101,10 @@ jobs:
             "$installed/bin/python" - <<'PYTHON'
           from urllib.request import urlopen
 
+          from photo_darkroom_manager.core import open_core
           from photo_darkroom_manager.server import start_server
 
-          server = start_server()
+          server = start_server(open_core())
           page = urlopen(server.address + "/").read().decode()
           server.stop()
           assert '<div id="app">' in page, page

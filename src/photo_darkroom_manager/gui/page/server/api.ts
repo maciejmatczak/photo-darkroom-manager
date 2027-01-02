@@ -3,30 +3,29 @@
 import type {
   AppFailedReply,
   AreaLook,
-  BatchWhereabouts,
   ChangeRequest,
   ChooseFolderRequest,
   ChosenFolderReply,
-  ClashFileRequest,
   ClosingEvent,
   ClosingReply,
   CloseRequest,
   ErrorReply,
   EventMessage,
   FolderReply,
-  FolderRequest,
-  FolderWithActions,
   JobReply,
   KnownDevices,
   LookRequest,
+  OpenRequest,
+  OpenWhat,
   PreviewReply,
+  RefreshRequest,
   RunGoingOnReply,
   SaveSettingsReply,
   SettingsFormReply,
   SettingTexts,
-  SetupState,
   StartJobRequest,
   TextsChecked,
+  TreeReply,
 } from "./types";
 
 /** What changes the darkroom is asked for by its kind. */
@@ -86,29 +85,24 @@ async function ask<Reply>(
   return (await response.json()) as Reply;
 }
 
-const send = <Reply>(address: string, body: object, signal?: AbortSignal) =>
+const send = <Reply>(
+  address: string,
+  body: object,
+  signal?: AbortSignal,
+  method = "POST",
+) =>
   ask<Reply>(address, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
 
-/** Asks for something to be done with the folder whose id is *path*. */
-const onFolder = (address: string) => (path: string) =>
-  send<FolderReply>(address, { path } satisfies FolderRequest);
-
-export const readSetup = () => ask<SetupState>("/api/setup");
-
-export const readDarkroom = () => ask<FolderWithActions>("/api/darkroom");
-
-/** The server's tree: as last read, with what runs changed read again. */
-export const readKeptDarkroom = () =>
-  ask<FolderWithActions>("/api/darkroom/kept");
-
-/** Looking can take long; *signal* gives up waiting for it. */
-export const readWhereabouts = (signal?: AbortSignal) =>
-  ask<BatchWhereabouts[]>("/api/whereabouts", { signal });
+/** The darkroom as the server knows it, answered at once. */
+export const readTree = () => ask<TreeReply>("/api/darkroom/tree");
+/** Ask for the folder at *path* to be read again; "": everything. */
+export const refresh = (path: string) =>
+  send<null>("/api/darkroom/refresh", { path } satisfies RefreshRequest);
 
 export const readSettings = () => ask<SettingsFormReply>("/api/settings");
 export const checkSettings = (texts: SettingTexts, signal: AbortSignal) =>
@@ -124,17 +118,20 @@ export const lookAtArea = (
     signal,
   );
 export const saveSettings = (texts: SettingTexts) =>
-  send<SaveSettingsReply>("/api/settings/save", texts);
+  send<SaveSettingsReply>("/api/settings", texts, undefined, "PUT");
 export const chooseFolder = (text: string) =>
   send<ChosenFolderReply>("/api/settings/choose-folder", {
     text,
   } satisfies ChooseFolderRequest);
 
-export const openFolder = onFolder("/api/open");
-export const cullFolder = onFolder("/api/cull");
-export const editFolder = onFolder("/api/edit");
-export const openAlbum = onFolder("/api/open-album");
-export const openArchiveFolder = onFolder("/api/open-archive-folder");
+const open = (what: OpenWhat, path: string, name: string | null = null) =>
+  send<FolderReply>("/api/open", { path, what, name } satisfies OpenRequest);
+
+export const openFolder = (path: string) => open("folder", path);
+export const cullFolder = (path: string) => open("cull", path);
+export const editFolder = (path: string) => open("edit", path);
+export const openAlbum = (path: string) => open("album", path);
+export const openArchiveFolder = (path: string) => open("archive_folder", path);
 
 export const readRunGoingOn = () =>
   ask<RunGoingOnReply | null>("/api/run-going-on");
@@ -153,22 +150,20 @@ export const readJob = (id: string) =>
 export const stopJob = (id: string) =>
   send<JobReply>(`/api/jobs/${id}/stop`, {});
 
-export const readKnownDevices = () =>
-  ask<KnownDevices>("/api/new-batch/devices");
+export const readDevices = () => ask<KnownDevices>("/api/devices");
 
-/** Opens one side of a publish clash: the file *name* of the batch at *path*. */
-const onClashFile = (address: string) => (path: string, name: string) =>
-  send<FolderReply>(address, { path, name } satisfies ClashFileRequest);
-
-export const openPublishFile = onClashFile("/api/open-publish-file");
-export const openAlbumFile = onClashFile("/api/open-album-file");
+/** One side of a publish clash: the file *name* of the batch at *path*. */
+export const openPublishFile = (path: string, name: string) =>
+  open("file_to_publish", path, name);
+export const openAlbumFile = (path: string, name: string) =>
+  open("file_in_album", path, name);
 
 export const answerClosing = (answer: CloseRequest["answer"]) =>
   send<ClosingReply>("/api/close", { answer } satisfies CloseRequest);
 
 export interface EventHandlers {
   job(job: JobReply): void;
-  /** The tree the server keeps has changed. */
+  /** What the server knows of the darkroom has changed. */
   darkroom(): void;
   settings(): void;
   closing(state: ClosingEvent["closing"]): void;

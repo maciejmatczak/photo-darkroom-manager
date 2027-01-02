@@ -10,6 +10,7 @@ from photo_darkroom_manager.core.application.opening import (
     NoSuchFile,
     NotConfigured,
     Opening,
+    OpenWhat,
 )
 from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.command_template import (
@@ -442,3 +443,30 @@ def test_the_archive_folder_of_a_folder_in_a_batch_is_shown(
     there.mkdir(parents=True)
     _opening(darkroom, apps).archive_folder_in_file_manager(CAMERA / "PHOTOS")
     assert apps.shown == [there]
+
+
+def test_one_call_opens_each_thing(
+    areas: Areas, darkroom: Darkroom, apps: FakeApps, clash: tuple[Path, Path]
+) -> None:
+    (areas.showroom / ALBUM).mkdir(parents=True, exist_ok=True)
+    (areas.archive / ARCHIVED).mkdir(parents=True)
+    folder = areas.darkroom / CAMERA
+    opening = _opening(darkroom, apps)
+    for what in (OpenWhat.FOLDER, OpenWhat.CULL, OpenWhat.EDIT):
+        assert opening.open(CAMERA, what) == CAMERA
+    opening.open(CAMERA, OpenWhat.ALBUM)
+    opening.open(CAMERA, OpenWhat.ARCHIVE_FOLDER)
+    opening.open(CAMERA, OpenWhat.FILE_TO_PUBLISH, "a.jpg")
+    opening.open(CAMERA, OpenWhat.FILE_IN_ALBUM, "a.jpg")
+
+    assert apps.shown == [folder, areas.showroom / ALBUM, areas.archive / ARCHIVED]
+    assert apps.started == [f'cull "{folder}"', f'edit "{folder}"']
+    assert apps.viewed == list(clash)
+
+
+@pytest.mark.parametrize("what", [OpenWhat.FILE_TO_PUBLISH, OpenWhat.FILE_IN_ALBUM])
+def test_a_side_of_a_clash_needs_the_file_s_name(
+    darkroom: Darkroom, apps: FakeApps, what: OpenWhat
+) -> None:
+    with pytest.raises(ValueError, match="no file name"):
+        _opening(darkroom, apps).open(CAMERA, what)

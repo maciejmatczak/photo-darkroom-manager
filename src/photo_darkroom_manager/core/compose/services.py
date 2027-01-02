@@ -30,12 +30,14 @@ from photo_darkroom_manager.core.application.overview import Overview
 from photo_darkroom_manager.core.application.publishing import Publishing
 from photo_darkroom_manager.core.application.renaming import Renaming
 from photo_darkroom_manager.core.application.setting_up import SettingUp
+from photo_darkroom_manager.core.application.showroom_and_archive import (
+    ShowroomAndArchive,
+)
 from photo_darkroom_manager.core.application.starting_batch import (
     KnownDevices,
     StartingBatch,
 )
 from photo_darkroom_manager.core.application.tidying import Tidying
-from photo_darkroom_manager.core.application.whereabouts import Whereabouts
 from photo_darkroom_manager.core.domain.archive import Archive
 from photo_darkroom_manager.core.domain.changes import (
     AddDevices,
@@ -72,7 +74,7 @@ class Services:
 
     overview: Overview
     opening: Opening
-    whereabouts: Whereabouts
+    showroom_and_archive: ShowroomAndArchive
     known_devices: Callable[[], KnownDevices]
     planner: Planner
     """Plans a change with the use case for it."""
@@ -120,7 +122,7 @@ def build_services(
             showroom,
             archive,
         ),
-        whereabouts=Whereabouts(darkroom, showroom, archive),
+        showroom_and_archive=ShowroomAndArchive(darkroom, showroom, archive),
         known_devices=starting_batch.known_devices,
         planner=_planner(
             Tidying(darkroom, recipe, transfer, run_log),

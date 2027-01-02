@@ -131,7 +131,7 @@ def view_data(
         "untidy_here": view.untidy_here,
         "untidy_total": view.untidy_total,
         "actions": sorted(actions(view)),
-        "child_count": len(view.children),
+        "child_count": view.child_count,
     }
     if depth > 0:
         data["children"] = [view_data(c, actions, depth - 1) for c in view.children]
@@ -166,13 +166,13 @@ def _tree_lines(view: FolderView, depth: int, indent: int, out: list[str]) -> No
     out.append(
         f"{pad}{view.name}  [{view.kind.value}]  {_counts_text(view.total)}{mark}"
     )
-    if not view.children:
+    if not view.child_count:
         return
     if depth > 0:
         for child in view.children:
             _tree_lines(child, depth - 1, indent + 1, out)
     else:
-        out.append(f"{pad}  … {len(view.children)} more below")
+        out.append(f"{pad}  … {view.child_count} more below")
 
 
 # ---------------------------------------------------------------------------

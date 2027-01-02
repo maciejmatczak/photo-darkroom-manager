@@ -1,8 +1,9 @@
 """The folder view: the darkroom tree as a client shows it, and its sums.
 
-Owns what each kind of folder allows (``FolderKind.allows``), and how
-counts of what folders hold, the untidy and those waiting to be published too,
-add up the tree.
+Owns what each kind of folder allows (``FolderKind.allows``), how counts of
+what folders hold, the untidy and those waiting to be published too, add up
+the tree, and what a view says of a folder's album and archive folder
+(``AreaFolder``).
 
 Promises: a view is immutable; its ``total`` is always its own counts plus
 its children's totals, and ``untidy_total`` its own ``untidy_here`` plus
@@ -18,12 +19,12 @@ nothing to its parent. Nothing here reads the disk.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, StrEnum
 
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 
-__all__ = ["Action", "Counts", "FolderKind", "FolderView"]
+__all__ = ["Action", "AreaFolder", "Counts", "FolderKind", "FolderView"]
 
 
 class Action(StrEnum):
@@ -115,6 +116,21 @@ class Counts:
 
 
 @dataclass(frozen=True)
+class AreaFolder:
+    """Whether something of the darkroom has a folder in the showroom or the
+    archive.
+
+    Args:
+        there: Whether the folder is there; ``None`` when that is not known.
+        problem: Why it is not known, in words for the user; ``None`` when it
+            was not looked at yet.
+    """
+
+    there: bool | None = None
+    problem: str | None = None
+
+
+@dataclass(frozen=True)
 class FolderView:
     """One folder of the tree, with everything below it.
 
@@ -134,6 +150,11 @@ class FolderView:
         to_publish: Files waiting to be published, in it and below.
         children: The folders directly in it, by name; a project folder's are
             not told apart.
+        child_count: How many folders are directly in it, also when ``cut``
+            left them out.
+        album: Of a batch, its album in the showroom; else ``None``.
+        archive_folder: Of a batch or a device's folder, its folder in the
+            archive; else ``None``. Only the known darkroom tells either.
     """
 
     path: DarkroomPath
@@ -144,6 +165,9 @@ class FolderView:
     untidy_total: int
     to_publish: int
     children: tuple[FolderView, ...] = ()
+    child_count: int = 0
+    album: AreaFolder | None = None
+    archive_folder: AreaFolder | None = None
 
     @classmethod
     def of(
@@ -167,13 +191,28 @@ class FolderView:
         else:
             to_publish = sum(c.to_publish for c in children)
         return cls(
-            path, kind, here, total, untidy_here, untidy_total, to_publish, children
+            path,
+            kind,
+            here,
+            total,
+            untidy_here,
+            untidy_total,
+            to_publish,
+            children,
+            len(children),
         )
 
     @property
     def name(self) -> str:
         """The folder's own name; empty for the darkroom itself."""
         return self.path.name
+
+    def cut(self, depth: int) -> FolderView:
+        """This folder with *depth* levels below it and no more; 0: the folder
+        alone. Its numbers stay, also those of what is left out."""
+        if depth <= 0:
+            return replace(self, children=())
+        return replace(self, children=tuple(c.cut(depth - 1) for c in self.children))
 
     def replaced(self, part: FolderView) -> FolderView:
         """This tree with *part* swapped in at its path, sums worked out again.

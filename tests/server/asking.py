@@ -8,6 +8,77 @@ from http.client import HTTPConnection
 from urllib.parse import urlsplit
 
 
+def save_settings(client, texts):
+    return client.get(
+        "/api/settings",
+        {"Content-Type": "application/json"},
+        method="PUT",
+        body=json.dumps(texts).encode(),
+    )
+
+
+def get_tree(client, query: str = ""):
+    return client.get(f"/api/darkroom/tree{query}")
+
+
+def refresh(client, path: str = ""):
+    return client.post("/api/darkroom/refresh", {"path": path})
+
+
+def wait_for(client, met: Callable[[dict], bool]) -> dict:
+    """What the server knows of the darkroom once *met* says so."""
+    events = Events(client)
+    try:
+        while True:
+            answer = get_tree(client)
+            assert answer.status == 200, answer.text
+            if met(known := answer.json()):
+                return known
+            events.until(lambda event: event["changed"] == "darkroom")
+    finally:
+        events.close()
+
+
+def kept_tree(client) -> dict:
+    """The tree the server knows, once no reading is left; none is asked for
+    unless nothing is known."""
+    known = wait_for(client, lambda known: not known["reading"])
+    assert known["tree"] is not None, known["problem"]
+    return known["tree"]
+
+
+def read_tree(client) -> dict:
+    """Have everything read again, and return the tree once it is."""
+    assert refresh(client).status == 202
+    return kept_tree(client)
+
+
+def numbers(tree: dict) -> dict:
+    """*tree* without what is said of albums and archive folders, which is
+    found out in its own time."""
+    said = ("album", "archive_folder")
+    rest = {key: value for key, value in tree.items() if key not in said}
+    return rest | {"children": [numbers(child) for child in tree["children"]]}
+
+
+def batches(tree: dict) -> list[dict]:
+    return [
+        folder
+        for year in tree["children"]
+        for folder in year["children"]
+        if folder["kind"] == "batch"
+    ]
+
+
+def looked(known: dict) -> bool:
+    """Read, and every batch's album and archive folder found out."""
+    return not known["reading"] and all(
+        batch[area] != {"there": None, "problem": None}
+        for batch in batches(known["tree"] or {"children": []})
+        for area in ("album", "archive_folder")
+    )
+
+
 def tidy(path: str) -> dict:
     return {"kind": "tidy", "path": path}
 

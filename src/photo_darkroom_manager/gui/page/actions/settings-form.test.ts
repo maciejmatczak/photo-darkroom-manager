@@ -50,6 +50,7 @@ const reply = (more: Partial<SettingsFormReply> = {}): SettingsFormReply => ({
   file: "/config/config.yaml",
   unreadable: null,
   can_choose_folder: true,
+  setup: { ready: true, problems: {}, warnings: {} },
   ...more,
 });
 

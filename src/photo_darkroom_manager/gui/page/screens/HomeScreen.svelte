@@ -1,13 +1,13 @@
 <!--
-  Home: reads the settings' state and the darkroom, and shows the tree or one
-  batch, or the settings: asked for, or first when they are not ready. A refresh keeps the old tree until the
-  new one is there, and when reading fails. What the showroom and archive hold
-  is asked beside it, so the darkroom never waits for them. The tree and the
-  batch stay as they are, hidden, while another screen is shown. Whether
-  another program is changing files is asked at reading and when the window
-  gets the focus, never in a loop. After settings are saved everything is read
-  again, and with another darkroom nothing of the old one is kept. The
-  server's news say what else to read again.
+  Home: asks how the app is set up and shows the tree or one batch, or the
+  settings: asked for, or first when they are not ready. The darkroom is what
+  the server knows of it (`shown-darkroom`): the server's news say when to
+  take it again, and Refresh has everything, or the one batch on show, read
+  again. The tree and the batch stay as they are, hidden, while another screen
+  is shown. Whether another program is changing files is asked at reading and
+  when the window gets the focus, never in a loop. After settings are saved
+  everything is read again, and with another darkroom nothing of the old one is
+  kept.
 -->
 <script lang="ts">
   import { RotateCw } from "@lucide/svelte";
@@ -28,8 +28,8 @@
   import { SettingsForm } from "$actions/settings-form.svelte";
   import { savedLine } from "$actions/settings-words";
   import { Session } from "$actions/session.svelte";
+  import { ShownDarkroom } from "$actions/shown-darkroom.svelte";
   import { tidy } from "$actions/tidy";
-  import { treeNews } from "$actions/tree-news";
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Notice } from "$blocks/notice";
@@ -41,7 +41,6 @@
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
   import type {
-    FolderWithActions,
     KnownDevices,
     SaveSettingsReply,
     SetupState,
@@ -49,18 +48,14 @@
   import { besides, foldersDownTo } from "$tree/batch-page";
   import { devicesToView, joinedWith } from "$tree/device-view";
   import { batchesOf } from "$tree/folders";
-  import {
-    isIn,
-    knownWhereabouts,
-    LOOKING,
-    type Whereabouts,
-  } from "$tree/whereabouts";
+  import { isIn } from "$tree/showroom-and-archive";
 
   let setup = $state.raw<SetupState>();
-  let darkroom = $state.raw<FolderWithActions>();
-  let whereabouts = $state.raw<Whereabouts>(LOOKING);
-  let reading = $state(false);
-  let problem = $state("");
+  const shown = new ShownDarkroom(api);
+  const darkroom = $derived(shown.tree);
+  /** How the app is set up is being asked, and what goes with it. */
+  let asking = $state(false);
+  const reading = $derived(asking || shown.reading);
 
   let known = $state.raw<KnownDevices>({ names: [], main: null });
   /** The device chosen above the tree; `undefined`: none was, yet. */
@@ -96,11 +91,10 @@
     api,
     {
       runEnded: (run) => {
-        readTree(api.readKeptDarkroom, () => leaveIfGone(run.path));
-        lookOutside();
+        shown.take(() => leaveIfGone(run.path));
         session.checkOtherRun();
       },
-      otherRunEnded: () => read(),
+      otherRunEnded: () => read({ fresh: "" }),
     },
     sessionStorage,
   );
@@ -144,14 +138,14 @@
     // The tree is out of date, or another program is at work.
     changedOutside: () => {
       session.checkOtherRun();
-      readTree(api.readDarkroom);
+      shown.refresh();
     },
   };
 
   /** *batch*: the one to add devices to; none: a new batch. */
   async function openNewBatch(batch?: string) {
     const asked = ++latestNaming;
-    const { names, main } = await api.readKnownDevices();
+    const { names, main } = await api.readDevices();
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
@@ -172,14 +166,15 @@
     try {
       await openNewBatch();
     } catch (error) {
-      problem = words(error);
+      shown.problem = words(error);
     }
   }
 
   async function openRename(path: string) {
     const asked = ++latestNaming;
-    const elsewhere = (["showroom", "archive"] as const).filter((area) =>
-      isIn(whereabouts, path, area),
+    const batch = darkroom && foldersDownTo(darkroom, path).at(-1);
+    const elsewhere = (["showroom", "archive"] as const).filter(
+      (area) => batch && isIn(batch, area),
     );
     const { form, fields } = await loadRename(path, jobs, elsewhere);
     // Another dialog or another screen was opened meanwhile.
@@ -204,11 +199,10 @@
     session.notice = "";
     const onItsPage = from !== null && batchPath === from;
     if (from) tree?.moved(from, path);
-    await readTree(api.readKeptDarkroom, () => {
+    await shown.take(() => {
       if (onItsPage) batchPath = path;
     });
     if (onItsPage) batchPath = path;
-    lookOutside();
     made = line(nameOf(path));
     await tick();
     if (onItsPage) {
@@ -266,7 +260,7 @@
     try {
       if (!(await loadSettings())) return;
     } catch (error) {
-      problem = words(error);
+      shown.problem = words(error);
       return;
     }
     session.openSettings();
@@ -282,21 +276,16 @@
 
   /** Nothing of the old darkroom stays: not a folder open, not a result. */
   function forgetDarkroom() {
-    news.covered();
-    latestTree += 1;
-    latestLook += 1;
+    shown.forget();
     latestNaming += 1;
     closeNaming();
     session.forget();
     failures.clear();
     started.clear();
-    darkroom = undefined;
-    whereabouts = LOOKING;
     batchPath = null;
     chosenDevice = undefined;
     left = undefined;
     away = undefined;
-    problem = "";
   }
 
   async function settingsSaved(
@@ -311,86 +300,30 @@
       setup = undefined;
     }
     made = savedLine(warnings, reply.kept_copy);
-    // The buttons and the other areas may have changed with the same darkroom.
-    whereabouts = LOOKING;
-    await read(true);
+    await read({ anew: true, fresh: "" });
   }
-
-  let latestLook = 0;
-  let looking: AbortController | undefined;
-
-  async function lookOutside() {
-    const look = ++latestLook;
-    // Waiting for an answer nobody wants would hold up the next requests.
-    looking?.abort();
-    looking = new AbortController();
-    let found: Whereabouts;
-    try {
-      found = knownWhereabouts(await api.readWhereabouts(looking.signal));
-    } catch (error) {
-      found = { state: "failed", reason: words(error) };
-    }
-    // A slow answer must not replace a newer one.
-    if (look === latestLook) whereabouts = found;
-  }
-
-  let latestTree = 0;
-
-  /**
-   * Takes in a tree; a slow answer must not replace a newer one. *then* runs
-   * before the new tree is drawn.
-   */
-  async function readTree(
-    request: () => Promise<FolderWithActions>,
-    then: () => void = () => {},
-  ) {
-    news.covered();
-    const asked = ++latestTree;
-    try {
-      const found = await request();
-      if (asked === latestTree) {
-        darkroom = found;
-        then();
-      }
-      problem = "";
-    } catch (error) {
-      problem = words(error);
-    }
-  }
-
-  const news = treeNews(() => {
-    if (!darkroom) return;
-    readTree(api.readKeptDarkroom);
-    lookOutside();
-  });
 
   let latestRead = 0;
 
   /**
-   * *anew*: after a save or news, even while an older reading goes on.
-   * *tree*: how to read the darkroom; `null`: it is not read.
+   * Ask how the app is set up, and take the darkroom: with *fresh*, once the
+   * folder at it ("": everything) is read again. *anew*: also while an older
+   * call goes on.
    */
-  async function read(
-    anew = false,
-    tree: (() => Promise<FolderWithActions>) | null = api.readDarkroom,
-  ) {
-    if (reading && !anew) return;
+  async function read({ anew = false, fresh = undefined as string | undefined } = {}) {
+    if (asking && !anew) return;
     const mine = ++latestRead;
-    reading = true;
+    asking = true;
     try {
-      const state = await api.readSetup();
+      const { setup: state } = await api.readSettings();
       if (mine !== latestRead) return;
       if (state.ready) {
-        lookOutside();
         session.checkOtherRun();
-        if (tree) news.covered();
-        const asked = tree ? ++latestTree : latestTree;
-        const [found, named] = await Promise.all([
-          tree?.(),
-          api.readKnownDevices(),
+        const [named] = await Promise.all([
+          api.readDevices(),
+          fresh === undefined ? shown.take() : shown.refresh(fresh),
         ]);
         if (mine === latestRead) known = named;
-        if (found && asked === latestTree) darkroom = found;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
         throw new Error(reasons.join("; ") || "The app is not set up.");
@@ -398,16 +331,15 @@
       if (mine !== latestRead) return;
       const firstScreen = setup && !setup.ready;
       setup = state;
-      problem = "";
       // Set up elsewhere meanwhile: the first screen has done its part. Only
       // that one: settings asked for during a refresh are still to open.
       if (state.ready && firstScreen) closeSettings();
       // The first screen: there is nothing to show before it is filled in.
       if (!state.ready && !darkroom && !settings) await loadSettings();
     } catch (error) {
-      if (mine === latestRead) problem = words(error);
+      if (mine === latestRead) shown.problem = words(error);
     } finally {
-      if (mine === latestRead) reading = false;
+      if (mine === latestRead) asking = false;
     }
   }
   read();
@@ -416,26 +348,34 @@
    * The settings changed, or news was missed: read what is shown again. What
    * is typed at the first set up is not thrown away for it.
    */
-  function readShown(tree: (() => Promise<FolderWithActions>) | null) {
+  function readShown() {
     if (setup && !setup.ready && settings?.changed) return;
-    read(true, tree);
+    read({ anew: true });
     // An open settings screen with nothing typed shows what is stored now.
     if (settings && !settings.changed && !settings.saving) {
-      loadSettings().catch((error) => (problem = words(error)));
+      loadSettings().catch((error) => (shown.problem = words(error)));
     }
   }
+
+  /** There is no darkroom to ask for while the app is not set up. */
+  const isSetUp = () => setup?.ready !== false;
 
   $effect(() =>
     api.followEvents({
       job: (job) => jobs.receive(job),
-      darkroom: news.changed,
-      // A darkroom on show is told of by the news of its own.
-      settings: () => readShown(darkroom ? null : api.readKeptDarkroom),
+      darkroom: () => isSetUp() && shown.changed(),
+      settings: () => readShown(),
       closing: (closing) => session.closingIs(closing),
       connected: (again) => {
         session.reconnected();
         jobs.connected();
-        if (again) readShown(api.readKeptDarkroom);
+        if (again) {
+          shown.reconnected();
+          readShown();
+        } else if (isSetUp()) {
+          // A reading may have ended before the news began.
+          shown.take();
+        }
       },
     }),
   );
@@ -550,11 +490,10 @@
         {device}
         onDevice={(next) => (chosenDevice = next)}
         {reading}
-        {problem}
-        {whereabouts}
+        problem={shown.problem}
         {acting}
         {lock}
-        onRefresh={() => read()}
+        onRefresh={() => read({ fresh: "" })}
         onOpenBatch={openBatch}
         onNewBatch={askForNewBatch}
         onSettings={openSettings}
@@ -567,12 +506,11 @@
         {device}
         bind:whole={wholeBatch}
         {reading}
-        {problem}
-        {whereabouts}
+        problem={shown.problem}
         {acting}
         {lock}
         active={session.view === "home" && !naming}
-        onRefresh={() => read()}
+        onRefresh={() => read({ fresh: batchPath ?? "" })}
         onBack={backToTree}
         onSettings={openSettings}
       />
@@ -587,8 +525,8 @@
     <Notice>Reading the darkroom…</Notice>
   {:else}
     <Notice title="The darkroom could not be read" problem>
-      <p>{problem}</p>
-      <Button variant="outline" onclick={() => read()}>
+      <p>{shown.problem}</p>
+      <Button variant="outline" onclick={() => read({ fresh: "" })}>
         <RotateCw />Try again
       </Button>
     </Notice>

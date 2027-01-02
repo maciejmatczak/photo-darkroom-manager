@@ -2,8 +2,9 @@
 
 Owns what a user can ask the core to do, and how each request goes:
 ``tidying``, ``publishing``, ``archiving``, ``renaming`` and
-``starting_batch`` change the darkroom; ``overview`` and ``opening``
-change nothing on disk; ``setting_up`` reads, checks and stores the
+``starting_batch`` change the darkroom; ``overview``, ``opening`` and
+``showroom_and_archive`` change nothing on disk; ``known_darkroom`` keeps what
+was read; ``setting_up`` reads, checks and stores the
 settings. A use case that changes the darkroom offers ``plan``, which takes a
 change and gives a ``Planned``: the preview, with its fingerprint and whether
 to ask the user first, and the function that carries out exactly that plan.

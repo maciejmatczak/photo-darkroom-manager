@@ -5,7 +5,7 @@ import type { FolderKind, FolderWithActions } from "$server/types";
 
 import type { ShownFolder } from "./device-view";
 import { listed, looseWords } from "./folders";
-import { whyUnknown, type Whereabouts } from "./whereabouts";
+import { whyUnknown } from "./showroom-and-archive";
 
 const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
 
@@ -59,17 +59,10 @@ function tidyLine(batch: FolderWithActions): string {
     : `${untidy} photos and videos are not in PHOTOS or VIDEOS`;
 }
 
-export function showroomLine(
-  batch: ShownFolder,
-  where: Whereabouts,
-): string {
+export function showroomLine(batch: ShownFolder): string {
   const waiting = batch.to_publish;
   const line = waiting ? `${files(waiting)} in PUBLISH` : "Nothing in PUBLISH";
-  const unknown = whyUnknown(
-    where,
-    batch.joined?.batch.path ?? batch.path,
-    "showroom",
-  );
+  const unknown = whyUnknown(batch.joined?.batch ?? batch, "showroom");
   return unknown ? `${line}. ${unknown}` : line;
 }
 
@@ -81,10 +74,7 @@ function whatMoves(batch: ShownFolder): string {
   return `${moves}. ${listed(stay)} ${stay.length > 1 ? "stay" : "stays"}`;
 }
 
-export function archiveLine(
-  batch: ShownFolder,
-  where: Whereabouts,
-): string {
+export function archiveLine(batch: ShownFolder): string {
   const waiting = batch.to_publish;
   const unpublished = `PUBLISH still holds ${files(waiting)}, not published yet`;
   // That other devices stay is said in any case.
@@ -93,6 +83,6 @@ export function archiveLine(
     : batch.joined
       ? `${whatMoves(batch)}. ${unpublished}`
       : unpublished;
-  const unknown = whyUnknown(where, batch.path, "archive");
+  const unknown = whyUnknown(batch, "archive");
   return unknown ? `${line}. ${unknown}` : line;
 }

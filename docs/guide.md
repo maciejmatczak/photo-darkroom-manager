@@ -16,7 +16,9 @@ its devices, and each device also has a row of its own.
   one can be used. A **faded** one has nothing to do; its tooltip says why.
 - The filters show only what is untidy, has something to publish, or is a folder
   the app does not recognise.
-- **Refresh** reads the disk again, after you changed files elsewhere.
+- **Refresh** reads the disk again, after you changed files elsewhere. Above
+  the list it reads everything; on a batch's page, only that batch. You can go
+  on working meanwhile.
 
 ## Start a batch
 

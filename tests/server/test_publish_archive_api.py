@@ -14,13 +14,19 @@ from photo_darkroom_manager.core.adapters import builtin_transfer
 
 from .asking import (
     archive,
+    batches,
     current,
     ended,
+    kept_tree,
+    looked,
+    numbers,
     preview,
     previewed,
     publish,
+    read_tree,
     start,
     start_job,
+    wait_for,
 )
 
 CAMERA = "2026/2026-10 Walk/Camera"
@@ -61,9 +67,14 @@ def clash(camera, roots) -> Path:
 CHANGES = {"publish": publish, "archive": archive}
 
 
+def open_side(client, side: str, name: str):
+    what = {"publish": "file_to_publish", "album": "file_in_album"}[side]
+    return client.post("/api/open", {"path": CAMERA, "what": what, "name": name})
+
+
 def kept_equals_fresh(client) -> bool:
-    kept = client.get("/api/darkroom/kept").json()
-    return kept == client.get("/api/darkroom").json()
+    kept = kept_tree(client)
+    return numbers(kept) == numbers(read_tree(client))
 
 
 def test_a_publish_preview_holds_both_sides_of_a_clash(client, clash, roots):
@@ -82,7 +93,7 @@ def test_a_publish_preview_holds_both_sides_of_a_clash(client, clash, roots):
     [("skip", 1, 0, 1), ("replace", 1, 1, 0)],
 )
 def test_a_publish_run(client, clash, roots, choice, published, replaced, skipped):
-    client.get("/api/darkroom")
+    read_tree(client)
     before = contents(roots)
 
     assert start(client, publish(CAMERA), choice).status == 200
@@ -127,7 +138,7 @@ def test_a_clash_that_changed_refuses_the_job(client, clash, roots):
 
 
 def test_an_archive_run_of_a_whole_device_folder(client, camera, roots):
-    client.get("/api/darkroom")
+    read_tree(client)
     shown = previewed(client, archive(CAMERA))
     assert (shown["files"], shown["from_publish"]) == (3, 2)
     before = contents(roots)
@@ -139,7 +150,7 @@ def test_an_archive_run_of_a_whole_device_folder(client, camera, roots):
     assert not camera.exists()
     assert contents(roots) == before
     assert kept_equals_fresh(client)
-    assert client.get("/api/whereabouts").json() == []  # the batch went with it
+    assert batches(kept_tree(client)) == []  # the batch went with it
 
 
 def test_an_archive_run_with_a_clash_and_a_blocker(client, camera, roots):
@@ -148,7 +159,7 @@ def test_an_archive_run_with_a_clash_and_a_blocker(client, camera, roots):
     shown = previewed(client, archive(CAMERA))
     assert [b["holds_back"] for b in shown["blockers"]] == [1]
     assert len(shown["clashes"]) == 1
-    client.get("/api/darkroom")
+    read_tree(client)
     before = contents(roots)
 
     start(client, archive(CAMERA), "skip")
@@ -157,12 +168,12 @@ def test_an_archive_run_with_a_clash_and_a_blocker(client, camera, roots):
     assert (report["archived"], report["skipped"]) == (1, 2)
     assert contents(roots) == before
     assert kept_equals_fresh(client)
-    (found,) = client.get("/api/whereabouts").json()
+    (found,) = batches(wait_for(client, looked)["tree"])
     assert found["archive_folder"]["there"] is True
 
 
 def test_a_folder_of_a_batch_archived_alone(client, camera, roots):
-    client.get("/api/darkroom")
+    read_tree(client)
     before = contents(roots)
 
     start(client, archive(f"{CAMERA}/PHOTOS"))
@@ -209,7 +220,7 @@ def test_an_area_that_goes_away_during_a_run(
         return move(*args)
 
     monkeypatch.setattr(builtin_transfer, "_make", the_area_goes_after_one_file)
-    client.get("/api/darkroom")
+    read_tree(client)
     darkroom_before = sorted(f.read_text() for f in camera.rglob("*") if f.is_file())
 
     start(client, CHANGES[action](CAMERA))
@@ -232,7 +243,7 @@ def test_opening_a_side_of_a_clash(client, clash, roots, monkeypatch, side, root
     viewed: list[Path] = []
     monkeypatch.setattr(OsExternalApps, "view_file", lambda _s, p: viewed.append(p))
 
-    answer = client.post(f"/api/open-{side}-file", {"path": CAMERA, "name": "a.jpg"})
+    answer = open_side(client, side, "a.jpg")
 
     assert (answer.status, answer.json()["path"]) == (200, CAMERA)
     (opened,) = viewed
@@ -242,5 +253,5 @@ def test_opening_a_side_of_a_clash(client, clash, roots, monkeypatch, side, root
 @pytest.mark.parametrize("side", ["publish", "album"])
 def test_a_name_that_leaves_the_folder_is_refused(client, clash, side):
     for name in ("../a.jpg", "..", str(clash)):
-        answer = client.post(f"/api/open-{side}-file", {"path": CAMERA, "name": name})
+        answer = open_side(client, side, name)
         assert (answer.status, answer.json()["kind"]) == (409, "NoSuchFile")

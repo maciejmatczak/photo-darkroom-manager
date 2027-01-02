@@ -13,6 +13,7 @@ from photo_darkroom_manager.core import (
     Core,
     DarkroomPath,
     NewBatch,
+    OpenWhat,
     Publish,
     Settings,
     SettingsNotWritten,
@@ -111,8 +112,8 @@ def test_tidying_and_publishing_the_batch_pass_it_by(
     [
         lambda core, path: core.preview(Tidy(path)),
         lambda core, path: core.preview(Publish(path)),
-        lambda core, path: core.opening.for_culling(path),
-        lambda core, path: core.opening.for_editing(path),
+        lambda core, path: core.open(path, OpenWhat.CULL),
+        lambda core, path: core.open(path, OpenWhat.EDIT),
     ],
     ids=["tidy", "publish", "cull", "edit"],
 )

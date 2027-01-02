@@ -165,3 +165,20 @@ def test_files_waiting_to_be_published_add_up_the_tree() -> None:
     assert (batch.to_publish, year.to_publish) == (5, 5)
     again = year.replaced(_of("2026/B/C/PUBLISH", FolderKind.PUBLISH, 10))
     assert again.to_publish == 12
+
+
+def test_a_cut_keeps_the_sums_and_how_many_are_below() -> None:
+    tree = _tree()
+
+    alone = tree.cut(0)
+    one_level = tree.cut(1)
+
+    assert (alone.children, alone.child_count) == ((), 2)
+    assert (alone.total, alone.untidy_total) == (tree.total, tree.untidy_total)
+    assert [c.name for c in one_level.children] == ["C", "PHOTOS"]
+    assert [(c.children, c.child_count) for c in one_level.children] == [
+        ((), 2),
+        ((), 0),
+    ]
+    assert one_level.children[0].total == tree.children[0].total
+    assert tree.cut(9) == tree

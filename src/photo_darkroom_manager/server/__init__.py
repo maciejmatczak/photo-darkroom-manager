@@ -5,7 +5,8 @@
 gives the description the page's types are generated from.
 
 Promises: only a holder of this start's key gets anything from ``/api``
-(``access``). Stopping closes the core, which ends a job between two files,
+(``access``). Starting asks the core to read the darkroom, in the background.
+Stopping closes the core, which ends a job between two files,
 ends the event streams at once, and returns only when the threads have ended.
 
 May import: ``photo_darkroom_manager.core`` (the front door, nothing inside
@@ -116,4 +117,5 @@ def start_server(core: Core, page: Path = BUILT_PAGE) -> RunningServer:
     )
     running = RunningServer(server, listening, access, core, closing, folders)
     running._start_and_wait_until_answering()
+    core.darkroom.refresh()
     return running

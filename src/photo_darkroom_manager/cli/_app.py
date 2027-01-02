@@ -46,6 +46,7 @@ from photo_darkroom_manager.core import (
     NoSuchFolder,
     NotReady,
     OnClash,
+    OpenWhat,
     Outcome,
     PlanChanged,
     Publish,
@@ -453,14 +454,22 @@ def _config_set(ctx: _Context) -> Reply:
 # ---------------------------------------------------------------------------
 
 
+_OPENING = {
+    "open": (OpenWhat.FOLDER, "opened"),
+    "cull": (OpenWhat.CULL, "started culling"),
+    "edit": (OpenWhat.EDIT, "started editing"),
+}
+
+
 def _inspect(ctx: _Context) -> Reply:
     args = ctx.args
     core = ctx.set_up_core()
     actions = core.darkroom.actions()  # refuses settings with problems
     darkroom = ctx.settings().darkroom
     path = default_target(ctx.cwd, darkroom) if args.target is None else ctx.target()
-    view = core.darkroom.read(path)
     depth = max(args.depth, 0)
+    # In text the folder's own children are listed at any depth.
+    view = core.darkroom.read(path).cut(max(depth, 1))
     return Reply(
         EXIT_OK,
         _render.view_data(view, actions, depth),
@@ -470,17 +479,11 @@ def _inspect(ctx: _Context) -> Reply:
 
 def _direct(ctx: _Context) -> Reply:
     command = ctx.args.command
-    opening = ctx.set_up_core().opening
-    path = ctx.target()
-    if command == "open":
-        path = opening.in_file_manager(path)
-        text = f"ok: opened {_render.shown(path)}"
-    elif command == "cull":
-        path = opening.for_culling(path)
-        text = f"ok: started culling {_render.shown(path)}"
-    else:
-        path = opening.for_editing(path)
-        text = f"ok: started editing {_render.shown(path)}"
+    core = ctx.set_up_core()
+    core.darkroom.actions()  # refuses settings with problems, before the target
+    what, done = _OPENING[command]
+    path = core.open(ctx.target(), what)
+    text = f"ok: {done} {_render.shown(path)}"
     data = {
         "kind": "result",
         "action": command,

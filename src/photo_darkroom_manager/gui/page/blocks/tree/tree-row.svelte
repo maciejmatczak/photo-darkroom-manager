@@ -12,7 +12,6 @@
   import { looseWords, whyNotRecognised } from "$tree/folders";
   import type { FolderKind } from "$server/types";
   import type { Row } from "$tree/rows";
-  import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
 
   import { AREA_CELL, TREE_GRID } from "./grid";
@@ -21,7 +20,6 @@
   let {
     row,
     biggestBatch,
-    whereabouts,
     acting,
     lock = "",
     onToggle,
@@ -29,7 +27,6 @@
   }: {
     row: Row;
     biggestBatch: number;
-    whereabouts: Whereabouts;
     acting: Acting;
     /** Why nothing that changes files may start now. */
     lock?: string;
@@ -42,7 +39,7 @@
   const batch = $derived(
     folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined),
   );
-  const buttons = $derived(rowButtons(folder, whereabouts, lock));
+  const buttons = $derived(rowButtons(folder, lock));
 
   const KIND_ICONS: Record<FolderKind, IconName> = {
     darkroom: "folder",

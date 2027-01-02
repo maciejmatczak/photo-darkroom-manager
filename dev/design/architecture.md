@@ -127,8 +127,10 @@ if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
 core.close()
 ```
 
-A client that shows the darkroom or the settings sees that one of them changed
-by its `version`.
+A client that shows the darkroom once reads it with `core.darkroom.read()` and
+waits. One that stays open asks `core.darkroom.known()`, which never waits,
+has it read again with `core.darkroom.refresh()`, and sees by `version` that it
+or the settings changed.
 
 **The one rule for clients:** ask the user when a preview's
 `needs_confirmation` says so, unless the user said yes in advance (a `--yes`
@@ -136,7 +138,7 @@ flag); never decide alone that no question is needed.
 
 A client may type a folder in any letter case: each use case first spells the
 path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
-`core.opening`'s answers carry that spelling. Show those, not the typed one.
+`core.open`'s answers carry that spelling. Show those, not the typed one.
 
 The use cases are listed in [their own documents](README.md#use-cases), and how
 a change is planned and carried out is in

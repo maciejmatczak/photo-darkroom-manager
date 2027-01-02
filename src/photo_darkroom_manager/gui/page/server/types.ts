@@ -30,6 +30,10 @@ export type MediaKind = "photo" | "video";
  * The user's answer to clashes; which a change allows, the change says.
  */
 export type OnClash = "stop" | "skip" | "replace";
+/**
+ * What to open of a folder of the darkroom.
+ */
+export type OpenWhat = "folder" | "cull" | "edit" | "album" | "archive_folder" | "file_to_publish" | "file_in_album";
 export type PreviewReply =
   | TidyPreviewReply
   | PublishPreviewReply
@@ -159,16 +163,6 @@ export interface AreaLook {
   problem: string | null;
   warning: string | null;
 }
-export interface BatchWhereabouts {
-  path: string;
-  album: AreaFolder;
-  archive_folder: AreaFolder;
-  devices: DeviceWhereabouts[];
-}
-export interface DeviceWhereabouts {
-  path: string;
-  archive_folder: AreaFolder;
-}
 export interface TidyChange {
   kind: "tidy";
   path: string;
@@ -194,10 +188,6 @@ export interface ChooseFolderRequest {
 }
 export interface ChosenFolderReply {
   path: string | null;
-}
-export interface ClashFileRequest {
-  path: string;
-  name: string;
 }
 export interface CloseRequest {
   answer: "keep" | "stop";
@@ -315,9 +305,6 @@ export interface SettingsEvent {
 export interface FolderReply {
   path: string;
 }
-export interface FolderRequest {
-  path: string;
-}
 export interface FolderWithActions {
   path: string;
   kind: FolderKind;
@@ -326,6 +313,9 @@ export interface FolderWithActions {
   untidy_here: number;
   untidy_total: number;
   to_publish: number;
+  child_count: number;
+  album: AreaFolder | null;
+  archive_folder: AreaFolder | null;
   children: FolderWithActions[];
   name: string;
   title: string;
@@ -363,6 +353,11 @@ export interface SettingTexts {
 export interface NewBatchPreviewReply {
   kind: "new_batch";
   preview: NewBatchPreviewData;
+}
+export interface OpenRequest {
+  path: string;
+  what: OpenWhat;
+  name: string | null;
 }
 export interface TidyPreviewReply {
   kind: "tidy";
@@ -429,6 +424,9 @@ export interface RenamePreviewData {
   unchanged: boolean;
   fingerprint: string;
 }
+export interface RefreshRequest {
+  path: string;
+}
 export interface RunGoingOnReply {
   action: string;
   since: string;
@@ -451,6 +449,7 @@ export interface SettingsFormReply {
   file: string;
   unreadable: string | null;
   can_choose_folder: boolean;
+  setup: SetupState;
 }
 export interface TextsChecked {
   problems: {
@@ -473,4 +472,10 @@ export interface StartJobRequest {
   change: ChangeRequest;
   fingerprint: string;
   on_clash: OnClash;
+}
+export interface TreeReply {
+  tree: FolderWithActions | null;
+  reading: boolean;
+  problem: string | null;
+  version: number;
 }

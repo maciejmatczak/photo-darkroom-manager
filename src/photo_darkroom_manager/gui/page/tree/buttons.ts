@@ -4,12 +4,7 @@
 import type { Action } from "$server/types";
 
 import type { ShownFolder } from "./device-view";
-import {
-  areaButton,
-  LOOKING,
-  type OutsideArea,
-  type Whereabouts,
-} from "./whereabouts";
+import { areaButton, type OutsideArea } from "./showroom-and-archive";
 
 /** What an action that counts shows about what waits for it. */
 export interface Waiting {
@@ -68,11 +63,7 @@ const photosAndVideos = (count: number) =>
  *
  * *lock* is why nothing that changes files may start now; empty when it may.
  */
-export function rowButtons(
-  folder: ShownFolder,
-  whereabouts: Whereabouts = LOOKING,
-  lock = "",
-): RowButtons {
+export function rowButtons(folder: ShownFolder, lock = ""): RowButtons {
   const batch =
     folder.joined?.batch ?? (folder.kind === "batch" ? folder : undefined);
   const allowed = new Set(folder.actions);
@@ -132,7 +123,7 @@ export function rowButtons(
     count: 0,
     iconOnly: true,
     name: `Open ${what} of ${on.title}`,
-    ...areaButton(whereabouts, on.path, area),
+    ...areaButton(on, area),
   });
 
   const darkroom: Slot[] = [];

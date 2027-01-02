@@ -16,8 +16,11 @@ from .asking import (
     Events,
     current,
     ended,
+    kept_tree,
+    numbers,
     preview,
     previewed,
+    read_tree,
     start,
     start_job,
     tidy,
@@ -142,14 +145,14 @@ def test_a_run_from_start_to_report(client, walk, gate):
 
 
 def test_the_kept_tree_has_the_new_numbers(client, walk):
-    assert client.get("/api/darkroom").json()["untidy_total"] == 3
+    assert read_tree(client)["untidy_total"] == 3
 
     start(client, tidy(WALK))
     ended(client)
 
-    kept = client.get("/api/darkroom/kept").json()
+    kept = kept_tree(client)
     assert kept["untidy_total"] == 0
-    assert kept == client.get("/api/darkroom").json()
+    assert numbers(kept) == numbers(read_tree(client))
 
 
 def test_a_second_start_is_refused_as_busy(client, walk, gate, darkroom_root):
@@ -243,7 +246,7 @@ def test_an_unknown_job_is_a_404(client, walk):
 def test_a_run_that_breaks_says_why_and_the_darkroom_is_read_again(
     client, walk, monkeypatch
 ):
-    client.get("/api/darkroom")
+    read_tree(client)
     move = BuiltinTransfer.run
 
     def broken(*args):
@@ -261,9 +264,9 @@ def test_a_run_that_breaks_says_why_and_the_darkroom_is_read_again(
         "message": "the drive is gone",
         "part": None,
     }
-    kept = client.get("/api/darkroom/kept").json()
+    kept = kept_tree(client)
     assert kept["untidy_total"] == 0
-    assert kept == client.get("/api/darkroom").json()
+    assert numbers(kept) == numbers(read_tree(client))
 
 
 def test_nothing_is_started_while_the_app_closes(client, server, walk):

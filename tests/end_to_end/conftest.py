@@ -106,7 +106,13 @@ def settings(tmp_path: Path, darkroom: Path) -> Settings:
 
 
 @pytest.fixture
-def server(tmp_path: Path, settings: Settings) -> Iterator[RunningServer]:
+def server(
+    tmp_path: Path, settings: Settings, request: pytest.FixtureRequest
+) -> Iterator[RunningServer]:
+    # The server reads the darkroom as it starts: a test's photos come first.
+    for photos in ("camera", "lake", "many"):
+        if photos in request.fixturenames:
+            request.getfixturevalue(photos)
     built = (BUILT_PAGE / "index.html").is_file()
     assert built, "build the page first: npm run build (see dev/README.md)"
     core = open_core(tmp_path / "config")

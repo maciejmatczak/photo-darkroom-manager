@@ -149,7 +149,10 @@ Owner: `application/known_darkroom.py`
 | Knowledge | Kind |
 | --- | --- |
 | The tree is read once, then only what a job changed, or what is asked for | Policy |
+| Whoever asks gets what is known at once; reading and jobs never wait for each other | Rule |
 | Nothing older ever replaces something newer in it | Rule |
+| Which batches are looked for in the showroom and archive, and when | Policy |
+| An answer found under other settings, or for a batch renamed since, is never shown | Rule |
 
 ## Changing files
 

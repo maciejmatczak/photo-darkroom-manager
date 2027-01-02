@@ -5,9 +5,11 @@ changes the page's types (generated from ``describe_api``). The one thing
 added: each folder carries the actions the core allows on it, because the
 page asks and never guesses, and its name, so the page takes no path apart.
 
-A request that opens something names a folder by its darkroom path (its
-id), in the request's body, never as a full path; for a file of a publish
-clash, the batch and the file's name.
+The darkroom is asked for as the core knows it (``GET /api/darkroom/tree``),
+and reading it again is a request of its own, answered at once; one is made
+when the server starts. A request that opens something names a folder by its
+darkroom path (its id), in the request's body, never as a full path, says
+what of it, and for a file of a publish clash the file's name.
 
 A change has no requests of its own: ``/api/previews`` says what it would do
 and ``/api/jobs`` carries it out, answering at once with the job.
@@ -15,11 +17,11 @@ and ``/api/jobs`` carries it out, answering at once with the job.
 changed (``events``). What a change, a preview and a job look like is in
 ``changes``.
 
-All that is remembered is the core's: the server asks it each time. The
-showroom and archive are looked at on request, on a thread of their own, as
-the folder dialog is.
+All that is remembered is the core's: the server asks it each time. Looking
+at a typed folder and the folder dialog have a thread of their own.
 
-Promises: nothing is decided here. A ``Refusal`` from any request becomes a
+Promises: no request waits for a reading of the darkroom or for its showroom
+or archive to answer. Nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, and an
 ``AppFailed`` (the core tried, and a program did not work) a 502 with what
 failed, each in one place; a job that is refused says so in itself. A job that
@@ -37,17 +39,17 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from photo_darkroom_manager.core import (
+    DARKROOM,
     Action,
     AppFailed,
     AreaLook,
-    BatchWhereabouts,
     Core,
     DarkroomPath,
     Fingerprint,
@@ -56,6 +58,7 @@ from photo_darkroom_manager.core import (
     JobsClosed,
     KnownDevices,
     OnClash,
+    OpenWhat,
     Refusal,
     SettingsHaveProblems,
     SettingsNotWritten,
@@ -112,10 +115,30 @@ class AppFailedReply:
 
 
 @dataclass(frozen=True)
-class FolderRequest:
-    """Which folder of the darkroom a request is about: its id."""
+class TreeReply:
+    """The darkroom as known; see the core's ``KnownTree``."""
+
+    tree: FolderWithActions | None
+    reading: bool
+    problem: str | None
+    version: int
+
+
+@dataclass(frozen=True)
+class RefreshRequest:
+    """The folder to read again, with all below it; empty: everything."""
+
+    path: str = ""
+
+
+@dataclass(frozen=True)
+class OpenRequest:
+    """What to open of which folder; *name* is the file, for a side of a
+    publish clash."""
 
     path: str
+    what: OpenWhat
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,14 +157,6 @@ class RunGoingOnReply:
 
 
 @dataclass(frozen=True)
-class ClashFileRequest:
-    """One side of a publish clash: the batch's id and the file's name."""
-
-    path: str
-    name: str
-
-
-@dataclass(frozen=True)
 class StartJobRequest:
     """Carry out *change*, if its plan is still the one previewed, which
     *fingerprint* says; *on_clash* is the user's answer to clashes."""
@@ -153,7 +168,8 @@ class StartJobRequest:
 
 @dataclass(frozen=True)
 class SettingsFormReply:
-    """The settings to fill a form with; see the core's ``SettingsToEdit``."""
+    """The settings to fill a form with (see the core's ``SettingsToEdit``),
+    and whether the app is set up and ready, and why not (``SetupState``)."""
 
     texts: SettingTexts
     checked: TextsChecked
@@ -161,6 +177,7 @@ class SettingsFormReply:
     file: str
     unreadable: str | None
     can_choose_folder: bool
+    setup: SetupState
 
 
 @dataclass(frozen=True)
@@ -246,22 +263,20 @@ def create_api(
         )
         return JSONResponse(asdict(reply), status_code=502)
 
-    @api.get("/api/setup")
-    def read_setup() -> SetupState:
-        return core.settings.state()
+    @api.get("/api/darkroom/tree", responses=_REFUSALS)
+    def read_tree(
+        path: str = "", depth: Annotated[int | None, Query(ge=0)] = None
+    ) -> TreeReply:
+        known = core.darkroom.known(folder_id(path), depth)
+        tree = known.tree
+        if tree is not None:
+            tree = _with_actions(tree, core.darkroom.actions())
+        return TreeReply(tree, known.reading, known.problem, known.version)
 
-    def shown(folder: FolderView) -> FolderWithActions:
-        return _with_actions(folder, core.darkroom.actions())
-
-    @api.get("/api/darkroom", responses=_REFUSALS)
-    def read_darkroom() -> FolderWithActions:
-        """Everything, read again."""
-        return shown(core.darkroom.read())
-
-    @api.get("/api/darkroom/kept", responses=_REFUSALS)
-    def read_kept_darkroom() -> FolderWithActions:
-        """The tree as last read, with what runs changed read again."""
-        return shown(core.darkroom.tree())
+    @api.post("/api/darkroom/refresh", status_code=202)
+    def refresh(request: RefreshRequest) -> None:
+        path = folder_id(request.path) if request.path else DARKROOM
+        core.darkroom.refresh(path)
 
     @api.get("/api/run-going-on", responses=_REFUSALS)
     def read_run_going_on() -> RunGoingOnReply | None:
@@ -322,20 +337,19 @@ def create_api(
             closing.stop_and_close()
         return ClosingReply(closing.state)
 
-    @api.get("/api/new-batch/devices", responses=_REFUSALS)
+    @api.get("/api/devices", responses=_REFUSALS)
     def read_known_devices() -> KnownDevices:
         return core.known_devices()
-
-    @api.get("/api/whereabouts", responses=_REFUSALS)
-    async def read_whereabouts() -> tuple[BatchWhereabouts, ...]:
-        return await waiting(lambda: core.whereabouts.of_batches())
 
     async def waiting[T](work: Callable[[], T]) -> T:
         return await in_a_thread_of_its_own(work, lambda: jobs.closed)
 
     @api.get("/api/settings")
     async def read_settings() -> SettingsFormReply:
-        form = await waiting(core.settings.to_edit)
+        return await waiting(_settings)
+
+    def _settings() -> SettingsFormReply:
+        form = core.settings.to_edit()
         return SettingsFormReply(
             form.texts,
             form.checked,
@@ -343,6 +357,7 @@ def create_api(
             str(form.file),
             form.unreadable,
             folders.can_ask,
+            core.settings.state(),
         )
 
     @api.post("/api/settings/check")
@@ -353,7 +368,7 @@ def create_api(
     async def look_at_area(request: LookRequest) -> AreaLook:
         return await waiting(lambda: core.settings.look(request.area, request.texts))
 
-    @api.post("/api/settings/save", responses=_REFUSALS)
+    @api.put("/api/settings", responses=_REFUSALS)
     async def save_settings(texts: SettingTexts) -> SaveSettingsReply:
         return await waiting(lambda: _save(texts))
 
@@ -380,39 +395,12 @@ def create_api(
         return ChosenFolderReply(await waiting(ask))
 
     @api.post("/api/open", responses=_REPLIES)
-    def open_folder(request: FolderRequest) -> FolderReply:
+    def open_folder(request: OpenRequest) -> FolderReply:
         path = folder_id(request.path)
-        return FolderReply(core.opening.in_file_manager(path))
-
-    @api.post("/api/cull", responses=_REPLIES)
-    def cull_folder(request: FolderRequest) -> FolderReply:
-        path = folder_id(request.path)
-        return FolderReply(core.opening.for_culling(path))
-
-    @api.post("/api/edit", responses=_REPLIES)
-    def edit_folder(request: FolderRequest) -> FolderReply:
-        path = folder_id(request.path)
-        return FolderReply(core.opening.for_editing(path))
-
-    @api.post("/api/open-album", responses=_REPLIES)
-    def open_album(request: FolderRequest) -> FolderReply:
-        path = folder_id(request.path)
-        return FolderReply(core.opening.album_in_file_manager(path))
-
-    @api.post("/api/open-publish-file", responses=_REPLIES)
-    def open_publish_file(request: ClashFileRequest) -> FolderReply:
-        path = folder_id(request.path)
-        return FolderReply(core.opening.file_to_publish(path, request.name))
-
-    @api.post("/api/open-album-file", responses=_REPLIES)
-    def open_album_file(request: ClashFileRequest) -> FolderReply:
-        path = folder_id(request.path)
-        return FolderReply(core.opening.file_in_album(path, request.name))
-
-    @api.post("/api/open-archive-folder", responses=_REPLIES)
-    def open_archive_folder(request: FolderRequest) -> FolderReply:
-        path = folder_id(request.path)
-        return FolderReply(core.opening.archive_folder_in_file_manager(path))
+        try:
+            return FolderReply(core.open(path, request.what, request.name))
+        except ValueError as error:  # a side of a clash without its file's name
+            raise HTTPException(422, str(error)) from None
 
     _serve_page(api, page)
     return api

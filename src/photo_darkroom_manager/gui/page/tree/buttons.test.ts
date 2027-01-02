@@ -83,7 +83,7 @@ test("the totals add up the tree and the folders each filter keeps", () => {
 test("a run elsewhere turns off what changes files, and says why", () => {
   const walk = find("2026/2026-10-12 Walk/Camera")!;
   const why = "Tidy is running";
-  const buttons = rowButtons(walk, undefined, why).darkroom;
+  const buttons = rowButtons(walk, why).darkroom;
 
   const tidy = buttons.find((b) => b?.action === "tidy");
   expect(tidy).toMatchObject({ state: "faded", tooltip: why, count: 12 });

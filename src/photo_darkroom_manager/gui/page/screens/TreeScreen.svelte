@@ -32,7 +32,6 @@
   import { darkroomTotals } from "$tree/folders";
   import { foldersWithContent } from "$tree/open-folders";
   import { isNarrowed, treeRows, type Filter, type Row } from "$tree/rows";
-  import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
   import { movedChoices } from "$tree/open-folders";
 
@@ -43,7 +42,6 @@
     onDevice,
     reading,
     problem,
-    whereabouts,
     acting,
     lock,
     onRefresh,
@@ -59,7 +57,6 @@
     onDevice: (device: string | null) => void;
     reading: boolean;
     problem: string;
-    whereabouts: Whereabouts;
     acting: Acting;
     lock: string;
     onRefresh: () => void;
@@ -249,7 +246,6 @@
       <TreeRow
         {row}
         biggestBatch={totals.biggestBatch}
-        {whereabouts}
         {acting}
         {lock}
         onToggle={toggle}

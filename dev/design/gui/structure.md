@@ -33,12 +33,21 @@ page reads that again. Only a job's event carries the job, as progress comes
 often. The question about closing the window comes the same way.
 
 The server finds what changed in the jobs and in the core's version numbers of
-the settings and of the darkroom. Settings changed outside the app are noticed
-at the next request that needs them.
+the settings and of the darkroom. The darkroom's also grows when a reading
+ends. Settings changed outside the app are noticed at the next request that
+needs them.
 
 Nothing is replayed, so after connecting, and again after losing the server,
 the page reads what it shows. A job's end is told after the kept tree was
-brought up to date, so whoever reads the tree then gets the new one.
+brought up to date, so whoever asks for the tree then gets the new one. What
+the job changed in the showroom and archive may be told later.
+
+## Reading the darkroom
+
+No request waits for a reading or for the showroom and archive: the tree is
+answered as the core knows it, and reading it again is a request of its own.
+The server asks for one as it starts. The page replaces the tree it shows only
+when the version differs, and keeps what is open, searched for and focused.
 
 In the page one module, `actions/jobs.svelte.ts`, holds the jobs. News and
 answers can arrive in either order, and it never goes back to an older state.

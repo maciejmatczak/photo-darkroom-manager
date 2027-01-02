@@ -30,7 +30,6 @@
   import { joinedWith } from "$tree/device-view";
   import { countWords, listed, looseWords } from "$tree/folders";
   import { treeRows, type Row } from "$tree/rows";
-  import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
 
   let {
@@ -40,7 +39,6 @@
     whole = $bindable(),
     reading,
     problem,
-    whereabouts,
     acting,
     lock,
     active,
@@ -56,7 +54,6 @@
     whole: boolean;
     reading: boolean;
     problem: string;
-    whereabouts: Whereabouts;
     acting: Acting;
     lock: string;
     /** False while another screen shows over this one. */
@@ -74,7 +71,7 @@
   const batch = $derived(all && only !== null ? joinedWith(all, only) : all);
   const hidden = $derived(batch ? hiddenOf(batch) : []);
   const hidesSome = $derived(!!hidden.length || (!!all && !!looseWords(all)));
-  const buttons = $derived(batch && rowButtons(batch, whereabouts, lock));
+  const buttons = $derived(batch && rowButtons(batch, lock));
 
   const choices = new SvelteMap<string, boolean>();
   const rows = $derived(
@@ -128,7 +125,10 @@
 />
 
 <AppBar
-  actions={[refreshAction(reading, onRefresh), settingsAction(onSettings)]}
+  actions={[
+    refreshAction(reading, onRefresh, "Read this batch again"),
+    settingsAction(onSettings),
+  ]}
 />
 {#if problem}
   <Notice title="Reading failed" problem>
@@ -213,7 +213,7 @@
       </div>
     {/if}
     <div class="grid grid-cols-[2fr_1fr_1fr] gap-3 max-mid:grid-cols-1">
-      {#each [{ area: "darkroom", line: darkroomLine(batch), slots: darkroomButtons }, { area: "showroom", line: showroomLine(batch, whereabouts), slots: inColumn(buttons?.showroom) }, { area: "archive", line: archiveLine(batch, whereabouts), slots: inColumn(buttons?.archive) }] as const as { area, line, slots } (area)}
+      {#each [{ area: "darkroom", line: darkroomLine(batch), slots: darkroomButtons }, { area: "showroom", line: showroomLine(batch), slots: inColumn(buttons?.showroom) }, { area: "archive", line: archiveLine(batch), slots: inColumn(buttons?.archive) }] as const as { area, line, slots } (area)}
         <Section {area}>
           <p class="mb-3 text-[13px] wrap-anywhere">{line}</p>
           <div class="flex flex-wrap gap-2">
@@ -237,7 +237,6 @@
         <TreeRow
           {row}
           biggestBatch={0}
-          {whereabouts}
           {acting}
           {lock}
           onToggle={toggle}

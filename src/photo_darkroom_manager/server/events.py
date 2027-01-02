@@ -3,7 +3,8 @@
 Owns the messages and when each is sent. A message says what changed, not what
 it is now; only a job's holds the job, as progress is frequent. ``job``: a
 remembered job is new or in another state. ``darkroom`` and ``settings``: the
-core's version of the known darkroom or of the stored settings grew.
+core's version of the known darkroom or of the stored settings grew; the
+darkroom's also when a reading ends.
 ``closing``: the question about closing the window changed.
 
 Promises: nothing is replayed: a listener hears what changes from when it
@@ -11,7 +12,8 @@ starts to listen, and reads the rest itself; only a closing question that is
 still open is said at once, as there is nothing to read it from. Every listener
 hears everything, and of each job at least how it ended. A job is told at most
 ten times a second, in its latest state. ``darkroom`` and ``settings`` never
-come after the end of the job that caused them. A comment is sent every 15 s of
+come after the end of the job that caused them; what its folders have in the
+showroom and archive may be told later. A comment is sent every 15 s of
 quiet. The streams end when the server stops.
 
 May import: ``photo_darkroom_manager.core`` (the front door only), ``changes``,

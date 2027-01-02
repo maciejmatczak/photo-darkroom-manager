@@ -11,8 +11,8 @@ import {
 } from "./batch-page";
 import { rowButtons } from "./buttons";
 import { joinedWith } from "./device-view";
-import { sampleDarkroom } from "./sample-darkroom";
-import { areaButton, knownWhereabouts, LOOKING } from "./whereabouts";
+import { sampleDarkroom, withAreas } from "./sample-darkroom";
+import { areaButton, isIn } from "./showroom-and-archive";
 
 const WALK = "2026/2026-10-12 Walk";
 const yes: AreaFolder = { there: true, problem: null };
@@ -23,44 +23,46 @@ const away: AreaFolder = {
 };
 
 const where = (album: AreaFolder, archive_folder: AreaFolder) =>
-  knownWhereabouts([
-    {
-      path: WALK,
-      album,
-      archive_folder,
-      devices: [{ path: `${WALK}/Camera`, archive_folder }],
-    },
-  ]);
+  withAreas(sampleDarkroom, {
+    [WALK]: { album, archive_folder },
+    [`${WALK}/Camera`]: { archive_folder },
+  });
+
+const walkOf = (darkroom = sampleDarkroom) =>
+  foldersDownTo(darkroom, WALK).at(-1)!;
 
 test("each button follows its own area", () => {
-  const known = where(yes, no);
+  const walk = walkOf(where(yes, no));
 
-  expect(areaButton(known, WALK, "showroom")).toEqual({
+  expect(areaButton(walk, "showroom")).toEqual({
     state: "outline",
     tooltip: "Open album",
   });
-  expect(areaButton(known, WALK, "archive")).toEqual({
+  expect(areaButton(walk, "archive")).toEqual({
     state: "faded",
     tooltip: "Nothing archived yet",
   });
 });
 
 test("not knowing is never said to be none", () => {
-  expect(areaButton(where(away, yes), WALK, "showroom")).toEqual({
+  expect(areaButton(walkOf(where(away, yes)), "showroom")).toEqual({
     state: "faded",
     tooltip: "The showroom is not reachable: N:\\show",
   });
-  expect(areaButton(LOOKING, WALK, "showroom").state).toBe("looking");
-  const failed = { state: "failed", reason: "The app did not answer." } as const;
-  expect(areaButton(failed, WALK, "archive").tooltip).toBe(
-    "The app did not answer.",
+  expect(areaButton(walkOf(), "showroom")).toEqual({
+    state: "looking",
+    tooltip: "Looking for the album…",
+  });
+  expect(areaButton(walkOf(), "archive").tooltip).toBe(
+    "Looking in the archive…",
   );
+  expect(isIn(walkOf(where(away, yes)), "showroom")).toBe(false);
 });
 
 test("a batch's row opens both, a device's its own archive folder", () => {
-  const [, batch, camera] = foldersDownTo(sampleDarkroom, `${WALK}/Camera`);
-  const ofBatch = rowButtons(batch, where(yes, yes));
-  const ofCamera = rowButtons(camera, where(yes, yes));
+  const [, batch, camera] = foldersDownTo(where(yes, yes), `${WALK}/Camera`);
+  const ofBatch = rowButtons(batch);
+  const ofCamera = rowButtons(camera);
   const actions = (slots: (typeof ofBatch)["showroom"]) =>
     slots.map((b) => b?.action);
 
@@ -79,15 +81,21 @@ test("a batch's row opens both, a device's its own archive folder", () => {
 });
 
 test("the batch page's lines say what waits, and what has no device", () => {
-  const walk = foldersDownTo(sampleDarkroom, WALK).at(-1)!;
+  const known = where(no, no);
   const mountains = foldersDownTo(sampleDarkroom, "2026/2026-09 Mountains");
 
-  expect(showroomLine(walk, where(no, no))).toBe("9 files in PUBLISH");
-  expect(archiveLine(walk, where(no, no))).toBe(
+  expect(showroomLine(walkOf(known))).toBe("9 files in PUBLISH");
+  expect(archiveLine(walkOf(known))).toBe(
     "PUBLISH still holds 9 files, not published yet",
   );
   expect(darkroomLine(mountains.at(-1)!)).toBe(
     "Nothing to tidy. 2 photos and videos are in no device's folder",
+  );
+});
+
+test("the lines say why an area is not known", () => {
+  expect(showroomLine(walkOf(where(away, no)))).toBe(
+    "9 files in PUBLISH. The showroom is not reachable: N:\\show",
   );
 });
 
@@ -105,12 +113,10 @@ test("what else is in a device's batch, also once the device is gone", () => {
 });
 
 test("with one device shown, the archive line says what stays", () => {
-  const walk = foldersDownTo(sampleDarkroom, WALK).at(-1)!;
-
-  expect(archiveLine(joinedWith(walk, "Phone")!, LOOKING)).toBe(
+  expect(archiveLine(joinedWith(walkOf(), "Phone")!)).toBe(
     "Moves Phone only. Camera stays",
   );
-  expect(archiveLine(joinedWith(walk, "Camera")!, where(no, no))).toBe(
+  expect(archiveLine(joinedWith(walkOf(where(no, no)), "Camera")!)).toBe(
     "Moves Camera only. Phone stays. " +
       "PUBLISH still holds 9 files, not published yet",
   );
