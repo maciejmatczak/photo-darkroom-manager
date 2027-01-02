@@ -68,6 +68,40 @@ not on the check: R2 forbids only `webview`, `fastapi`, `starlette` and
   down; importing one from the other would tie their changes together.
 - **Type-only imports count**, because they tie modules together all the same.
 
+## Engine or frontend
+
+The core is the engine: everything the app knows and does. A frontend (`cli`,
+`server`, `gui`) only translates: what the user asks into a call, and the answer
+into text, JSON or a screen.
+
+Ask these of each piece of code. One yes puts it in the core:
+
+| # | Question | Example |
+| --- | --- | --- |
+| E1 | Would a second frontend have to do the same to be right? | Storing the devices of a new batch |
+| E2 | Does it decide what a folder, name or count means? | How many files wait to be published |
+| E3 | Does it say what must happen before, after or never together with something else? | Reading again what a run changed |
+| E4 | Does it remember something about the darkroom, the settings or a run? | The tree, a run's progress |
+| E5 | Would it be needed with no window, web or terminal at all? | Following and stopping a run |
+
+It belongs in a frontend only if every answer is no, and it is one of these:
+
+| Frontend | Its own |
+| --- | --- |
+| `server` | Requests, JSON, events, the access key |
+| `gui` | The window and its dialogs, screens, words; what is open, searched for and in which order |
+| `cli` | Arguments, typed targets, text output, exit codes |
+
+- **Two frontends with the same step is a fault**, however small: the step moves
+  into the core.
+- **Remembering and doing are apart.** Use cases remember nothing between calls;
+  what lasts longer has a place of its own in the core.
+- **Needed by one frontend only is no reason** to keep it there. The questions
+  count, not who asks today.
+
+The code does not follow this everywhere yet: the
+[engine plan](../plans/engine.md) lists where, and the way there.
+
 ## The front door
 
 A client imports from `photo_darkroom_manager.core` and nothing deeper:
