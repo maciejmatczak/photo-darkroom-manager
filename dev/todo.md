@@ -50,6 +50,10 @@ plan, when it is done: Git keeps the history.
       `.darkroom-ignore` file in it.
 - [ ] Open the archive folder of a folder inside a batch. The old GUI offered
       it (and one in the showroom); the window does for a batch and a device.
+- [ ] A project folder's row does not say why it has so few buttons; only its
+      icon hints at it. A device missing from `devices` looks like one, so a
+      tooltip should say it: "Not one of your devices, so it is kept as a
+      project folder".
 - [ ] Tidy: a photo in a subfolder of `PHOTOS`, such as `PHOTOS/Day1/`, counts
       as untidy and moves to `PHOTOS/Day1/PHOTOS/`. The first design meant it to
       count as tidy. Which is wanted, and where should a video in there go?
