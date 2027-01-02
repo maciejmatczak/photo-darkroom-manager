@@ -10,7 +10,6 @@ from photo_darkroom_manager.core.application.setting_up import (
     SettingUp,
 )
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
-from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
     Settings,
@@ -21,37 +20,9 @@ from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.settings_store import (
     FILE,
     SettingsUnreadable,
-    StoredTexts,
 )
 
-from .conftest import Areas
-
-
-class FakeStore:
-    """A ``SettingsStore`` in memory."""
-
-    def __init__(self, settings: Settings | None = None) -> None:
-        self.settings = settings
-        self.unreadable: SettingsUnreadable | None = None
-        self.saved: list[Settings] = []
-
-    @property
-    def location(self) -> Path:
-        return Path("config.yaml")
-
-    def read_texts(self) -> StoredTexts | None:
-        if self.unreadable:
-            return StoredTexts(problems=self.unreadable.problems)
-        return None if self.settings is None else StoredTexts()
-
-    def load(self) -> Settings | None:
-        if self.unreadable:
-            raise self.unreadable
-        return self.settings
-
-    def save(self, settings: Settings) -> None:
-        self.saved.append(settings)
-        self.settings = settings
+from .conftest import Areas, FakeStore
 
 
 @pytest.fixture
@@ -163,22 +134,50 @@ def test_an_unavailable_transfer_is_not_stored(
     assert store.saved == []
 
 
-def test_a_new_device_joins_the_named_ones(
-    setting_up: SettingUp, settings: Settings
+def test_the_version_grows_when_a_look_finds_other_settings(
+    store: FakeStore, settings: Settings, tmp_path: Path
 ) -> None:
-    setting_up.store(replace(settings, devices=DeviceNames("Camera")))
-    assert setting_up.add_devices(["Drone"])
-    assert setting_up.current() == replace(
-        settings, devices=DeviceNames("Camera, Drone")
+    told: list[int] = []
+    setting_up = SettingUp(
+        store,
+        RunLock(tmp_path / "data"),
+        when_changed=lambda: told.append(setting_up.version),
     )
-    assert not setting_up.add_devices(["drone"])
+    other = replace(settings, transfer=TransferKind.RCLONE)
+
+    assert setting_up.current() is None
+    assert (setting_up.version, told) == (0, [])  # the first look
+    store.save(settings)  # as another program does
+    assert setting_up.version == 0
+    assert setting_up.state().ready
+    assert (setting_up.version, told) == (1, [0])  # told before it grows
+    setting_up.current()
+    assert setting_up.version == 1
+    store.save(other)
+    setting_up.current()
+    assert setting_up.version == 2
 
 
-@pytest.mark.parametrize("devices", [None, DeviceNames(",")])
-def test_a_first_device_is_never_added_unasked(
-    setting_up: SettingUp, settings: Settings, devices: DeviceNames | None
+def test_the_version_grows_when_the_store_becomes_unreadable_and_back(
+    setting_up: SettingUp, store: FakeStore, settings: Settings
 ) -> None:
-    settings = replace(settings, devices=devices)
+    store.save(settings)
+    setting_up.current()
+    store.unreadable = SettingsUnreadable({FILE: "bad"})
+    for _ in range(2):
+        with pytest.raises(SettingsUnreadable):
+            setting_up.current()
+    assert setting_up.version == 1
+
+    store.unreadable = None
+    setting_up.current()
+
+    assert setting_up.version == 2
+
+
+def test_storing_counts_as_a_change_at_once(
+    setting_up: SettingUp, store: FakeStore, settings: Settings
+) -> None:
     setting_up.store(settings)
-    assert not setting_up.add_devices(["Drone"])
-    assert setting_up.current() == settings
+
+    assert setting_up.version == 1

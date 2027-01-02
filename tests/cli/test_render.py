@@ -1,7 +1,9 @@
 """Tests for the CLI's renderers of previews, reports and folder views."""
 
 import json
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
+from typing import Any, cast
 
 import pytest
 
@@ -25,6 +27,7 @@ from photo_darkroom_manager.core import (
     NameChange,
     NewBatchPreview,
     NewBatchReport,
+    Outcome,
     PublishPreview,
     PublishReport,
     RenamePreview,
@@ -59,6 +62,7 @@ def _archive(files: int = 2, clashes: int = 0, blockers: int = 0) -> ArchivePrev
         ),
         left_alone=(),
         from_publish=0,
+        staying=(),
         fingerprint=FP,
         needs_confirmation=files > 0,
     )
@@ -133,6 +137,7 @@ _PREVIEWS = [
             Path("/show/x"),
             2,
             1,
+            (),
             (),
             (),
             FP,
@@ -219,8 +224,9 @@ def test_an_archive_report_in_text_and_json() -> None:
         failed=(Failure(DarkroomPath(CAMERA / "b.jpg"), "locked"),),
         skipped=2,
         not_reached=3,
-        stopped=None,
+        outcome=Outcome.FAILED,
         left_alone=(),
+        staying=(),
         kept_folders=(),
         log=Path("/logs/x.log"),
         changed=(DarkroomPath(CAMERA.parent),),
@@ -241,8 +247,10 @@ def test_an_archive_report_in_text_and_json() -> None:
 
 
 def test_each_report_speaks_its_own_terms() -> None:
-    tidy = TidyReport(CAMERA, 2, 1, 5, (), 0, 0, None, (), None, ())
-    publish = PublishReport(CAMERA, Path("/show"), 2, 1, (), 0, 0, None, (), None, ())
+    tidy = TidyReport(CAMERA, 2, 1, 5, (), 0, 0, Outcome.DONE, (), None, ())
+    publish = PublishReport(
+        CAMERA, Path("/show"), 2, 1, (), 0, 0, Outcome.DONE, (), None, ()
+    )
     rename = RenameReport(WALK, DarkroomPath(WALK.parent / "x"), ())
     unchanged = RenameReport(WALK, WALK, ())
     created = NewBatchReport(WALK, True, ("Camera",), (), ())
@@ -311,7 +319,7 @@ def test_a_tidy_clash_shows_the_photo_s_files_and_what_is_taken() -> None:
     ],
 )
 def test_a_tidy_report_says_what_was_skipped(skipped: int, line: str) -> None:
-    report = TidyReport(CAMERA, 2, 1, 5, (), skipped, 0, None, (), None, ())
+    report = TidyReport(CAMERA, 2, 1, 5, (), skipped, 0, Outcome.DONE, (), None, ())
     assert line in _render.report_text("ok", report).splitlines()
 
 
@@ -404,3 +412,62 @@ def test_an_unrecognised_folder_has_no_counts() -> None:
     data = _render.view_data(view, _actions, 0)
     assert data["files"] is None and data["total"] is None
     assert "not counted" in _render.view_text(view, _actions, 0)
+
+
+# Folders that cannot be read.
+
+
+def _unread_tree() -> FolderView:
+    known = FolderView.of(CAMERA, FolderKind.DEVICE, Counts(photos=2, files=2))
+    broken = FolderView.of(
+        WALK / "Phone", FolderKind.DEVICE, None, problem="no permission"
+    )
+    return FolderView.of(WALK, FolderKind.BATCH, Counts(), children=(known, broken))
+
+
+def test_what_is_not_known_is_a_question_mark_with_the_reason() -> None:
+    walk = _unread_tree()
+    broken = walk.children[1]
+
+    alone = _render.view_text(broken, lambda view: frozenset(), depth=1)
+    assert "files here: ?  (cannot be read: no permission)" in alone
+    assert "files total: ?" in alone
+
+    text = _render.view_text(walk, lambda view: frozenset(), depth=1)
+    assert f"  not all known: 1\n  {WALK}/Phone cannot be read: no permission" in text
+    assert "Phone  [device]  ?  (cannot be read: no permission)" in text
+    assert "Camera  [device]  2 photos" in text
+
+
+def test_what_is_not_known_is_null_with_the_reason() -> None:
+    data = _render.view_data(_unread_tree(), lambda view: frozenset(), depth=1)
+
+    camera, phone = cast("Any", data["children"])
+    assert data["unread"] == [{"id": f"{WALK}/Phone", "reason": "no permission"}]
+    assert cast("Any", data["total"])["photos"] == 2
+    assert "problem" not in data
+    assert "unread" not in camera
+    assert phone["problem"] == "no permission"
+    unknown = ("files", "total", "untidy_here", "untidy_total", "child_count")
+    assert [phone[key] for key in unknown] == [None] * len(unknown)
+
+
+def test_what_stays_and_who_shares_the_album_are_said_in_one_line() -> None:
+    preview = replace(_archive(), staying=("Phone", "Drone", "Resolve"))
+    said = "Phone, Drone and Resolve stay in the darkroom"
+    assert said in _render.preview_text(preview, None).splitlines()
+    one = replace(preview, staying=("Phone",))
+    assert "Phone stays in the darkroom" in _render.preview_text(one, None)
+    nothing = replace(preview, files=0, needs_confirmation=False)
+    assert "darkroom" not in _render.preview_text(nothing, None)
+
+    published = PublishPreview(
+        CAMERA, ("Camera",), ARCHIVE, 1, 0, (), (), ("Phone", "Drone"), FP, True
+    )
+    assert "The album is shared with Phone, Drone" in _render.preview_text(
+        published, None
+    )
+    report = ArchiveReport(
+        CAMERA, ARCHIVE, 1, (), 0, 0, Outcome.DONE, (), ("Phone",), (), None, ()
+    )
+    assert "Phone stayed in the darkroom" in _render.report_text("ok", report)

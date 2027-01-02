@@ -2,8 +2,8 @@
   One batch: the same counts and buttons as its row, larger, each area with a
   line of text, and its folders as tree rows, the devices' and any other, with
   what is done to each. While the tree shows one device, so does this page: only
-  that device's folder, and what is hidden is named and can be shown. Which folders are open is kept here, apart from the
-  tree's. Back, Escape and the mouse's back button leave it.
+  that device's folder, and what is hidden is named and can be shown. Which
+  folders are open is kept here, apart from the tree's. Back, Escape and the mouse's back button leave it.
 -->
 <script lang="ts">
   import { ArrowLeft, Camera, File, Image, Video } from "@lucide/svelte";
@@ -22,25 +22,28 @@
   import {
     archiveLine,
     darkroomLine,
-    foldersDownTo,
     hiddenOf,
     showroomLine,
   } from "$tree/batch-page";
   import { rowButtons, type RowButton } from "$tree/buttons";
-  import { joinedWith } from "$tree/device-view";
-  import { countWords, listed, looseWords } from "$tree/folders";
+  import {
+    countWords,
+    listed,
+    looseWords,
+    shownName,
+    unreadWords,
+  } from "$tree/folders";
   import { treeRows, type Row } from "$tree/rows";
-  import type { Whereabouts } from "$tree/whereabouts";
   import type { Acting } from "$actions/acting";
 
   let {
-    darkroom,
+    entry,
+    all,
     path,
     device,
     whole = $bindable(),
     reading,
     problem,
-    whereabouts,
     acting,
     lock,
     active,
@@ -48,7 +51,13 @@
     onBack,
     onSettings,
   }: {
-    darkroom: FolderWithActions;
+    /** The batch as the tree has it; `undefined`: the tree has it not. */
+    entry: FolderWithActions | undefined;
+    /**
+     * With a device: the batch of all devices, once asked for and there;
+     * `null`: it is gone.
+     */
+    all: FolderWithActions | null | undefined;
     path: string;
     /** The one that the tree shows; `null`: all. */
     device: string | null;
@@ -56,7 +65,6 @@
     whole: boolean;
     reading: boolean;
     problem: string;
-    whereabouts: Whereabouts;
     acting: Acting;
     lock: string;
     /** False while another screen shows over this one. */
@@ -66,15 +74,21 @@
     onSettings: () => void;
   } = $props();
 
-  const trail = $derived(foldersDownTo(darkroom, path));
-  const all = $derived(
-    trail.at(-1)?.kind === "batch" ? trail.at(-1) : undefined,
+  /** Whether all devices are on show here. */
+  const everything = $derived(device === null || (whole && !!all));
+  const batch = $derived(
+    device !== null && everything ? (all ?? undefined) : entry,
   );
-  const only = $derived(whole ? null : device);
-  const batch = $derived(all && only !== null ? joinedWith(all, only) : all);
+  const only = $derived(everything ? null : device);
   const hidden = $derived(batch ? hiddenOf(batch) : []);
-  const hidesSome = $derived(!!hidden.length || (!!all && !!looseWords(all)));
-  const buttons = $derived(batch && rowButtons(batch, whereabouts, lock));
+  const hidesSome = $derived(
+    !!hidden.length || (!!entry?.batch && !!looseWords(entry.batch)),
+  );
+  const above = $derived(
+    path.slice(0, path.lastIndexOf("/")).replaceAll("/", " / "),
+  );
+  const unread = $derived(batch ? unreadWords(batch) : "");
+  const buttons = $derived(batch && rowButtons(batch, lock));
 
   const choices = new SvelteMap<string, boolean>();
   const rows = $derived(
@@ -128,7 +142,10 @@
 />
 
 <AppBar
-  actions={[refreshAction(reading, onRefresh), settingsAction(onSettings)]}
+  actions={[
+    refreshAction(reading, onRefresh, "Read this batch again"),
+    settingsAction(onSettings),
+  ]}
 />
 {#if problem}
   <Notice title="Reading failed" problem>
@@ -148,31 +165,26 @@
       <ArrowLeft aria-hidden="true" />Darkroom
     </Button>
   </div>
-  {#if all && !batch}
-    <Notice title="{all.name} has no folder of {only}">
+  {#if !batch && device !== null && !whole && all}
+    <Notice title="{all.name} has no folder of {device}">
       <Button variant="outline" onclick={() => (whole = true)}>
         Show all devices
       </Button>
     </Notice>
-  {:else if !batch}
+  {:else if !batch && (device === null || all === null)}
     <Notice title="This batch is no longer there">
       <p>
         <code class="wrap-anywhere">{path}</code> was renamed, moved or removed.
       </p>
       <Button variant="outline" onclick={onBack}>Back to the darkroom</Button>
     </Notice>
-  {:else}
+  {:else if batch}
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div class="min-w-0">
         <h2 class="text-3xl leading-tight font-semibold wrap-anywhere">
-          {batch.name}
+          {shownName(batch)}
         </h2>
-        <p class="text-muted-foreground">
-          {trail
-            .slice(0, -1)
-            .map((folder) => folder.name)
-            .join(" / ")}
-        </p>
+        <p class="text-muted-foreground">{above}</p>
         {#if device !== null}
           <p class="mt-1.5 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1">
             {#if only !== null}
@@ -200,20 +212,31 @@
         </div>
       {/if}
     </div>
-    {#if batch.total && words}
+    {#if batch.total || batch.problem}
       <div class="flex flex-wrap gap-x-8.5 gap-y-3.5">
         <Count
           icon={Image}
-          value={batch.total.photos}
+          value={batch.total?.photos ?? null}
           label="photos"
-          tooltip={words.photos}
+          tooltip={words?.photos}
+          {unread}
         />
-        <Count icon={Video} value={batch.total.videos} label="videos" />
-        <Count icon={File} value={batch.total.other} label="other files" />
+        <Count
+          icon={Video}
+          value={batch.total?.videos ?? null}
+          label="videos"
+          {unread}
+        />
+        <Count
+          icon={File}
+          value={batch.total?.other ?? null}
+          label="other files"
+          {unread}
+        />
       </div>
     {/if}
     <div class="grid grid-cols-[2fr_1fr_1fr] gap-3 max-mid:grid-cols-1">
-      {#each [{ area: "darkroom", line: darkroomLine(batch), slots: darkroomButtons }, { area: "showroom", line: showroomLine(batch, whereabouts), slots: inColumn(buttons?.showroom) }, { area: "archive", line: archiveLine(batch, whereabouts), slots: inColumn(buttons?.archive) }] as const as { area, line, slots } (area)}
+      {#each [{ area: "darkroom", line: darkroomLine(batch), slots: darkroomButtons }, { area: "showroom", line: showroomLine(batch), slots: inColumn(buttons?.showroom) }, { area: "archive", line: archiveLine(batch), slots: inColumn(buttons?.archive) }] as const as { area, line, slots } (area)}
         <Section {area}>
           <p class="mb-3 text-[13px] wrap-anywhere">{line}</p>
           <div class="flex flex-wrap gap-2">
@@ -237,14 +260,13 @@
         <TreeRow
           {row}
           biggestBatch={0}
-          {whereabouts}
           {acting}
           {lock}
           onToggle={toggle}
         />
       {:else}
         <p class="text-muted-foreground">
-          There is no folder here.
+          {batch.problem ? `Not known: ${unread}` : "There is no folder here."}
         </p>
       {/each}
     </div>

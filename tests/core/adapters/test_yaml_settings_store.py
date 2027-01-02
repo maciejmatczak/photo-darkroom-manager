@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -149,3 +150,53 @@ def test_saving_over_a_broken_file_replaces_it(tmp_path: Path, roots: Roots) -> 
     store.file.write_text("- a list\n", encoding="utf-8")
     store.save(_settings(roots))
     assert store.load() == _settings(roots)
+
+
+def test_an_unchanged_file_is_not_parsed_again(
+    tmp_path: Path, roots: Roots, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = YamlSettingsStore(tmp_path)
+    store.save(_settings(roots))
+    parsed: list[str] = []
+    load = yaml.safe_load
+    monkeypatch.setattr(
+        yaml, "safe_load", lambda text: parsed.append(text) or load(text)
+    )
+
+    assert store.load() == store.load() == _settings(roots)
+
+    assert len(parsed) == 1
+
+
+def test_a_change_is_seen_though_size_and_date_are_the_same(
+    tmp_path: Path, roots: Roots
+) -> None:
+    store = YamlSettingsStore(tmp_path)
+    write_config(store.file, roots, devices="Camera")
+    before = store.file.stat()
+    assert store.load() == _settings(roots, devices=DeviceNames("Camera"))
+
+    write_config(store.file, roots, devices="Phone1")
+    os.utime(store.file, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+    after = store.file.stat()
+    assert (after.st_size, after.st_mtime_ns) == (before.st_size, before.st_mtime_ns)
+    assert store.load() == _settings(roots, devices=DeviceNames("Phone1"))
+
+
+def test_a_file_broken_and_mended_is_read_each_time(
+    tmp_path: Path, roots: Roots
+) -> None:
+    store = YamlSettingsStore(tmp_path)
+    write_config(store.file, roots)
+    good = store.file.read_bytes()
+    assert store.load() == _settings(roots)
+    store.file.write_text("darkroom: [")
+    with pytest.raises(SettingsUnreadable):
+        store.load()
+
+    store.file.write_bytes(good)
+
+    assert store.load() == _settings(roots)
+    store.file.unlink()
+    assert store.load() is None

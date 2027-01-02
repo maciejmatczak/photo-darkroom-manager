@@ -2,7 +2,7 @@
 // module of the page that knows what archiving is.
 
 import * as server from "$server/api";
-import type { ArchivePreview, ArchiveRunReply } from "$server/types";
+import type { ArchiveJob, ArchivePreview } from "$server/types";
 
 import { listed } from "$tree/folders";
 
@@ -18,19 +18,15 @@ import {
 } from "./changing";
 import { files, plural } from "./run-words";
 
-/** What is not archived with the folder at a path. */
-export type StaysBehind = (path: string) => string[];
-
 const stayed = (names: string[], stay: [string, string]) =>
   names.length ? `${listed(names)} ${stay[names.length > 1 ? 1 : 0]}` : "";
 
 export function previewWords(
   preview: ArchivePreview,
   name: string,
-  staying: string[] = [],
 ): PreviewWords {
-  const { path, archive_path, already_there, clashes, blockers, left_alone } =
-    preview;
+  const { path, archive_path, already_there, clashes, blockers } = preview;
+  const { left_alone, staying } = preview;
   const moving = preview.files + already_there;
   const clashing = clashes.length;
   const blocked = blockers.reduce((sum, b) => sum + b.holds_back, 0);
@@ -118,10 +114,7 @@ export function previewWords(
 }
 
 /** What an archive run did, in the report's numbers; none is worked out here. */
-export function resultWords(
-  run: ArchiveRunReply,
-  staying: string[] = [],
-): ResultWords {
+export function resultWords(run: ArchiveJob): ResultWords {
   const report = run.report;
   const folder: Open = { action: "open", path: run.path, label: "Open folder" };
   const kept: Open = {
@@ -135,6 +128,7 @@ export function resultWords(
   }
 
   const { archived, failed, skipped, not_reached, kept_folders, path } = report;
+  const { staying } = report;
   const what = archived ? `${files(archived)} archived` : "Nothing was archived";
   const lines = [
     archived ? `${files(archived)} moved into the archive.` : `${what}.`,
@@ -156,7 +150,7 @@ export function resultWords(
   }
   if (not_reached) {
     const count = files(not_reached);
-    const why = report.stopped === "you stopped it" ? ", as you stopped it" : "";
+    const why = report.outcome === "stopped" ? ", as you stopped it" : "";
     lines.push(`${count} not reached${why}. Archive again to finish.`);
     short.push(`${count} not reached`);
   }
@@ -201,27 +195,25 @@ export function resultWords(
   };
 }
 
-/** *staysBehind* is asked when the words are made, so it may change. */
-export const archiving = (staysBehind: StaysBehind): ChangingAction => ({
+export const archive: ChangingAction = {
   key: "archive",
   name: "Archive",
   doing: "Archiving",
   async preview(path, folderName): Promise<Previewed> {
-    const preview = await server.previewArchive(path);
+    const preview = await server.preview<"archive">({ kind: "archive", path });
     return {
       path: preview.path,
-      words: previewWords(preview, folderName, staysBehind(preview.path)),
-      start: (choice) =>
-        server.startArchive({
-          path: preview.path,
-          fingerprint: preview.fingerprint,
-          choice: choice === "skip" ? "skip" : "stop",
-        }),
+      words: previewWords(preview, folderName),
+      start: (choice) => ({
+        change: { kind: "archive", path: preview.path },
+        fingerprint: preview.fingerprint,
+        on_clash: choice === "skip" ? "skip" : "stop",
+      }),
     };
   },
   ends: (run) => ({
     from: { title: run.name, detail: run.path },
     to: { title: "Archive", detail: "its place in the archive" },
   }),
-  result: (run) => resultWords(run as ArchiveRunReply, staysBehind(run.path)),
-});
+  result: (run) => resultWords(run as ArchiveJob),
+};

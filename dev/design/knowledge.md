@@ -53,6 +53,7 @@ Owner: `domain/batch.py`
 | --- | --- |
 | A batch is one event, for all devices: a date and an optional title | Rule |
 | Its name is `YYYY-MM[-DD][ title]`, built and read back in one place | Format |
+| A rename with a blank title removes the title | Policy |
 | A title holds letters of any language, digits, spaces, hyphens and underscores | Policy |
 | A typed title is stored in composed Unicode form, so one title always makes one name | Rule |
 | A device's name must work as a folder's name on every system | Rule |
@@ -69,6 +70,7 @@ Owner: `domain/device_names.py`
 | --- | --- |
 | They are one line of names with commas between them, each there once | Format |
 | The first is the main device | Policy |
+| A new batch with no device named is for the main device (`application/starting_batch.py`) | Policy |
 | A list with a wrong name in it is refused, never partly used | Rule |
 
 Guessing what a wrong list means would turn a device's folder into a project
@@ -80,6 +82,7 @@ folder, or the other way round, and then the wrong things would move.
 | --- | --- | --- |
 | A batch is published to the album `YEAR/ALBUM`, named after the batch | Policy | `domain/showroom.py` |
 | A batch's devices share its album, with no folder per device | Rule | `domain/showroom.py` |
+| What else a device's or project folder's batch holds, said with a plan | Rule | `domain/darkroom.py` |
 | A batch is archived at `YEAR/BATCH`, and the folders in it stay as they are | Rule | `domain/archive.py` |
 
 An album has no device folders so that it can be looked at as one folder. The
@@ -132,12 +135,51 @@ Owner: `domain/folder_view.py`
 | --- | --- |
 | What each kind of folder allows (open, tidy, rename, ...) depends on its kind only, never on its state | Rule |
 | How counts add up the tree; `PUBLISH` adds nothing above itself | Rule |
+| The files waiting to be published are those directly in a `PUBLISH`, added up the tree | Rule |
 | An unrecognised folder can only be opened, and has no counts | Policy |
 | A project folder can only be opened and archived. It is one entry, with the counts of all it holds | Policy |
 | Cull and edit are for a device's folder and below, not for a batch: a program opens one folder of photos | Policy |
 
 Kind, not state: a rule such as "nothing to publish" would need the disk
 watched to stay true.
+
+## One device's view
+
+Owner: `domain/device_view.py`
+
+| Knowledge | Kind |
+| --- | --- |
+| A batch and the device's folder in it are one entry: that folder, carrying the batch | Policy |
+| Nothing of another device and no project folder is in it; sums are of what is | Rule |
+| A batch without the device is hidden; a folder that is not recognised stays, as it may be anyone's | Policy |
+| A batch never read stays, as it may have the device, without tidy, publish and archive | Rule |
+| A device nobody has sees an empty tree with every batch hidden; that is no refusal | Policy |
+| The devices to choose from are the user's, then any other found in a batch | Policy |
+
+## What cannot be read
+
+| Knowledge | Kind | Owner |
+| --- | --- | --- |
+| A folder that cannot be listed is unknown, never empty; one that is gone is gone | Rule | `application/overview.py` |
+| A project folder is unknown when anything in it is | Policy | `application/overview.py` |
+| A file that cannot be looked at is counted by its name | Policy | `application/overview.py` |
+| Sums are of what is known, and name what is not | Rule | `domain/folder_view.py` |
+| What was known of a folder stays, marked, while it cannot be read | Rule | `domain/folder_view.py` |
+| A darkroom that is away or cannot be read fails the reading, and all known stays | Rule | `application/overview.py` |
+| A plan that needs something unreadable is refused | Rule | `domain/unreadable.py` |
+| Tidy instead leaves an unreadable folder alone, and what would go into it | Policy | `domain/tidy_recipe.py` |
+
+## The known darkroom
+
+Owner: `application/known_darkroom.py`
+
+| Knowledge | Kind |
+| --- | --- |
+| The tree is read once, then only what a job changed, or what is asked for | Policy |
+| Whoever asks gets what is known at once; reading and jobs never wait for each other | Rule |
+| Nothing older ever replaces something newer in it | Rule |
+| Which batches are looked for in the showroom and archive, and when | Policy |
+| An answer found under other settings, or for a batch renamed since, is never shown | Rule |
 
 ## Changing files
 
@@ -146,9 +188,12 @@ These are explained in [changing-files.md](changing-files.md).
 | Knowledge | Kind | Owner |
 | --- | --- | --- |
 | Whether the user is asked first | Policy | Each use case, in its preview |
-| The plan agreed to is the plan carried out | Rule | `domain/fingerprint.py`, each use case |
-| Which answers to a clash there are | Policy | `domain/runs.py`, chosen by each use case |
-| Changing runs never overlap | Rule | `domain/runs.py` |
+| The plan agreed to is the plan carried out | Rule | `domain/fingerprint.py`; each use case says what goes in, `application/jobs.py` compares |
+| Which answers to a clash there are, and which change takes which | Policy | `domain/runs.py`, `domain/changes.py` |
+| Changing runs never overlap | Rule | `domain/runs.py`, held by `application/jobs.py` |
+| A run's order, progress, stop and last results | Rule | `application/jobs.py` |
+| Which changes move files one by one, so closing asks first | Policy | `domain/changes.py` |
+| How a run ended; stopped wins over failed | Policy | `domain/runs.py` |
 | A file is never half-written, lost or silently overwritten | Rule | `ports/file_transfer.py`, kept by every adapter |
 | How a file gets to another drive | Technique | `adapters/builtin_transfer.py` |
 | Every file a run touches is recorded | Rule | `ports/run_log.py`, written by use case and transfer |
@@ -160,6 +205,8 @@ These are explained in [changing-files.md](changing-files.md).
 | The three areas are required; the devices and the cull and edit commands are not | Rule | `domain/settings.py` |
 | No area is inside another or the same folder as another | Rule | `domain/settings.py` |
 | The darkroom must be there to start; the showroom and archive only when needed | Rule | `domain/settings.py` |
+| A new device joins `devices` only when they name any | Policy | `domain/settings.py` |
+| The settings that hold are the ones stored now | Rule | `compose/services.py` |
 | Cull and edit are off until their command is set | Rule | `application/overview.py` for what is offered, `application/opening.py` as a guard |
 | A command's tokens are `{folder}` and `{first_image_in_folder}` | Format | `domain/command_template.py` |
 | The first image is the first by name in the folder, else in its `PHOTOS` | Policy | `application/opening.py` |

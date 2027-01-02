@@ -4,8 +4,8 @@
 import * as server from "$server/api";
 import type {
   PublishClash,
+  PublishJob,
   PublishPreview,
-  PublishRunReply,
 } from "$server/types";
 
 import {
@@ -74,10 +74,10 @@ function pair(path: string, clash: PublishClash, open: OpenClash): Pair {
 export function previewWords(
   preview: PublishPreview,
   name: string,
-  sharedWith: string[],
   open: OpenClash,
 ): PreviewWords {
   const { path, showroom_path, already_there, clashes, left_alone } = preview;
+  const { shared_with } = preview;
   const moving = preview.new + already_there;
   const clashing = clashes.length;
   const publish = moving ? `Publish ${files(moving)}` : null;
@@ -92,8 +92,8 @@ export function previewWords(
             "your copies in PUBLISH are removed.",
     );
   }
-  if (sharedWith.length) {
-    notes.push(`The album is shared with ${sharedWith.join(", ")}.`);
+  if (shared_with.length) {
+    notes.push(`The album is shared with ${shared_with.join(", ")}.`);
   }
 
   const one = clashing === 1;
@@ -157,7 +157,7 @@ export function previewWords(
 }
 
 /** What a publish run did, in the report's numbers; none is worked out here. */
-export function resultWords(run: PublishRunReply): ResultWords {
+export function resultWords(run: PublishJob): ResultWords {
   const report = run.report;
   const opens: Open[] = [
     { action: "open_album", path: run.path, label: "Open album" },
@@ -193,7 +193,7 @@ export function resultWords(run: PublishRunReply): ResultWords {
   }
   if (not_reached) {
     const count = files(not_reached);
-    const why = report.stopped === "you stopped it" ? ", as you stopped it" : "";
+    const why = report.outcome === "stopped" ? ", as you stopped it" : "";
     lines.push(`${count} not reached${why}. Publish again to finish.`);
     short.push(`${count} not reached`);
   }
@@ -217,41 +217,29 @@ export function resultWords(run: PublishRunReply): ResultWords {
   };
 }
 
-/**
- * *sharedWith* names the other devices whose batch goes to the same album as
- * the one at a path, as far as that is known now.
- */
-export const publishing = (
-  sharedWith: (path: string) => string[],
-): ChangingAction => ({
+export const publish: ChangingAction = {
   key: "publish",
   name: "Publish",
   doing: "Publishing",
   async preview(path, folderName): Promise<Previewed> {
-    const preview = await server.previewPublish(path);
+    const preview = await server.preview<"publish">({ kind: "publish", path });
     const open: OpenClash = {
       mine: server.openPublishFile,
       album: server.openAlbumFile,
     };
     return {
       path: preview.path,
-      // Worked out when read: which devices share the album may come late.
-      get words() {
-        const others = sharedWith(preview.path);
-        return previewWords(preview, folderName, others, open);
-      },
-      start: (choice) =>
-        server.startPublish({
-          path: preview.path,
-          fingerprint: preview.fingerprint,
-          choice:
-            choice === "replace" || choice === "skip" ? choice : "stop",
-        }),
+        words: previewWords(preview, folderName, open),
+      start: (choice) => ({
+        change: { kind: "publish", path: preview.path },
+        fingerprint: preview.fingerprint,
+        on_clash: choice === "replace" || choice === "skip" ? choice : "stop",
+      }),
     };
   },
   ends: (run) => ({
     from: { title: "PUBLISH", detail: run.path },
     to: { title: "Showroom", detail: "the batch's album" },
   }),
-  result: (run) => resultWords(run as PublishRunReply),
-});
+  result: (run) => resultWords(run as PublishJob),
+};

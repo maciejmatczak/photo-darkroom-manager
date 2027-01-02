@@ -14,7 +14,7 @@ Under `src/photo_darkroom_manager/`:
 | `server/` | The local API between the page and the core |
 | `core/` | The front door, `__init__.py`: all that a frontend may import |
 | `core/compose/` | The composition root, and the app log's setup |
-| `core/application/` | One service per use case (tidying, publishing, ...) |
+| `core/application/` | One service per use case, the known darkroom, the jobs |
 | `core/adapters/` | The ports, each implemented with one technology |
 | `core/ports/` | What the core asks of the outside world, as interfaces |
 | `core/domain/` | The darkroom's rules: layout, names, recipes, settings |
@@ -68,41 +68,69 @@ not on the check: R2 forbids only `webview`, `fastapi`, `starlette` and
   down; importing one from the other would tie their changes together.
 - **Type-only imports count**, because they tie modules together all the same.
 
+## Core or frontend
+
+The core is everything the app knows and does. A frontend (`cli`,
+`server`, `gui`) only translates: what the user asks into a call, and the answer
+into text, JSON or a screen.
+
+Ask these of each piece of code. One yes puts it in the core:
+
+| # | Question | Example |
+| --- | --- | --- |
+| E1 | Would a second frontend have to do the same to be right? | Storing the devices of a new batch |
+| E2 | Does it decide what a folder, name or count means? | How many files wait to be published |
+| E3 | Does it say what must happen before, after or never together with something else? | Reading again what a run changed |
+| E4 | Does it remember something about the darkroom, the settings or a run? | The tree, a run's progress |
+| E5 | Would it be needed with no window, web or terminal at all? | Following and stopping a run |
+
+It belongs in a frontend only if every answer is no, and it is one of these:
+
+| Frontend | Its own |
+| --- | --- |
+| `server` | Requests, JSON, events, the access key |
+| `gui` | The window and its dialogs, screens, words; what is open, searched for and in which order |
+| `cli` | Arguments, typed targets, text output, exit codes |
+
+- **Two frontends with the same step is a fault**, however small: the step moves
+  into the core.
+- **Remembering and doing are apart.** Use cases remember nothing between calls;
+  what lasts longer has a place of its own in the core.
+- **Needed by one frontend only is no reason** to keep it there. The questions
+  count, not who asks today.
+
+The code does not follow this everywhere yet: the
+[plan of one long-lived core](../plans/long-lived-core.md) lists where, and the
+way there.
+
 ## The front door
 
-A client imports from `photo_darkroom_manager.core` and nothing deeper:
+A client imports from `photo_darkroom_manager.core` and nothing deeper. A
+program opens one `Core`, set up or not, and keeps it as long as it runs. It is
+the only way to the use cases, and holds all that is remembered: which settings
+hold now, the darkroom as known, and the jobs.
 
 ```python
-from photo_darkroom_manager.core import (
-    StopOrSkip,
-    build_core,
-    darkroom_path,
-    open_setup,
-)
+from photo_darkroom_manager.core import OnClash, Tidy, darkroom_path, open_core
 
-
-class Watch:  # a RunWatch, written by the client
-    def progress(self, done, total, current):
-        print(f"{done}/{total}")
-
-    def cancelled(self):
-        return False
-
-
-setup = open_setup()
-state = setup.state()
+core = open_core()
+state = core.settings.state()
 if not state.ready:
-    # show state.problems, then setup.store(Settings(...))
+    # show state.problems, then core.settings.store(Settings(...))
     raise SystemExit("not set up")
-core = build_core(setup.current())
 
-path = darkroom_path("2026/2026-10 Walk/Camera")
-preview = core.tidying.prepare(path)
+change = Tidy(darkroom_path("2026/2026-10 Walk/Camera"))
+preview = core.preview(change)
 if not preview.needs_confirmation or input("Tidy? [y/N] ") == "y":
-    report = core.tidying.run(
-        path, preview.fingerprint, StopOrSkip.SKIP, Watch()
-    )
+    job = core.start_job(change, preview.fingerprint, OnClash.SKIP)
+    job = core.jobs.wait(job.id)  # job.report, or job.error
+core.close()
 ```
+
+A client that shows the darkroom once reads it with `core.darkroom.read()` and
+waits. One that stays open asks `core.darkroom.known()`, which never waits,
+has it read again with `core.darkroom.refresh()`, and sees by `version` that it
+or the settings changed.
 
 **The one rule for clients:** ask the user when a preview's
 `needs_confirmation` says so, unless the user said yes in advance (a `--yes`
@@ -110,29 +138,30 @@ flag); never decide alone that no question is needed.
 
 A client may type a folder in any letter case: each use case first spells the
 path as on disk (`Darkroom.spelled_as_on_disk`), and previews, reports and
-`core.opening`'s answers carry that spelling. Show those, not the typed one.
+`core.open`'s answers carry that spelling. Show those, not the typed one.
 
-The services are listed in [the use cases](README.md#use-cases), and how
-`prepare` and `run` work is in [changing-files.md](changing-files.md).
+The use cases are listed in [their own documents](README.md#use-cases), and how
+a change is planned and carried out is in
+[changing-files.md](changing-files.md).
 
 ## Composition root
 
-`core/compose/__init__.py` is the one place that knows every concrete class.
+`core/compose/` is the one place that knows every concrete class.
 
-`core/compose/app_folders.py` alone decides where the settings, logs and data
-folders are when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`,
-else under `.dev/` in a source checkout, else the user's folders.
+- `__init__.py` holds `Core` and `open_core`. Opening builds only what needs no
+  settings, so it works before set up, reads nothing and makes nothing on disk.
+- `services.py` builds the rest for one version of the settings: it refuses
+  settings with problems (`NotReady`), then builds the domain services, the
+  adapters and the application services. Each time one is needed, it asks the
+  store [which settings hold](use-cases/set-up.md#choices-and-why).
+- `app_folders.py` alone decides where the settings, logs and data folders are
+  when a client passes none: under `PHOTO_DARKROOM_MANAGER_HOME`, else under
+  `.dev/` in a source checkout, else the user's folders.
 
-- `open_setup(config_dir=None, data_dir=None)` builds `SettingUp` on
-  `YamlSettingsStore` and the run lock.
-- `build_core(settings, log_dir=None, data_dir=None)` refuses settings with
-  problems (`NotReady`), then builds the domain services, then the adapters,
-  then the application services, and returns them as `Core`.
-
+Which use case plans which change is decided in `services.py` and nowhere else.
 Each service gets only what it needs, never the whole `Settings`, so a test
 builds only that. The three file-moving use cases share one transfer and one
-run log; every changing use case shares one run lock. `Core` holds no state of
-its own: build a new one when the settings change.
+run log.
 
 ## Ports and the filesystem
 
@@ -182,20 +211,22 @@ Paths are under `src/photo_darkroom_manager/`.
 | What counts as a photo, video or sidecar | `core/domain/media.py` only |
 | A darkroom layout rule | `core/domain/darkroom.py` |
 | A new folder kind, or what a kind allows | `core/domain/darkroom.py` (recognising it) and `core/domain/folder_view.py` (`FolderKind.allows`) |
-| A new use case | `core/application/<activity>.py`, with its preview and report; then `Core` and `build_core` in `core/compose/__init__.py`, and the front door |
+| A new change | The value in `core/domain/changes.py`; `core/application/<activity>.py` with `plan`, its preview and report; its case in `core/compose/services.py`; the front door |
+| A new query | `core/application/<name>.py`; then `core/compose/services.py` and `Core`, and the front door |
 | A new setting | `Settings` in `core/domain/settings.py`, with its rule in `Settings.problems()`; pass it in `compose` only to the service that needs it; add its key to `cli/_app.py` |
 | A new outside program or system | A port in `core/ports/` if it can be swapped or needs a test fake; `core/adapters/<technology>_<port>.py`; one line in `compose` |
 | A new OS fact (a name rule) | `core/filesystem/names.py` |
 | A new CLI command | `cli/_app.py`, with its output in `cli/_render.py`, through the front door only |
 | A new GUI screen or building block | `gui/page/screens/`, `gui/page/blocks/` ([structure](gui/structure.md)) |
 | A new request of the GUI | `server/api.py`, then `npm run types` and `gui/page/server/api.ts` |
+| Something only the window can do | `gui/bridge.py` and `gui/page/server/window.ts` |
 | A value a client needs | Export it from `core/__init__.py` |
 
 Tests mirror the folders
 (`tests/core/domain/test_tidy_recipe.py`). Unit tests build a service
-directly with fakes, as `compose` has no hooks for them; a few tests run the
-real `build_core` on temporary folders. A new transfer joins `ADAPTERS`
-in `tests/core/ports/test_file_transfer.py`.
+directly with fakes, as `compose` has no hooks for them; others run the real
+`open_core` on temporary folders. A new transfer joins `ADAPTERS` in
+`tests/core/ports/test_file_transfer.py`.
 
 Each folder's `__init__.py` says what it owns and may import; each module's
 docstring says what it knows and what it promises.

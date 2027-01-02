@@ -14,8 +14,9 @@ import pytest
 from photo_darkroom_manager.core import (
     AppFailed,
     CommandTemplate,
+    Core,
     Settings,
-    open_setup,
+    open_core,
 )
 from photo_darkroom_manager.core.adapters.os_external_apps import OsExternalApps
 from photo_darkroom_manager.server import RunningServer, start_server
@@ -113,7 +114,7 @@ def config_dir(tmp_path: Path) -> Path:
 @pytest.fixture
 def set_up(config_dir: Path, roots) -> None:
     """Store settings for the temporary folders."""
-    open_setup(config_dir).store(
+    open_core(config_dir).settings.store(
         Settings(
             roots.darkroom,
             roots.showroom,
@@ -134,8 +135,14 @@ def page(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def server(config_dir: Path, page: Path) -> Iterator[RunningServer]:
-    running = start_server(open_setup(config_dir), page)
+def core(config_dir: Path) -> Core:
+    """The core that ``server`` serves."""
+    return open_core(config_dir)
+
+
+@pytest.fixture
+def server(core: Core, page: Path) -> Iterator[RunningServer]:
+    running = start_server(core, page)
     yield running
     running.stop()
 

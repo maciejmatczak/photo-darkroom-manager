@@ -11,6 +11,10 @@ They use an installed Edge, Chrome or Chromium, so nothing is downloaded; set
 `DARKROOM_BROWSER` to another Playwright channel. Plain `uv run pytest` leaves
 them out and needs no browser.
 
+What needs a window, closing and the folder dialog, runs there behind
+`stand_in_window.py`: a stand-in for pywebview around the real page, with the
+real bridge and closing question.
+
 ## The real window, unseen
 
 Never open the app's window to check it: it would take the focus of whoever is
@@ -18,7 +22,8 @@ working on the computer. `tests/end_to_end/hidden_window.py` starts it on a
 Windows desktop that is never shown, where it renders as usual, and drives its
 page over the browser engine's debugging connection. Its tests,
 `tests/end_to_end/test_window.py`, open the window, leave a batch with the
-mouse's back button, close it, also during a run, and start it so that it fails.
+mouse's back button, close it, also during a run (answered, and closed twice),
+check what the window gives its page, and start it so that it fails.
 They are skipped off Windows; GitHub's end-to-end job runs them on its Windows.
 There the window is shown (`DARKROOM_SHOW_WINDOW=1`), where nobody is looking:
 GitHub runs everything as administrator, and then WebView2 [does not work on a

@@ -38,6 +38,9 @@ archive work on all its devices, as one run.
   part of the tree is read again, but not between starts.
 - A folder that is not recognised stays in its place, marked, with what is wrong
   and only the open button.
+- **Refresh reads everything again.** It turns until that ended; all stays
+  usable, and what differs appears by itself. A reading that failed is said
+  above what was read before.
 - A project folder has an icon of its own and cannot be opened up in the tree.
 - A batch's row says how many photos and videos lie directly in it, in no
   device's folder.
@@ -48,7 +51,11 @@ archive work on all its devices, as one run.
 
 A button for each device and one for all, above the tree. It starts at the main
 device, or at all when the settings name none. With a device chosen, nothing of
-another device is in the tree, so no click can reach it.
+another device is in the tree, so no click can reach it
+([what the view holds](../knowledge.md#one-devices-view)).
+
+- Changing the device keeps the rows until the new ones are there; the button
+  pulses meanwhile. A chosen device that is gone gives way to all.
 
 - **A batch and the device's folder are one row**, with the batch's name.
   Rename, add device and the album are the batch's; everything else is the
@@ -61,6 +68,17 @@ another device is in the tree, so no click can reach it.
   devices" shows it until you leave the page.
 - **Archive** says which folders of the batch stay in the darkroom.
 
+## A folder that cannot be read
+
+It never shows as empty or as 0.
+
+- Never read, its numbers are dashes. Read before, they stay, with a question
+  mark. So do the numbers above that include it. The tooltip names the folder
+  and why.
+- Tidy and publish stay usable, without a number where none is known: the
+  preview reads the disk and decides.
+- A darkroom folder that is away or cannot be read is a failed reading.
+
 ## One batch
 
 The same information and buttons as its row, larger, with its folders as tree
@@ -68,16 +86,22 @@ rows, to work on one device alone. It says when a `PUBLISH` still holds files.
 Back (the button, Escape or the mouse's back button) returns to the tree as it
 was left.
 
-The buttons for the album and the archive folder are faded, with the reason,
-when the folder is not there or its area cannot be reached. This is asked beside
-reading the darkroom, so a slow drive holds up nothing.
+Refresh here reads this batch only.
+
+The buttons for the album and the archive folder, here and in the tree, are
+faded, with the reason, when the folder is not there or its area cannot be
+reached, and pulse while that is still being found out. A slow drive holds up
+nothing else.
 
 ## Tidy, publish, archive
 
 1. **Preview.** From where to where, how many files, clashes, and files left
    alone with the reason. The main button names the number: "Publish 8 files".
 2. **Run.** The count, the file being moved, one tile per file (a bar when there
-   are too many), and "Stop after this file".
+   are too many), and "Stop after this file". First the files are checked
+   against the preview. A short check only keeps the preview's button busy; a
+   longer one shows this screen with "Checking the files…", no count, and
+   "Stop".
 3. **End.** When every file moved, back to where you started, with a line at the
    bottom and a button for the report. When a file was skipped, failed or not
    reached, the result opens instead.
@@ -95,6 +119,11 @@ One choice covers all clashes.
   the device it is in.
 - **Archive** also lists what blocks it. It warns above the main button when
   files in `PUBLISH` would go to the archive.
+
+**A run stopped while checking** changed nothing, so there is no result: you
+are back where you were, and a line at the bottom says so.
+
+**A result you closed** stays closed, also when the window loads again.
 
 **During a run** you can leave its screen. A bar at the bottom shows the
 progress everywhere else. Open, cull and edit still work; whatever changes files

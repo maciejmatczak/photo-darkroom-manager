@@ -1,5 +1,6 @@
 """Opening: handing a folder to the file manager, a cull app or an edit app,
-and a file of a publish clash to the system's viewer.
+and a file of a publish clash to the system's viewer. ``Opening.open`` is the
+one way in, told what for (``OpenWhat``).
 
 The file manager also shows a batch's album in the showroom and its folder
 in the archive; and one file of ``PUBLISH`` or of the album is opened, so
@@ -32,6 +33,7 @@ is not there a ``NoAreaFolder``; no folder is ever made in order to show it.
 
 from __future__ import annotations
 
+from enum import StrEnum
 from pathlib import Path
 
 import structlog
@@ -65,10 +67,26 @@ __all__ = [
     "NoImageFound",
     "NoSuchFile",
     "NotConfigured",
+    "OpenWhat",
     "Opening",
 ]
 
 log = structlog.get_logger(__name__)
+
+
+class OpenWhat(StrEnum):
+    """What to open of a folder of the darkroom."""
+
+    FOLDER = "folder"
+    """The folder itself, in the file manager."""
+    CULL = "cull"
+    EDIT = "edit"
+    ALBUM = "album"
+    ARCHIVE_FOLDER = "archive_folder"
+    FILE_TO_PUBLISH = "file_to_publish"
+    """Our side of a publish clash; it needs the file's name."""
+    FILE_IN_ALBUM = "file_in_album"
+    """The showroom's side of it; it needs the file's name."""
 
 
 class NotConfigured(Refusal):
@@ -143,6 +161,38 @@ class Opening:
     def editing_enabled(self) -> bool:
         """True when a command for editing is set."""
         return self.edit_command is not None
+
+    def open(
+        self, path: DarkroomPath, what: OpenWhat, name: str | None = None
+    ) -> DarkroomPath:
+        """Open *what* of the folder at *path*, and return its path as on disk.
+
+        Args:
+            path: The folder; for a file of a clash, its device folder or batch.
+            what: Which program, and which of the folder's places.
+            name: The file, for a side of a publish clash.
+
+        Raises:
+            ValueError: A side of a clash was asked for without a *name*.
+            Refusal, AppFailed: As the method for *what*.
+        """
+        match what:
+            case OpenWhat.FOLDER:
+                return self.in_file_manager(path)
+            case OpenWhat.CULL:
+                return self.for_culling(path)
+            case OpenWhat.EDIT:
+                return self.for_editing(path)
+            case OpenWhat.ALBUM:
+                return self.album_in_file_manager(path)
+            case OpenWhat.ARCHIVE_FOLDER:
+                return self.archive_folder_in_file_manager(path)
+            case OpenWhat.FILE_TO_PUBLISH | OpenWhat.FILE_IN_ALBUM:
+                if name is None:
+                    raise ValueError(f"no file name was given for {what}")
+                if what is OpenWhat.FILE_TO_PUBLISH:
+                    return self.file_to_publish(path, name)
+                return self.file_in_album(path, name)
 
     def in_file_manager(self, path: DarkroomPath) -> DarkroomPath:
         """Show the folder at *path* in the system's file manager.

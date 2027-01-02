@@ -4,7 +4,12 @@
   free below the content.
 -->
 <script lang="ts">
-  import { CircleCheck, LoaderCircle, TriangleAlert } from "@lucide/svelte";
+  import {
+    CircleCheck,
+    CircleStop,
+    LoaderCircle,
+    TriangleAlert,
+  } from "@lucide/svelte";
   import type { Snippet } from "svelte";
 
   let {
@@ -14,7 +19,7 @@
     children,
     buttons,
   }: {
-    kind: "running" | "done" | "trouble";
+    kind: "running" | "done" | "stopped" | "trouble";
     title: string;
     detail?: string;
     /** The progress, while running. */
@@ -40,6 +45,11 @@
     />
   {:else if kind === "done"}
     <CircleCheck class="text-archive size-5 flex-none" aria-hidden="true" />
+  {:else if kind === "stopped"}
+    <CircleStop
+      class="text-muted-foreground size-5 flex-none"
+      aria-hidden="true"
+    />
   {:else}
     <TriangleAlert class="text-darkroom size-5 flex-none" aria-hidden="true" />
   {/if}

@@ -16,6 +16,7 @@ import pytest
 
 from photo_darkroom_manager.core.domain.darkroom import Darkroom
 from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.settings import Settings
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.file_transfer import (
     RunWatch,
@@ -23,6 +24,10 @@ from photo_darkroom_manager.core.ports.file_transfer import (
     TransferResult,
 )
 from photo_darkroom_manager.core.ports.run_log import RunLogger
+from photo_darkroom_manager.core.ports.settings_store import (
+    SettingsUnreadable,
+    StoredTexts,
+)
 
 
 class FakeTransfer:
@@ -73,6 +78,33 @@ class FakeTransfer:
     def moves(self) -> list[Move]:
         """Every move of every run."""
         return [m for run in self.runs for m in run]
+
+
+class FakeStore:
+    """A ``SettingsStore`` in memory."""
+
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings
+        self.unreadable: SettingsUnreadable | None = None
+        self.saved: list[Settings] = []
+
+    @property
+    def location(self) -> Path:
+        return Path("config.yaml")
+
+    def read_texts(self) -> StoredTexts | None:
+        if self.unreadable:
+            return StoredTexts(problems=self.unreadable.problems)
+        return None if self.settings is None else StoredTexts()
+
+    def load(self) -> Settings | None:
+        if self.unreadable:
+            raise self.unreadable
+        return self.settings
+
+    def save(self, settings: Settings) -> None:
+        self.saved.append(settings)
+        self.settings = settings
 
 
 @dataclass
@@ -133,3 +165,12 @@ def write(path: Path, content: str = "x") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     return path
+
+
+def every_file(areas: Areas) -> dict[Path, bytes | None]:
+    """Every file and folder of all areas, files with their content."""
+    return {
+        path: path.read_bytes() if path.is_file() else None
+        for root in (areas.darkroom, areas.showroom, areas.archive)
+        for path in root.rglob("*")
+    }

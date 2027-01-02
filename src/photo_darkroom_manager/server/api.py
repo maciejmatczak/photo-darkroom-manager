@@ -5,39 +5,30 @@ changes the page's types (generated from ``describe_api``). The one thing
 added: each folder carries the actions the core allows on it, because the
 page asks and never guesses, and its name, so the page takes no path apart.
 
-A request that opens something names a folder by its darkroom path (its
-id), in the request's body, never as a full path; for a file of a publish
-clash, the batch and the file's name.
+The darkroom is asked for as the core knows it (``GET /api/darkroom/tree``),
+all of it or one folder, for all devices or for one, and reading it again is a
+request of its own, answered at once; one is made when the server starts. A
+request that opens something names a folder by its darkroom path (its id), in
+the request's body, never as a full path, says what of it, and for a file of a
+publish clash the file's name.
 
-Each changing action has a request to preview it and one to start it, and its
-own shape of followed run, so that the page's types tell the reports apart by
-``action``.
+A change has no requests of its own: ``/api/previews`` says what it would do
+and ``/api/jobs`` carries it out, answering at once with the job.
+``/api/jobs/...`` says how one is and stops it, and ``/api/events`` says what
+changed (``events``). What a change, a preview and a job look like is in
+``changes``.
 
-Starting and renaming a batch are one step each: their requests answer when it
-is done and the changed folders have been read again. They take a date and a
-title as typed, and the core says which is wrong; a blank title removes the
-title of a batch that is renamed.
+All that is remembered is the core's: the server asks it each time. Looking
+at a typed folder has a thread of its own. Nothing here knows of a window.
 
-A run is started by a request that answers once the core has accepted it;
-from then on ``/api/run`` says how it is, and ``/api/run/events`` sends the
-same as server-sent events: the present state first, then each change, at
-most ten times a second, until the server stops.
-
-Settings are read, checked and saved through the core's ``SettingUp``; the
-showroom and archive are looked at on request, on a thread of their own, as
-the folder dialog is. Saving replaces the core, so the next request reads
-with the new settings; it shares a gate with everything that starts to
-change files, so a save and a run never both go ahead.
-
-Promises: nothing is decided here. A ``Refusal`` from any request becomes a
+Promises: no request waits for a reading of the darkroom or for its showroom
+or archive to answer. Nothing is decided here. A ``Refusal`` from any request becomes a
 409 with its kind (the refusal's class name) and message, and an
 ``AppFailed`` (the core tried, and a program did not work) a 502 with what
-failed, each in one place. A path that is not a darkroom path is a 422,
-before the core is asked. A folder that the system would not create or rename
-is a 409 of the kind ``FolderNotChanged``. Every request under ``/api`` goes
-through
-``Access``. A settings file that cannot be written is a 409 of the kind
-``SettingsNotWritten``.
+failed, each in one place; a job that is refused says so in itself. A job that
+cannot be started as the program ends is a 503. Every request under ``/api``
+goes through ``Access``. A settings file that cannot be written is the
+refusal ``SettingsNotWritten``, also when saving.
 
 May import: ``photo_darkroom_manager.core`` (the front door only), FastAPI,
 pydantic.
@@ -45,64 +36,52 @@ pydantic.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import TypeAdapter
 
 from photo_darkroom_manager.core import (
+    DARKROOM,
     Action,
     AppFailed,
-    ArchivePreview,
-    ArchiveReport,
     AreaLook,
-    BatchDate,
-    BatchWhereabouts,
     Core,
     DarkroomPath,
     Fingerprint,
     FolderView,
-    InvalidName,
+    Job,
+    JobsClosed,
     KnownDevices,
-    NameChange,
-    NamePart,
-    NewBatchPreview,
-    NewBatchReport,
-    PublishPreview,
-    PublishReport,
+    OnClash,
+    OpenWhat,
     Refusal,
-    RenameReport,
-    RunWatch,
     SettingsHaveProblems,
+    SettingsNotWritten,
     SettingTexts,
     SetupState,
-    StopOrSkip,
-    StopSkipOrReplace,
     TextsChecked,
-    TidyPreview,
-    TidyReport,
-    darkroom_path,
-    folder_from_text,
+    open_core,
     title_of,
 )
 from photo_darkroom_manager.server.access import Access
-from photo_darkroom_manager.server.closing import Closing, ClosingState
-from photo_darkroom_manager.server.current_core import CurrentCore
-from photo_darkroom_manager.server.current_run import (
-    CurrentRun,
-    Phase,
-    RunsClosed,
-    RunSnapshot,
+from photo_darkroom_manager.server.changes import (
+    ChangeRequest,
+    ErrorReply,
+    JobReply,
+    PreviewReply,
+    change_of,
+    error_reply,
+    folder_id,
+    job_reply,
+    preview_reply,
 )
-from photo_darkroom_manager.server.current_tree import CurrentTree
-from photo_darkroom_manager.server.folder_chooser import FolderChooser
+from photo_darkroom_manager.server.events import EventMessage, Events
 from photo_darkroom_manager.server.threads import in_a_thread_of_its_own
 
 __all__ = ["create_api", "describe_api"]
@@ -118,18 +97,7 @@ class FolderWithActions(FolderView):
     title: str = ""
     actions: frozenset[Action]
     children: tuple[FolderWithActions, ...] = ()
-
-
-@dataclass(frozen=True)
-class RefusalReply:
-    """The core said no: which refusal, and why.
-
-    ``part`` says which part of a batch's name is wrong, for ``InvalidName``.
-    """
-
-    kind: str
-    message: str
-    part: NamePart | None = None
+    batch: FolderWithActions | None = None
 
 
 @dataclass(frozen=True)
@@ -146,10 +114,33 @@ class AppFailedReply:
 
 
 @dataclass(frozen=True)
-class FolderRequest:
-    """Which folder of the darkroom a request is about: its id."""
+class TreeReply:
+    """The darkroom as known; see the core's ``KnownTree``."""
+
+    tree: FolderWithActions | None
+    reading: bool
+    problem: str | None
+    version: int
+    devices: tuple[str, ...]
+    found: int
+    hidden: int
+
+
+@dataclass(frozen=True)
+class RefreshRequest:
+    """The folder to read again, with all below it; empty: everything."""
+
+    path: str = ""
+
+
+@dataclass(frozen=True)
+class OpenRequest:
+    """What to open of which folder; *name* is the file, for a side of a
+    publish clash."""
 
     path: str
+    what: OpenWhat
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -168,143 +159,26 @@ class RunGoingOnReply:
 
 
 @dataclass(frozen=True)
-class TidyStartRequest:
-    """Start the tidy that was previewed, and agreed to."""
+class StartJobRequest:
+    """Carry out *change*, if its plan is still the one previewed, which
+    *fingerprint* says; *on_clash* is the user's answer to clashes."""
 
-    path: str
+    change: ChangeRequest
     fingerprint: str
-    choice: StopOrSkip
-
-
-@dataclass(frozen=True)
-class PublishStartRequest:
-    """Start the publish that was previewed, and agreed to."""
-
-    path: str
-    fingerprint: str
-    choice: StopSkipOrReplace
-
-
-@dataclass(frozen=True)
-class ArchiveStartRequest:
-    """Start the archiving that was previewed, and agreed to."""
-
-    path: str
-    fingerprint: str
-    choice: StopOrSkip
-
-
-@dataclass(frozen=True)
-class ClashFileRequest:
-    """One side of a publish clash: the batch's id and the file's name."""
-
-    path: str
-    name: str
-
-
-@dataclass(frozen=True)
-class NewBatchRequest:
-    """A batch to start, or to add devices to: what was typed."""
-
-    devices: list[str]
-    date: str
-    title: str
-
-
-@dataclass(frozen=True)
-class NewBatchCreateRequest(NewBatchRequest):
-    """Start the batch that was previewed, and agreed to."""
-
-    fingerprint: str
-
-
-@dataclass(frozen=True)
-class AddDevicesRequest:
-    """Devices to add to the batch at *path*."""
-
-    path: str
-    devices: list[str]
-
-
-@dataclass(frozen=True)
-class AddDevicesRunRequest(AddDevicesRequest):
-    """Add the devices that were previewed, and agreed to."""
-
-    fingerprint: str
-
-
-@dataclass(frozen=True)
-class NewBatchPreviewReply:
-    """Where the batch would be or is, and which devices it would get.
-
-    See the core's ``NewBatchPreview``.
-    """
-
-    path: DarkroomPath
-    new_batch: bool
-    devices: tuple[str, ...]
-    adds: tuple[str, ...]
-    new_devices: tuple[str, ...]
-    joins_settings: tuple[str, ...]
-    fingerprint: Fingerprint
-
-
-@dataclass(frozen=True)
-class NewBatchReply:
-    """The batch that was created, or got devices."""
-
-    path: DarkroomPath
-    new_batch: bool
-    added: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class RenameRequest:
-    """A batch and the date and title typed for it; ``None`` keeps them."""
-
-    path: str
-    date: str | None = None
-    title: str | None = None
-
-
-@dataclass(frozen=True)
-class RenameRunRequest(RenameRequest):
-    """Do the rename that was previewed, and agreed to."""
-
-    fingerprint: str = ""
-
-
-@dataclass(frozen=True)
-class RenamePreviewReply:
-    """The rename asked for, and the batch's name as it reads now."""
-
-    path: DarkroomPath
-    new_path: DarkroomPath
-    devices: tuple[str, ...]
-    date: str
-    title: str | None
-    unchanged: bool
-    fingerprint: Fingerprint
-
-
-@dataclass(frozen=True)
-class RenameReply:
-    """The batch before and after."""
-
-    path: DarkroomPath
-    new_path: DarkroomPath
+    on_clash: OnClash = OnClash.STOP
 
 
 @dataclass(frozen=True)
 class SettingsFormReply:
-    """The settings to fill a form with; see the core's ``SettingsToEdit``."""
+    """The settings to fill a form with (see the core's ``SettingsToEdit``),
+    and whether the app is set up and ready, and why not (``SetupState``)."""
 
     texts: SettingTexts
     checked: TextsChecked
     stored: bool
     file: str
     unreadable: str | None
-    can_choose_folder: bool
+    setup: SetupState
 
 
 @dataclass(frozen=True)
@@ -332,133 +206,23 @@ class SaveSettingsReply:
     kept_copy: str | None = None
 
 
-@dataclass(frozen=True)
-class ChooseFolderRequest:
-    """The text of the folder's field, to start the dialog there."""
-
-    text: str
-
-
-@dataclass(frozen=True)
-class ChosenFolderReply:
-    """The folder picked; ``None`` when none was."""
-
-    path: str | None
-
-
-@dataclass(frozen=True)
-class RunRequest:
-    """Which followed run a request is about."""
-
-    id: str
-
-
-@dataclass(frozen=True)
-class CloseRequest:
-    """The page's answer to closing the window during a run."""
-
-    answer: Literal["keep", "stop"]
-
-
-@dataclass(frozen=True, kw_only=True)
-class _FollowedRun:
-    """The run started from here, as it is now, whatever it does.
-
-    ``current`` is the name of the file being moved. A report comes with
-    ``finished``, ``error`` with ``failed``.
-    """
-
-    id: str
-    path: DarkroomPath
-    name: str
-    phase: Phase
-    done: int
-    total: int
-    current: str | None
-    stopping: bool
-    error: str | None
-
-
-@dataclass(frozen=True, kw_only=True)
-class TidyRunReply(_FollowedRun):
-    action: Literal["tidy"]
-    report: TidyReport | None
-
-
-@dataclass(frozen=True, kw_only=True)
-class PublishRunReply(_FollowedRun):
-    action: Literal["publish"]
-    report: PublishReport | None
-
-
-@dataclass(frozen=True, kw_only=True)
-class ArchiveRunReply(_FollowedRun):
-    action: Literal["archive"]
-    report: ArchiveReport | None
-
-
-RunReply = TidyRunReply | PublishRunReply | ArchiveRunReply
-
-_RUN_REPLIES: dict[str, type[RunReply]] = {
-    "tidy": TidyRunReply,
-    "publish": PublishRunReply,
-    "archive": ArchiveRunReply,
-}
-
-_Report = TidyReport | PublishReport | ArchiveReport
-
-
-@dataclass(frozen=True)
-class RunState:
-    """What there is to say about runs and closing; also each event."""
-
-    run: RunReply | None
-    closing: ClosingState
-
-
-_EVENT = TypeAdapter(RunState)
-_EVENT_EVERY_S = 0.1
-_QUIET_EVENTS_UNTIL_COMMENT = 150
-"""A comment every 15 s, so that a page that is gone is noticed."""
-
 _REPLIES: dict[int | str, dict[str, Any]] = {
-    409: {"model": RefusalReply},
+    409: {"model": ErrorReply},
     502: {"model": AppFailedReply},
 }
+_REFUSALS: dict[int | str, dict[str, Any]] = {409: {"model": ErrorReply}}
 
 
-def create_api(
-    current_core: CurrentCore,
-    runs: CurrentRun,
-    closing: Closing,
-    access: Access,
-    page: Path,
-    folders: FolderChooser,
-) -> FastAPI:
+def create_api(core: Core, access: Access, page: Path) -> FastAPI:
     """The app uvicorn serves: the requests, and the built page at *page*."""
-    tree = CurrentTree(current_core)
+    jobs = core.jobs
+    events = Events(core)
     api = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     api.middleware("http")(access.guard)
 
     @api.exception_handler(Refusal)
     def reply_refusal(request: Request, refusal: Refusal) -> JSONResponse:
-        part = refusal.part if isinstance(refusal, InvalidName) else None
-        reply = RefusalReply(type(refusal).__name__, str(refusal), part)
-        return JSONResponse(asdict(reply), status_code=409)
-
-    @api.exception_handler(_FolderNotChanged)
-    def reply_folder_not_changed(
-        request: Request, failure: _FolderNotChanged
-    ) -> JSONResponse:
-        reply = RefusalReply("FolderNotChanged", str(failure))
-        return JSONResponse(asdict(reply), status_code=409)
-
-    @api.exception_handler(_SettingsNotWritten)
-    def reply_settings_not_written(
-        request: Request, failure: _SettingsNotWritten
-    ) -> JSONResponse:
-        reply = RefusalReply("SettingsNotWritten", str(failure))
-        return JSONResponse(asdict(reply), status_code=409)
+        return JSONResponse(asdict(error_reply(refusal)), status_code=409)
 
     @api.exception_handler(AppFailed)
     def reply_app_failed(request: Request, failure: AppFailed) -> JSONResponse:
@@ -468,376 +232,144 @@ def create_api(
         )
         return JSONResponse(asdict(reply), status_code=502)
 
-    @api.get("/api/setup")
-    def read_setup() -> SetupState:
-        return current_core.setup_state()
+    @api.get("/api/darkroom/tree", responses=_REFUSALS)
+    def read_tree(
+        path: str = "",
+        device: str = "",
+        depth: Annotated[int | None, Query(ge=0)] = None,
+    ) -> TreeReply:
+        known = core.darkroom.known(folder_id(path), device or None, depth)
+        tree = known.tree
+        if tree is not None:
+            tree = _with_actions(tree, core.darkroom.actions())
+        return TreeReply(
+            tree,
+            known.reading,
+            known.problem,
+            known.version,
+            known.devices,
+            known.found,
+            known.hidden,
+        )
 
-    def shown(folder: FolderView) -> FolderWithActions:
-        return _with_actions(folder, current_core.core().overview.actions)
+    @api.post("/api/darkroom/refresh", status_code=202)
+    def refresh(request: RefreshRequest) -> None:
+        path = folder_id(request.path) if request.path else DARKROOM
+        core.darkroom.refresh(path)
 
-    @api.get("/api/darkroom", responses={409: {"model": RefusalReply}})
-    def read_darkroom() -> FolderWithActions:
-        """Everything, read again."""
-        return shown(tree.read())
-
-    @api.get("/api/darkroom/kept", responses={409: {"model": RefusalReply}})
-    def read_kept_darkroom() -> FolderWithActions:
-        """The tree as last read, with what runs changed read again."""
-        return shown(tree.kept())
-
-    @api.get("/api/run-going-on", responses={409: {"model": RefusalReply}})
+    @api.get("/api/run-going-on", responses=_REFUSALS)
     def read_run_going_on() -> RunGoingOnReply | None:
-        going_on = current_core.setup.run_going_on()
+        going_on = jobs.going_on()
         if going_on is None:
             return None
         return RunGoingOnReply(going_on.action, going_on.since)
 
-    @api.post("/api/tidy/preview", responses={409: {"model": RefusalReply}})
-    def preview_tidy(request: FolderRequest) -> TidyPreview:
-        path = _folder_id(request.path)
-        return current_core.core().tidying.prepare(path)
+    @api.post("/api/previews", responses=_REFUSALS)
+    def preview_change(request: ChangeRequest) -> PreviewReply:
+        change = change_of(request)
+        return preview_reply(change, core.preview(change))
 
-    @api.post("/api/tidy/start", responses={409: {"model": RefusalReply}})
-    def start_tidy(request: TidyStartRequest) -> RunState:
-        path = _folder_id(request.path)
+    @api.post("/api/jobs", responses=_REFUSALS)
+    def start_job(request: StartJobRequest) -> JobReply:
+        change = change_of(request.change)
         agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            tidying = current_core.core().tidying
-            return start(
-                "tidy",
-                path,
-                lambda watch: tidying.run(path, agreed, request.choice, watch),
-            )
-
-    @api.post("/api/publish/preview", responses={409: {"model": RefusalReply}})
-    def preview_publish(request: FolderRequest) -> PublishPreview:
-        path = _folder_id(request.path)
-        return current_core.core().publishing.prepare(path)
-
-    @api.post("/api/publish/start", responses={409: {"model": RefusalReply}})
-    def start_publish(request: PublishStartRequest) -> RunState:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            publishing = current_core.core().publishing
-            return start(
-                "publish",
-                path,
-                lambda watch: publishing.run(path, agreed, request.choice, watch),
-            )
-
-    @api.post("/api/archive/preview", responses={409: {"model": RefusalReply}})
-    def preview_archive(request: FolderRequest) -> ArchivePreview:
-        path = _folder_id(request.path)
-        return current_core.core().archiving.prepare(path)
-
-    @api.post("/api/archive/start", responses={409: {"model": RefusalReply}})
-    def start_archive(request: ArchiveStartRequest) -> RunState:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            archiving = current_core.core().archiving
-            return start(
-                "archive",
-                path,
-                lambda watch: archiving.run(path, agreed, request.choice, watch),
-            )
-
-    @api.get("/api/new-batch/devices", responses={409: {"model": RefusalReply}})
-    def read_known_devices() -> KnownDevices:
-        return current_core.core().starting_batch.known_devices()
-
-    @api.post("/api/new-batch/preview", responses={409: {"model": RefusalReply}})
-    def preview_new_batch(request: NewBatchRequest) -> NewBatchPreviewReply:
-        date = BatchDate.parse(request.date)
-        starting = current_core.core().starting_batch
-        preview = starting.prepare(request.devices, date, request.title)
-        return _new_batch_preview(preview)
-
-    @api.post("/api/new-batch/create", responses={409: {"model": RefusalReply}})
-    def create_batch(request: NewBatchCreateRequest) -> NewBatchReply:
-        date = BatchDate.parse(request.date)
-        agreed = Fingerprint(request.fingerprint)
-        return _start_batch(
-            lambda core: core.starting_batch.run(
-                request.devices, date, request.title, agreed
-            )
-        )
-
-    @api.post("/api/add-devices/preview", responses={409: {"model": RefusalReply}})
-    def preview_add_devices(request: AddDevicesRequest) -> NewBatchPreviewReply:
-        path = _folder_id(request.path)
-        starting = current_core.core().starting_batch
-        return _new_batch_preview(starting.prepare_adding(path, request.devices))
-
-    @api.post("/api/add-devices/run", responses={409: {"model": RefusalReply}})
-    def add_devices(request: AddDevicesRunRequest) -> NewBatchReply:
-        path = _folder_id(request.path)
-        agreed = Fingerprint(request.fingerprint)
-        return _start_batch(
-            lambda core: core.starting_batch.run_adding(path, request.devices, agreed)
-        )
-
-    def _start_batch(run: Callable[[Core], NewBatchReport]) -> NewBatchReply:
-        with current_core.changing:
-            core = current_core.core()
-            report = _changing_a_folder(tree, lambda: run(core))
-            if report.joins_settings:
-                _add_devices(report.joins_settings)
-        return NewBatchReply(report.path, report.new_batch, report.added)
-
-    def _add_devices(devices: tuple[str, ...]) -> None:
-        """Store new devices, and have the next request know them."""
         try:
-            changed = current_core.setup.add_devices(devices)
-        except OSError as error:
-            raise _SettingsNotWritten(error.strerror or str(error)) from error
-        settings = current_core.setup.current()
-        if changed and settings is not None:
-            current_core.renew(settings.darkroom)
-
-    @api.post("/api/rename/preview", responses={409: {"model": RefusalReply}})
-    def preview_rename(request: RenameRequest) -> RenamePreviewReply:
-        path = _folder_id(request.path)
-        change = _name_change(request)
-        preview = current_core.core().renaming.prepare(path, change)
-        batch = preview.batch
-        return RenamePreviewReply(
-            preview.path,
-            preview.new_path,
-            preview.devices,
-            str(batch.date),
-            batch.title,
-            preview.unchanged,
-            preview.fingerprint,
-        )
-
-    @api.post("/api/rename/run", responses={409: {"model": RefusalReply}})
-    def rename_batch(request: RenameRunRequest) -> RenameReply:
-        path = _folder_id(request.path)
-        change = _name_change(request)
-        agreed = Fingerprint(request.fingerprint)
-        with current_core.changing:
-            renaming = current_core.core().renaming
-            report = _changing_a_folder(
-                tree, lambda: renaming.run(path, change, agreed)
-            )
-        return RenameReply(report.path, report.new_path)
-
-    def start(
-        action: str, path: DarkroomPath, run: Callable[[RunWatch], _Report]
-    ) -> RunState:
-        def work(watch: RunWatch) -> _Report:
-            return _then_read_again(tree, lambda: run(watch))
-
-        try:
-            runs.start(action, path, work)
-        except RunsClosed:
+            return job_reply(core.start_job(change, agreed, request.on_clash))
+        except JobsClosed:
             raise HTTPException(503, "the app is closing") from None
-        return run_state()
 
-    def run_state() -> RunState:
-        run = runs.snapshot()
-        return RunState(_run_reply(run) if run else None, closing.state)
+    def reply_to(job: Job | None) -> JobReply:
+        if job is None:
+            raise HTTPException(404, "no such job is remembered")
+        return job_reply(job)
 
-    @api.get("/api/run")
-    def read_run() -> RunState:
-        return run_state()
+    @api.get("/api/jobs/current")
+    def read_current_job() -> JobReply | None:
+        job = jobs.current()
+        return job_reply(job) if job else None
 
-    @api.get("/api/run/events", include_in_schema=False)
-    async def follow_run() -> StreamingResponse:
-        async def events() -> AsyncIterator[bytes]:
-            sent, quiet = b"", 0
-            while not runs.closed:
-                state = _EVENT.dump_json(run_state())
-                if state != sent:
-                    sent, quiet = state, 0
-                    yield b"data: " + state + b"\n\n"
-                elif (quiet := quiet + 1) >= _QUIET_EVENTS_UNTIL_COMMENT:
-                    quiet = 0
-                    yield b": still here\n\n"
-                await asyncio.sleep(_EVENT_EVERY_S)
+    @api.get("/api/jobs/{job_id}")
+    def read_job(job_id: str) -> JobReply:
+        return reply_to(jobs.get(job_id))
 
+    @api.post("/api/jobs/{job_id}/stop")
+    def stop_job(job_id: str) -> JobReply:
+        return reply_to(jobs.stop(job_id))
+
+    @api.get(
+        "/api/events",
+        response_class=StreamingResponse,
+        responses={200: {"model": EventMessage}},
+    )
+    async def follow_events() -> StreamingResponse:
         return StreamingResponse(
-            events(),
+            events.stream(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store"},
         )
 
-    @api.post("/api/run/stop")
-    def stop_run(request: RunRequest) -> RunState:
-        runs.stop(request.id)
-        return run_state()
-
-    @api.post("/api/run/dismiss")
-    def dismiss_run(request: RunRequest) -> RunState:
-        runs.dismiss(request.id)
-        return run_state()
-
-    @api.post("/api/close")
-    def answer_closing(request: CloseRequest) -> RunState:
-        if request.answer == "keep":
-            closing.keep_running()
-        else:
-            closing.stop_and_close()
-        return run_state()
-
-    @api.get("/api/whereabouts", responses={409: {"model": RefusalReply}})
-    async def read_whereabouts() -> tuple[BatchWhereabouts, ...]:
-        return await waiting(lambda: current_core.core().whereabouts.of_batches())
+    @api.get("/api/devices", responses=_REFUSALS)
+    def read_known_devices() -> KnownDevices:
+        return core.known_devices()
 
     async def waiting[T](work: Callable[[], T]) -> T:
-        return await in_a_thread_of_its_own(work, lambda: runs.closed)
+        return await in_a_thread_of_its_own(work, lambda: jobs.closed)
 
     @api.get("/api/settings")
     async def read_settings() -> SettingsFormReply:
-        form = await waiting(current_core.setup.to_edit)
+        return await waiting(_settings)
+
+    def _settings() -> SettingsFormReply:
+        form = core.settings.to_edit()
         return SettingsFormReply(
             form.texts,
             form.checked,
             form.stored,
             str(form.file),
             form.unreadable,
-            folders.can_ask,
+            core.settings.state(),
         )
 
     @api.post("/api/settings/check")
     async def check_settings(texts: SettingTexts) -> TextsChecked:
-        return await waiting(lambda: current_core.setup.check_texts(texts))
+        return await waiting(lambda: core.settings.check_texts(texts))
 
     @api.post("/api/settings/look")
     async def look_at_area(request: LookRequest) -> AreaLook:
-        return await waiting(
-            lambda: current_core.setup.look(request.area, request.texts)
-        )
+        return await waiting(lambda: core.settings.look(request.area, request.texts))
 
-    @api.post("/api/settings/save", responses={409: {"model": RefusalReply}})
+    @api.put("/api/settings", responses=_REFUSALS)
     async def save_settings(texts: SettingTexts) -> SaveSettingsReply:
         return await waiting(lambda: _save(texts))
 
     def _save(texts: SettingTexts) -> SaveSettingsReply:
-        with current_core.changing:
-            try:
-                saved = current_core.setup.save_texts(texts)
-            except SettingsHaveProblems as refused:
-                checked = refused.checked
-                return SaveSettingsReply(False, checked.problems, checked.warnings)
-            except OSError as error:
-                raise _SettingsNotWritten(error.strerror or str(error)) from error
-            darkroom_changed = current_core.renew(saved.settings.darkroom)
-        if darkroom_changed:
-            runs.forget_ended()
+        try:
+            saved = core.settings.save_texts(texts)
+        except SettingsHaveProblems as refused:
+            checked = refused.checked
+            return SaveSettingsReply(False, checked.problems, checked.warnings)
+        except OSError as error:
+            raise SettingsNotWritten(error.strerror or str(error)) from error
         kept = str(saved.kept_copy) if saved.kept_copy else None
-        return SaveSettingsReply(True, {}, saved.warnings, darkroom_changed, kept)
-
-    @api.post("/api/settings/choose-folder")
-    async def choose_folder(request: ChooseFolderRequest) -> ChosenFolderReply:
-        def ask() -> str | None:
-            try:
-                start = folder_from_text(request.text)
-            except ValueError:
-                start = None
-            return folders.choose(start)
-
-        return ChosenFolderReply(await waiting(ask))
+        return SaveSettingsReply(True, {}, saved.warnings, saved.darkroom_changed, kept)
 
     @api.post("/api/open", responses=_REPLIES)
-    def open_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        return FolderReply(current_core.core().opening.in_file_manager(path))
-
-    @api.post("/api/cull", responses=_REPLIES)
-    def cull_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        return FolderReply(current_core.core().opening.for_culling(path))
-
-    @api.post("/api/edit", responses=_REPLIES)
-    def edit_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        return FolderReply(current_core.core().opening.for_editing(path))
-
-    @api.post("/api/open-album", responses=_REPLIES)
-    def open_album(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        return FolderReply(current_core.core().opening.album_in_file_manager(path))
-
-    @api.post("/api/open-publish-file", responses=_REPLIES)
-    def open_publish_file(request: ClashFileRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        opening = current_core.core().opening
-        return FolderReply(opening.file_to_publish(path, request.name))
-
-    @api.post("/api/open-album-file", responses=_REPLIES)
-    def open_album_file(request: ClashFileRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        opening = current_core.core().opening
-        return FolderReply(opening.file_in_album(path, request.name))
-
-    @api.post("/api/open-archive-folder", responses=_REPLIES)
-    def open_archive_folder(request: FolderRequest) -> FolderReply:
-        path = _folder_id(request.path)
-        opening = current_core.core().opening
-        return FolderReply(opening.archive_folder_in_file_manager(path))
+    def open_folder(request: OpenRequest) -> FolderReply:
+        path = folder_id(request.path)
+        try:
+            return FolderReply(core.open(path, request.what, request.name))
+        except ValueError as error:  # a side of a clash without its file's name
+            raise HTTPException(422, str(error)) from None
 
     _serve_page(api, page)
     return api
 
 
-class _SettingsNotWritten(Exception):
-    """The settings file could not be written; the message is the system's."""
-
-
-class _FolderNotChanged(Exception):
-    """The system would not create or rename a folder; the message is its."""
-
-
-def _new_batch_preview(preview: NewBatchPreview) -> NewBatchPreviewReply:
-    return NewBatchPreviewReply(
-        preview.path,
-        preview.new_batch,
-        preview.devices,
-        preview.adds,
-        preview.new_devices,
-        preview.joins_settings,
-        preview.fingerprint,
-    )
-
-
-def _changing_a_folder[Report: (NewBatchReport, RenameReport)](
-    tree: CurrentTree, change: Callable[[], Report]
-) -> Report:
-    """Create or rename, then read what changed, before saying it was done."""
-    try:
-        report = change()
-    except OSError as error:
-        tree.forget()  # a new batch may be half made
-        raise _FolderNotChanged(error.strerror or str(error)) from error
-    tree.update(report.changed)
-    return report
-
-
-def _name_change(request: RenameRequest) -> NameChange:
-    """What was typed, as the core asks for it: a blank title removes it."""
-    date = None if request.date is None else BatchDate.parse(request.date)
-    if request.title is not None and not request.title.strip():
-        return NameChange(date, drop_title=True)
-    return NameChange(date, request.title)
-
-
-def _folder_id(text: str) -> DarkroomPath:
-    try:
-        return darkroom_path(text)
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from None
-
-
 def describe_api() -> dict[str, Any]:
     """The OpenAPI description the page's types are generated from."""
     # Describing calls no request, so nothing is read and the page is not needed.
-    runs = CurrentRun()
-    api = create_api(
-        CurrentCore(), runs, Closing(runs), Access(), Path(), FolderChooser()
-    )
+    core = open_core()
+    api = create_api(core, Access(), Path())
     description = api.openapi()
     # Replies are always sent whole, but a field with a default is described
     # as optional, which would hide a renamed field from the page's check.
@@ -847,24 +379,6 @@ def describe_api() -> dict[str, Any]:
     return description
 
 
-def _then_read_again(tree: CurrentTree, run: Callable[[], _Report]) -> _Report:
-    """Run, then read what it changed, before the run is said to have ended."""
-    try:
-        report = run()
-    except Refusal:
-        raise
-    except Exception:
-        tree.forget()  # what it changed before it broke off is unknown
-        raise
-    tree.update(report.changed)
-    return report
-
-
-def _run_reply(run: RunSnapshot) -> RunReply:
-    values = {f.name: getattr(run, f.name) for f in fields(run)}
-    return _RUN_REPLIES[run.action](**values, name=title_of(run.path))
-
-
 def _with_actions(
     folder: FolderView, actions_of: Callable[[FolderView], frozenset[Action]]
 ) -> FolderWithActions:
@@ -872,6 +386,8 @@ def _with_actions(
     values["children"] = tuple(
         _with_actions(child, actions_of) for child in folder.children
     )
+    if folder.batch is not None:
+        values["batch"] = _with_actions(folder.batch, actions_of)
     return FolderWithActions(
         **values,
         name=folder.name,

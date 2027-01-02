@@ -75,7 +75,9 @@ test.each([
 });
 
 const ended = (report: Parameters<typeof sampleReport>[0]) =>
-  resultWords(sampleRun({ phase: "finished", report: sampleReport(report) }));
+  resultWords(
+    sampleRun({ phase: "ended", outcome: "done", report: sampleReport(report) }),
+  );
 
 test("everything moved needs no result screen", () => {
   expect(ended({})).toMatchObject({
@@ -107,7 +109,7 @@ test("a stopped run says what was not reached", () => {
     photos_moved: 2,
     files_moved: 2,
     not_reached: 29,
-    stopped: "you stopped it",
+    outcome: "stopped",
   });
 
   expect(words.title).toBe("Stopped: 2 photos tidied");
@@ -127,7 +129,12 @@ test("skipped clashes are not clean", () => {
 
 test("a run that broke says so and does not invent a report", () => {
   const words = resultWords(
-    sampleRun({ phase: "failed", done: 3, error: "the drive is gone" }),
+    sampleRun({
+      phase: "ended",
+      outcome: "failed",
+      done: 3,
+      error: { kind: "OSError", message: "the drive is gone", part: null },
+    }),
   );
 
   expect(words.clean).toBe(false);

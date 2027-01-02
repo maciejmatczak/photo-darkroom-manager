@@ -10,7 +10,7 @@ programs to start. Module: `application/setting_up.py`; the rules are in
 2. Say what is wrong with each setting, all at once. One bad value never hides
    the others.
 3. The user changes a value; it is checked as it is typed.
-4. Store the settings. The core is then built again from them.
+4. Store the settings.
 
 ## What counts as wrong
 
@@ -36,13 +36,17 @@ programs to start. Module: `application/setting_up.py`; the rules are in
   darkroom. A link from an area into the darkroom is found by `look`, and again
   before publishing and archiving. Another name for the same drive, such as
   `\\localhost\C$`, is not recognised.
-- **Saving takes the run lock**, so settings never change under a run.
+- **Saving takes the run lock**, so settings never change under another run.
+  Only a [new batch](new-batch.md) adds to them, in its own turn.
 - **The file is replaced in one step**: it is the old one or the new one. A
   file that could not be read is copied aside first. Keys the app does not know
   are kept.
-- **New settings mean a new core.** Services that read shared, changing
-  settings could see two darkrooms in one run. Nothing learned about the old
-  darkroom can survive.
-- **Set up lives outside the core it builds**, so it works before there are
-  settings.
+- **Stored settings hold from the next time they are needed**, whether saved
+  here, edited by hand or set by another program. The services are then built
+  anew and [the known darkroom](overview.md#choices-and-why) is forgotten, so
+  nothing learned about an old darkroom survives. Nobody has to say that the
+  settings changed, so nobody can forget to.
+- **A service handed out keeps its settings.** Services reading shared,
+  changing settings could see two darkrooms in one run.
+- **Set up needs no settings**, so it works before there are any.
 - **The log level is not a setting.** It belongs to the client.

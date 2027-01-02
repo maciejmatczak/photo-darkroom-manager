@@ -293,10 +293,10 @@ def test_a_read_only_file_is_left_as_it_is(
 
 
 def test_nothing_is_saved_while_a_run_goes_on(
-    setting_up: SettingUp, config: Path, texts: SettingTexts
+    setting_up: SettingUp, config: Path, texts: SettingTexts, tmp_path: Path
 ) -> None:
     with (
-        setting_up.run_lock.held("tidy"),
+        RunLock(tmp_path / "data").held("tidy"),
         pytest.raises(RunInProgress, match="tidy"),
     ):
         setting_up.save_texts(texts)

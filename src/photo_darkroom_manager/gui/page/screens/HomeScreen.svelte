@@ -1,12 +1,13 @@
 <!--
-  Home: reads the settings' state and the darkroom, and shows the tree or one
-  batch, or the settings: asked for, or first when they are not ready. A refresh keeps the old tree until the
-  new one is there, and when reading fails. What the showroom and archive hold
-  is asked beside it, so the darkroom never waits for them. The tree and the
-  batch stay as they are, hidden, while another screen is shown. Whether
-  another program is changing files is asked at reading and when the window
-  gets the focus, never in a loop. After settings are saved everything is read
-  again, and with another darkroom nothing of the old one is kept.
+  Home: asks how the app is set up and shows the tree or one batch, or the
+  settings: asked for, or first when they are not ready. The darkroom is what
+  the server knows of it, for the device chosen (`shown-darkroom`): the
+  server's news say when to take it again, and Refresh has everything, or the one batch on show, read
+  again. The tree and the batch stay as they are, hidden, while another screen
+  is shown. Whether another program is changing files is asked at reading and
+  when the window gets the focus, never in a loop. After settings are saved
+  everything is read again, and with another darkroom nothing of the old one is
+  kept.
 -->
 <script lang="ts">
   import { RotateCw } from "@lucide/svelte";
@@ -14,7 +15,8 @@
   import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
   import { createActing, type Failed } from "$actions/acting";
-  import { archiving } from "$actions/archive";
+  import { archive } from "$actions/archive";
+  import { Jobs } from "$actions/jobs.svelte";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
   import {
     newBatchForm,
@@ -22,10 +24,11 @@
     type NewBatchFields,
   } from "$actions/new-batch";
   import { loadRename, type RenameFields } from "$actions/rename";
-  import { publishing } from "$actions/publish";
+  import { publish } from "$actions/publish";
   import { SettingsForm } from "$actions/settings-form.svelte";
   import { savedLine } from "$actions/settings-words";
   import { Session } from "$actions/session.svelte";
+  import { ShownDarkroom } from "$actions/shown-darkroom.svelte";
   import { tidy } from "$actions/tidy";
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
@@ -37,66 +40,70 @@
   import SettingsScreen from "$screens/SettingsScreen.svelte";
   import TreeScreen from "$screens/TreeScreen.svelte";
   import * as api from "$server/api";
-  import type {
-    FolderWithActions,
-    KnownDevices,
-    SaveSettingsReply,
-    SetupState,
-  } from "$server/types";
-  import { besides, foldersDownTo } from "$tree/batch-page";
-  import { devicesToView, joinedWith } from "$tree/device-view";
-  import { batchesOf } from "$tree/folders";
-  import {
-    isIn,
-    knownWhereabouts,
-    LOOKING,
-    type Whereabouts,
-  } from "$tree/whereabouts";
+  import type { SaveSettingsReply, SetupState } from "$server/types";
+  import { joinWindow } from "$server/window";
+  import { batchAt, batchEntry, folderAt } from "$tree/batch-page";
+  import { batchesOf, type BatchToChoose } from "$tree/folders";
+  import { isIn } from "$tree/showroom-and-archive";
 
   let setup = $state.raw<SetupState>();
-  let darkroom = $state.raw<FolderWithActions>();
-  let whereabouts = $state.raw<Whereabouts>(LOOKING);
-  let reading = $state(false);
-  let problem = $state("");
+  const shown = new ShownDarkroom(api, { waitsForDevice: true });
+  const darkroom = $derived(shown.tree);
+  /** How the app is set up is being asked, and what goes with it. */
+  let asking = $state(false);
+  const reading = $derived(asking || shown.reading);
 
-  let known = $state.raw<KnownDevices>({ names: [], main: null });
-  /** The device chosen above the tree; `undefined`: none was, yet. */
-  let chosenDevice = $state<string | null>();
-  const devices = $derived(
-    darkroom ? devicesToView(darkroom, known.names) : [],
+  let batchPath = $state<string | null>(null);
+  /** The batch's page shows all devices, though the tree shows one. */
+  let wholeBatch = $state(false);
+  /** The batch of the page as the tree has it, and of all devices. */
+  const entry = $derived(
+    darkroom && batchPath !== null
+      ? batchEntry(darkroom, batchPath)
+      : undefined,
   );
-  /** The one to show; `null`: all. One that is no longer there is not kept. */
-  const device = $derived.by(() => {
-    const wanted = chosenDevice === undefined ? known.main : chosenDevice;
-    return wanted !== null && devices.includes(wanted) ? wanted : null;
+  const ofAll = $derived(
+    shown.batch?.path === batchPath ? shown.batch?.folder : undefined,
+  );
+  $effect(() => {
+    // Only when the page needs more than the tree has: to show all devices.
+    const path =
+      shown.device !== null && (wholeBatch || !entry) ? batchPath : null;
+    untrack(() => shown.watch(path));
   });
 
   /** Whether the tree shows the batch at *path*, filters and search aside. */
-  function isInView(path: string): boolean {
-    const batch = darkroom && foldersDownTo(darkroom, path).at(-1);
-    return !!batch && (device === null || !!joinedWith(batch, device));
-  }
+  const isInView = (path: string): boolean =>
+    !!darkroom && !!batchEntry(darkroom, path);
 
-  const publish = publishing((path) =>
-    darkroom ? besides(darkroom, path).devices : [],
-  );
-  const archive = archiving((path) => {
-    if (!darkroom) return [];
-    const { devices, projects } = besides(darkroom, path);
-    return [...devices, ...projects];
+  const jobs = new Jobs(api);
+  /** A window shows the page, not a plain browser. */
+  let inWindow = $state(false);
+  const appWindow = joinWindow({
+    there: () => (inWindow = true),
+    closing: (closing) => session.closingIs(closing),
   });
-
-  const session = new Session({ tidy, publish, archive }, api, {
-    runEnded: (run) => {
-      readTree(api.readKeptDarkroom, () => leaveIfGone(run.path));
-      lookOutside();
-      session.checkOtherRun();
+  $effect(() => appWindow.leave);
+  const session = new Session(
+    { tidy, publish, archive },
+    jobs,
+    {
+      answerClosing: appWindow.answerClosing,
+      readRunGoingOn: api.readRunGoingOn,
     },
-    otherRunEnded: () => read(),
-  });
+    {
+      runEnded: (run) => {
+        shown.take(() => leaveIfGone(run.path));
+        session.checkOtherRun();
+      },
+      otherRunEnded: () => read({ fresh: "" }),
+    },
+    sessionStorage,
+  );
 
   const nameOf = (path: string) =>
-    (darkroom && foldersDownTo(darkroom, path).at(-1)?.title) || path;
+    (ofAll?.path === path ? ofAll : darkroom && folderAt(darkroom, path))
+      ?.title || path;
 
   const failures = new SvelteMap<string, Failed>();
   const started = new SvelteSet<string>();
@@ -119,6 +126,23 @@
     started,
   );
 
+  /** With one device shown: every batch, for the dialog to add devices to. */
+  let allBatches = $state.raw<BatchToChoose[]>();
+
+  async function readAllBatches() {
+    const { tree } = await api.readTree({ depth: 3 });
+    if (tree) allBatches = batchesOf(tree);
+  }
+
+  // The darkroom changed while the dialog shows: so may have its batches.
+  $effect(() => {
+    darkroom;
+    untrack(() => {
+      if (naming?.of !== "new batch" || !allBatches) return;
+      readAllBatches().catch((error) => (shown.problem = words(error)));
+    });
+  });
+
   /** The dialog on show, if one is; the known devices, for a new batch. */
   let naming = $state.raw<
     | { of: "new batch"; model: NameDialog<NewBatchFields>; devices: string[] }
@@ -134,25 +158,30 @@
     // The tree is out of date, or another program is at work.
     changedOutside: () => {
       session.checkOtherRun();
-      readTree(api.readDarkroom);
+      shown.refresh();
     },
   };
 
   /** *batch*: the one to add devices to; none: a new batch. */
   async function openNewBatch(batch?: string) {
     const asked = ++latestNaming;
-    const { names, main } = await api.readKnownDevices();
+    allBatches = undefined;
+    const [{ names, main }] = await Promise.all([
+      api.readDevices(),
+      shown.device === null ? undefined : readAllBatches(),
+    ]);
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
+    const looking = shown.wanted;
     const fields = startingFields(
       // The device being looked at is the one most likely wanted.
-      { names, main: device && names.includes(device) ? device : main },
+      { names, main: looking && names.includes(looking) ? looking : main },
       batch,
     );
     naming = {
       of: "new batch",
-      model: new NameDialog(newBatchForm, fields, namingEvents),
+      model: new NameDialog(newBatchForm(jobs), fields, namingEvents),
       devices: names,
     };
   }
@@ -162,16 +191,17 @@
     try {
       await openNewBatch();
     } catch (error) {
-      problem = words(error);
+      shown.problem = words(error);
     }
   }
 
   async function openRename(path: string) {
     const asked = ++latestNaming;
-    const elsewhere = (["showroom", "archive"] as const).filter((area) =>
-      isIn(whereabouts, path, area),
+    const batch = darkroom && batchAt(darkroom, path, ofAll ?? undefined);
+    const elsewhere = (["showroom", "archive"] as const).filter(
+      (area) => batch && isIn(batch, area),
     );
-    const { form, fields } = await loadRename(path, elsewhere);
+    const { form, fields } = await loadRename(path, jobs, elsewhere);
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
@@ -191,22 +221,24 @@
     closeNaming();
     // One bar: an ended run's makes way.
     session.dismiss();
+    session.notice = "";
     const onItsPage = from !== null && batchPath === from;
     if (from) tree?.moved(from, path);
-    await readTree(api.readKeptDarkroom, () => {
+    if (onItsPage) shown.renamed(from, path);
+    await shown.take(() => {
       if (onItsPage) batchPath = path;
     });
     if (onItsPage) batchPath = path;
-    lookOutside();
+    // A new batch without the device on show: all of them, before the line
+    // names it from the tree.
+    const switched = from === null && !isInView(path);
+    if (switched) await shown.choose(null);
     made = line(nameOf(path));
+    if (switched) made = `${made}. All devices are shown now.`;
     await tick();
     if (onItsPage) {
       if (left) left.path = path;
     } else if (from === null) {
-      if (!isInView(path)) {
-        chosenDevice = null;
-        made = `${made}. All devices are shown now.`;
-      }
       await openBatch(path);
     } else {
       await showInTree(path);
@@ -230,7 +262,8 @@
   async function loadSettings(): Promise<boolean> {
     const asked = ++latestSettings;
     const reply = await api.readSettings();
-    if (asked !== latestSettings) return false;
+    // Typed while it was being read: that stays.
+    if (asked !== latestSettings || settings?.changed) return false;
     settings?.close();
     settings = new SettingsForm(
       reply,
@@ -238,7 +271,7 @@
         check: api.checkSettings,
         look: api.lookAtArea,
         save: api.saveSettings,
-        chooseFolder: api.chooseFolder,
+        chooseFolder: appWindow.chooseFolder,
       },
       {
         saved: settingsSaved,
@@ -254,7 +287,7 @@
     try {
       if (!(await loadSettings())) return;
     } catch (error) {
-      problem = words(error);
+      shown.problem = words(error);
       return;
     }
     session.openSettings();
@@ -270,20 +303,16 @@
 
   /** Nothing of the old darkroom stays: not a folder open, not a result. */
   function forgetDarkroom() {
-    latestTree += 1;
-    latestLook += 1;
+    shown.forget();
     latestNaming += 1;
     closeNaming();
     session.forget();
     failures.clear();
     started.clear();
-    darkroom = undefined;
-    whereabouts = LOOKING;
     batchPath = null;
-    chosenDevice = undefined;
+    allBatches = undefined;
     left = undefined;
     away = undefined;
-    problem = "";
   }
 
   async function settingsSaved(
@@ -298,72 +327,34 @@
       setup = undefined;
     }
     made = savedLine(warnings, reply.kept_copy);
-    // The buttons and the other areas may have changed with the same darkroom.
-    whereabouts = LOOKING;
-    await read(true);
-  }
-
-  let latestLook = 0;
-  let looking: AbortController | undefined;
-
-  async function lookOutside() {
-    const look = ++latestLook;
-    // Waiting for an answer nobody wants would hold up the next requests.
-    looking?.abort();
-    looking = new AbortController();
-    let found: Whereabouts;
-    try {
-      found = knownWhereabouts(await api.readWhereabouts(looking.signal));
-    } catch (error) {
-      found = { state: "failed", reason: words(error) };
-    }
-    // A slow answer must not replace a newer one.
-    if (look === latestLook) whereabouts = found;
-  }
-
-  let latestTree = 0;
-
-  /**
-   * Takes in a tree; a slow answer must not replace a newer one. *then* runs
-   * before the new tree is drawn.
-   */
-  async function readTree(
-    request: () => Promise<FolderWithActions>,
-    then: () => void = () => {},
-  ) {
-    const asked = ++latestTree;
-    try {
-      const found = await request();
-      if (asked === latestTree) {
-        darkroom = found;
-        then();
-      }
-      problem = "";
-    } catch (error) {
-      problem = words(error);
-    }
+    await read({ anew: true, fresh: "" });
   }
 
   let latestRead = 0;
 
-  /** *anew*: after a save, even while an older reading goes on. */
-  async function read(anew = false) {
-    if (reading && !anew) return;
+  /**
+   * Ask how the app is set up, and take the darkroom: with *fresh*, once the
+   * folder at it ("": everything) is read again. *anew*: also while an older
+   * call goes on.
+   */
+  async function read({ anew = false, fresh = undefined as string | undefined } = {}) {
+    if (asking && !anew) return;
     const mine = ++latestRead;
-    reading = true;
+    asking = true;
     try {
-      const state = await api.readSetup();
+      const { setup: state } = await api.readSettings();
       if (mine !== latestRead) return;
       if (state.ready) {
-        lookOutside();
         session.checkOtherRun();
-        const asked = ++latestTree;
-        const [found, named] = await Promise.all([
-          api.readDarkroom(),
-          api.readKnownDevices(),
+        const named = api.readDevices().then(({ main }) => {
+          if (mine === latestRead) shown.startWith(main);
+        });
+        // The tree is asked for the main device: that one first.
+        if (!shown.started) await named;
+        await Promise.all([
+          named,
+          fresh === undefined ? shown.take() : shown.refresh(fresh),
         ]);
-        if (mine === latestRead) known = named;
-        if (asked === latestTree) darkroom = found;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
         throw new Error(reasons.join("; ") || "The app is not set up.");
@@ -371,21 +362,52 @@
       if (mine !== latestRead) return;
       const firstScreen = setup && !setup.ready;
       setup = state;
-      problem = "";
       // Set up elsewhere meanwhile: the first screen has done its part. Only
       // that one: settings asked for during a refresh are still to open.
       if (state.ready && firstScreen) closeSettings();
       // The first screen: there is nothing to show before it is filled in.
       if (!state.ready && !darkroom && !settings) await loadSettings();
     } catch (error) {
-      if (mine === latestRead) problem = words(error);
+      if (mine === latestRead) shown.problem = words(error);
     } finally {
-      if (mine === latestRead) reading = false;
+      if (mine === latestRead) asking = false;
     }
   }
   read();
 
-  $effect(() => api.followRun((state) => session.receive(state)));
+  /**
+   * The settings changed, or news was missed: read what is shown again. What
+   * is typed at the first set up is not thrown away for it.
+   */
+  function readShown() {
+    if (setup && !setup.ready && settings?.changed) return;
+    read({ anew: true });
+    // An open settings screen with nothing typed shows what is stored now.
+    if (settings && !settings.changed && !settings.saving) {
+      loadSettings().catch((error) => (shown.problem = words(error)));
+    }
+  }
+
+  /** There is no darkroom to ask for while the app is not set up. */
+  const isSetUp = () => setup?.ready !== false;
+
+  $effect(() =>
+    api.followEvents({
+      job: (job) => jobs.receive(job),
+      darkroom: () => isSetUp() && shown.changed(),
+      settings: () => readShown(),
+      connected: (again) => {
+        jobs.connected();
+        if (again) {
+          shown.reconnected();
+          readShown();
+        } else if (isSetUp()) {
+          // A reading may have ended before the news began.
+          shown.take();
+        }
+      },
+    }),
+  );
 
   const lock = $derived(session.lockReason());
 
@@ -420,9 +442,6 @@
     });
   });
 
-  let batchPath = $state<string | null>(null);
-  /** The batch's page shows all devices, though the tree shows one. */
-  let wholeBatch = $state(false);
   // Where the tree was when a batch was opened: how far down, and where the
   // clicked name stood; a batch opened without a click has no name to go to.
   let left:
@@ -450,9 +469,10 @@
   function leaveIfGone(path: string) {
     if (batchPath === null || !darkroom) return;
     const ofThisBatch = path === batchPath || path.startsWith(`${batchPath}/`);
-    const isThere = wholeBatch
-      ? foldersDownTo(darkroom, batchPath).length > 0
-      : isInView(batchPath);
+    const isThere =
+      wholeBatch && shown.device !== null
+        ? ofAll !== null
+        : isInView(batchPath);
     if (ofThisBatch && !isThere) {
       backToTree();
     }
@@ -493,15 +513,17 @@
       <TreeScreen
         bind:this={tree}
         {darkroom}
-        {devices}
-        {device}
-        onDevice={(next) => (chosenDevice = next)}
+        devices={shown.devices}
+        device={shown.device}
+        switchingTo={shown.switchingTo}
+        found={shown.found}
+        hidden={shown.hidden}
+        onDevice={(next) => shown.choose(next)}
         {reading}
-        {problem}
-        {whereabouts}
+        problem={shown.problem}
         {acting}
         {lock}
-        onRefresh={() => read()}
+        onRefresh={() => read({ fresh: "" })}
         onOpenBatch={openBatch}
         onNewBatch={askForNewBatch}
         onSettings={openSettings}
@@ -509,17 +531,17 @@
     </div>
     {#if batchPath !== null}
       <BatchScreen
-        {darkroom}
+        {entry}
+        all={ofAll}
         path={batchPath}
-        {device}
+        device={shown.device}
         bind:whole={wholeBatch}
         {reading}
-        {problem}
-        {whereabouts}
+        problem={shown.problem}
         {acting}
         {lock}
         active={session.view === "home" && !naming}
-        onRefresh={() => read()}
+        onRefresh={() => read({ fresh: batchPath ?? "" })}
         onBack={backToTree}
         onSettings={openSettings}
       />
@@ -527,15 +549,15 @@
   </div>
 {:else if setup && !setup.ready && settings && session.view === "home"}
   <AppBar actions={[]} />
-  <SettingsScreen form={settings} {lock} />
+  <SettingsScreen form={settings} {lock} canChooseFolder={inWindow} />
 {:else if session.view === "home"}
   <AppBar actions={[]} />
   {#if reading}
     <Notice>Reading the darkroom…</Notice>
   {:else}
     <Notice title="The darkroom could not be read" problem>
-      <p>{problem}</p>
-      <Button variant="outline" onclick={() => read()}>
+      <p>{shown.problem}</p>
+      <Button variant="outline" onclick={() => read({ fresh: "" })}>
         <RotateCw />Try again
       </Button>
     </Notice>
@@ -543,7 +565,12 @@
 {/if}
 {#if settings && session.view === "settings"}
   <AppBar actions={[]} />
-  <SettingsScreen form={settings} {lock} onBack={closeSettings} />
+  <SettingsScreen
+    form={settings}
+    {lock}
+    canChooseFolder={inWindow}
+    onBack={closeSettings}
+  />
 {/if}
 <!-- As a list, so that a dialog going away never reads the one after it. -->
 {#each naming ? [naming] : [] as shown (shown)}
@@ -553,7 +580,7 @@
     <NewBatchDialog
       model={shown.model}
       devices={shown.devices}
-      batches={darkroom ? batchesOf(darkroom) : []}
+      batches={allBatches ?? (darkroom ? batchesOf(darkroom) : [])}
       {lock}
       onClose={closeNaming}
     />

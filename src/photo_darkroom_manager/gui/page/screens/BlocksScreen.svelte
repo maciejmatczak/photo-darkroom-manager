@@ -24,44 +24,37 @@
   import { darkroomTotals } from "$tree/folders";
   import { foldersWithContent } from "$tree/open-folders";
   import { treeRows } from "$tree/rows";
-  import { sampleDarkroom } from "$tree/sample-darkroom";
+  import { sampleDarkroom, withAreas } from "$tree/sample-darkroom";
   import type { RowButton } from "$tree/buttons";
-  import { knownWhereabouts } from "$tree/whereabouts";
 
   const AREAS = ["darkroom", "showroom", "archive"] as const;
   const VARIANTS = ["default", "outline", "secondary", "ghost"] as const;
 
+  // One batch has an album, the showroom of the other is away.
+  const darkroom = withAreas(sampleDarkroom, {
+    "2026/2026-10-12 Walk": {
+      album: { there: true, problem: null },
+      archive_folder: { there: false, problem: null },
+    },
+    "2026/2026-10-12 Walk/Camera": {
+      archive_folder: { there: false, problem: null },
+    },
+    "2026/2026-08 Lake": {
+      album: { there: null, problem: "the showroom is not reachable" },
+      archive_folder: { there: true, problem: null },
+    },
+  });
+
   // Every kind of row: all folders of a made-up darkroom, open.
-  const rows = treeRows(sampleDarkroom, {
+  const rows = treeRows(darkroom, {
     criteria: { filter: null, search: "" },
     reversed: false,
     choices: new Map(
-      foldersWithContent(sampleDarkroom).map((f) => [f.path, true]),
+      foldersWithContent(darkroom).map((f) => [f.path, true]),
     ),
     closedWhileNarrowed: new Set(),
   });
-  const { biggestBatch } = darkroomTotals(sampleDarkroom);
-
-  // One batch has an album, the showroom of the other is away.
-  const whereabouts = knownWhereabouts([
-    {
-      path: "2026/2026-10-12 Walk",
-      album: { there: true, problem: null },
-      archive_folder: { there: false, problem: null },
-      devices: [
-        {
-          path: "2026/2026-10-12 Walk/Camera",
-          archive_folder: { there: false, problem: null },
-        },
-      ],
-    },
-    {
-      path: "2026/2026-08 Lake",
-      album: { there: null, problem: "the showroom is not reachable" },
-      archive_folder: { there: true, problem: null },
-      devices: [],
-    },
-  ]);
+  const { biggestBatch } = darkroomTotals(darkroom);
 
   // Every click fails, to show the note.
   const fail = async () => {
@@ -306,5 +299,5 @@
 <h2 class="px-6 pb-2 font-semibold">Tree</h2>
 <TreeHeading reversed={false} onReverse={() => {}} />
 {#each rows as row (row.folder.path)}
-  <TreeRow {row} {biggestBatch} {whereabouts} {acting} onToggle={() => {}} />
+  <TreeRow {row} {biggestBatch} {acting} onToggle={() => {}} />
 {/each}

@@ -9,10 +9,11 @@ import pytest
 import yaml
 from playwright.sync_api import Page, expect
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import Core, open_core
 from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_server
 
 from .conftest import NAME
+from .stand_in_window import StandInWindow
 
 
 @pytest.fixture
@@ -30,10 +31,22 @@ def stored() -> dict[str, object] | None:
 
 
 @pytest.fixture
+def core(config: Path) -> Core:
+    return open_core(config.parent)
+
+
+@pytest.fixture
 def server(
-    tmp_path: Path, darkroom: Path, config: Path, stored: dict[str, object] | None
+    tmp_path: Path,
+    darkroom: Path,
+    config: Path,
+    stored: dict[str, object] | None,
+    request: pytest.FixtureRequest,
+    core: Core,
 ) -> Iterator[RunningServer]:
     assert (BUILT_PAGE / "index.html").is_file(), "build the page first"
+    if "camera" in request.fixturenames:  # read as the server starts
+        request.getfixturevalue("camera")
     if stored is not None:
         folders = {
             "@dark": darkroom,
@@ -43,7 +56,7 @@ def server(
         data = {k: str(folders.get(str(v), v)) for k, v in stored.items()}
         config.parent.mkdir()
         config.write_text(yaml.safe_dump(data), encoding="utf-8")
-    running = start_server(open_setup(config.parent))
+    running = start_server(core)
     yield running
     running.stop()
 
@@ -205,6 +218,33 @@ def test_a_wrong_device_is_explained_at_its_field(
 
 
 @pytest.mark.parametrize("stored", [SET_UP])
+def test_what_another_tab_saves_shows_but_not_over_typed_text(
+    page: Page, camera: Path, server: RunningServer
+) -> None:
+    other = page.context.new_page()
+    errors: list[str] = []
+    other.on("pageerror", lambda error: errors.append(str(error)))
+    other.goto(server.address)
+    open_settings(other)
+    expect(field(other, "Your devices")).to_have_value("")
+
+    open_settings(page)
+    field(page, "Your devices").fill("Camera")
+    save(page)
+    expect(field(other, "Your devices")).to_have_value("Camera")
+
+    field(other, "Edit with").fill("typed")
+    open_settings(page)
+    field(page, "Your devices").fill("Camera, Phone")
+    # The other tab reads what is stored again, and leaves its form alone.
+    with other.expect_response("**/api/settings"):
+        save(page)
+    expect(field(other, "Edit with")).to_have_value("typed")
+    expect(field(other, "Your devices")).to_have_value("Camera")
+    assert not errors
+
+
+@pytest.mark.parametrize("stored", [SET_UP])
 def test_leaving_with_typed_text_asks(page: Page, camera: Path, config: Path) -> None:
     page.get_by_role("button", name="Refresh").click()
     before = config.read_bytes()
@@ -245,16 +285,23 @@ def test_leaving_with_typed_text_asks(page: Page, camera: Path, config: Path) ->
 
 @pytest.mark.parametrize("stored", [SET_UP])
 def test_the_folder_dialog_fills_its_field(
-    page: Page, server: RunningServer, tmp_path: Path, camera: Path
+    page: Page, core: Core, tmp_path: Path, darkroom: Path, camera: Path
 ) -> None:
     picked = tmp_path / "picked"
-    server.folders.ask_with = lambda start: str(picked)
+    asked: list[Path | None] = []
+
+    def pick(start: Path | None) -> str:
+        asked.append(start)
+        return str(picked)
+
+    StandInWindow(page, core.jobs, pick)
     page.get_by_role("button", name="Refresh").click()
     open_settings(page)
 
     page.get_by_role("button", name="Choose the archive folder").click()
 
     expect(field(page, "Archive")).to_have_value(str(picked))
+    assert asked == [tmp_path / "archive"]
     expect(page.get_by_text("not there now")).to_be_visible()
 
 
@@ -284,11 +331,16 @@ HOLD_ANSWERS = """() => {
     const held = {};
     window.letThrough = (name) => held[name]();
     const wait = (name) => new Promise((go) => (held[name] = go));
-    const waits = { "/api/darkroom": wait("tree"), "/api/settings": wait("form") };
+    const waits = { "/api/darkroom/tree": wait("tree") };
+    const form = wait("form");
+    // The first answer of the settings says how the app is set up, the ones
+    // after it fill the form.
+    let settingsAsked = 0;
     window.fetch = async (...request) => {
         const url = new URL(request[0].url ?? request[0], location.href);
+        const later = url.pathname === "/api/settings" && ++settingsAsked > 1;
         const answer = await ask(...request);
-        await waits[url.pathname];
+        await (later ? form : waits[url.pathname]);
         return answer;
     };
 }"""

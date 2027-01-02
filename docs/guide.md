@@ -16,7 +16,13 @@ its devices, and each device also has a row of its own.
   one can be used. A **faded** one has nothing to do; its tooltip says why.
 - The filters show only what is untidy, has something to publish, or is a folder
   the app does not recognise.
-- **Refresh** reads the disk again, after you changed files elsewhere.
+- A folder that cannot be read, say for lack of permission or on a network
+  drive that does not answer, never shows as empty. Its numbers are a dash, or
+  the last ones known with a question mark, and so are those that include it.
+  The tooltip says what could not be read.
+- **Refresh** reads the disk again, after you changed files elsewhere. Above
+  the list it reads everything; on a batch's page, only that batch. You can go
+  on working meanwhile.
 
 ## Start a batch
 
@@ -62,7 +68,9 @@ not to the showroom; the preview warns you.
 ## The preview
 
 Tidy, publish and archive first show what will move and where. Nothing changes
-until you confirm.
+until you confirm. When a folder or file they need cannot be read, publish,
+archive and rename say so and do nothing; tidy leaves it alone, lists it and
+does the rest.
 
 A **clash** is a file whose name is taken by a different file at the target.
 Leaving it where it is comes preselected. When publishing you can also
@@ -75,10 +83,13 @@ leaves behind, and the run finishes it.
 
 ## During a run
 
-You see each file as it moves. **Stop after this file** ends the run between
-two files, and closing the window asks first. You can leave the screen while it
-runs; other changes wait until it ends. If a file could not be moved, the
-result says which and why, and it stays where it was.
+First the files are checked against the preview. When that takes a moment, the
+screen says so, and **Stop** ends it with nothing changed.
+
+Then you see each file as it moves. **Stop after this file** ends the run
+between two files, and closing the window asks first. You can leave the screen
+while it runs; other changes wait until it ends. If a file could not be moved,
+the result says which and why, and it stays where it was.
 
 ## The showroom or archive is not connected
 

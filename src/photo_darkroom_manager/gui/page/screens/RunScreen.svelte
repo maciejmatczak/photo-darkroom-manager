@@ -1,6 +1,7 @@
 <!--
   While a run goes on: the count, the file being moved, the files as tiles,
-  and the stop. Leaving the screen does not stop the run.
+  and the stop. While it checks the files there is no count yet. Leaving the
+  screen does not stop the run.
 -->
 <script lang="ts">
   import { Square } from "@lucide/svelte";
@@ -9,45 +10,43 @@
   import { Ends } from "$blocks/ends";
   import { Page } from "$blocks/page";
   import { Progress } from "$blocks/progress";
-  import { progressWords } from "$actions/run-words";
-  import type { Ends as EndsWords } from "$actions/changing";
+  import { runProgress, stopWords } from "$actions/run-words";
+  import type { Ends as EndsWords, Run } from "$actions/changing";
 
   let {
     title,
     ends,
-    done,
-    total,
-    current,
-    stopping,
+    run,
     onStop,
     onBack,
   }: {
     title: string;
     ends: EndsWords;
-    done: number;
-    total: number;
-    current: string | null;
-    stopping: boolean;
+    run: Run;
     onStop: () => void;
     onBack: () => void;
   } = $props();
+
+  const words = $derived(stopWords(run));
 </script>
 
 <Page {title} {onBack}>
-  <Ends {ends} count={progressWords(done, total)} />
-  <Progress {done} {total} label={title} />
+  <Ends {ends} count={runProgress(run)} />
+  {#if run.phase !== "checking"}
+    <Progress done={run.done} total={run.total} label={title} />
+  {/if}
   <p class="text-muted-foreground my-3 min-h-6 wrap-anywhere">
-    {current ? `Moving: ${current}` : ""}
+    {run.current ? `Moving: ${run.current}` : ""}
   </p>
   <Button
     variant="outline"
     size="lg"
-    aria-disabled={stopping || undefined}
+    aria-disabled={run.stopping || undefined}
     class="aria-disabled:cursor-default aria-disabled:opacity-40"
-    onclick={() => !stopping && onStop()}
+    onclick={() => !run.stopping && onStop()}
   >
     <Square aria-hidden="true" />
-    {stopping ? "Stopping after this file…" : "Stop after this file"}
+    {run.stopping ? words.stopping : words.stop}
   </Button>
   <p class="text-muted-foreground mt-3">
     You can leave this screen. The run goes on.

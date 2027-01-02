@@ -7,10 +7,11 @@ import type { BarAction } from "$blocks/app-bar";
 export const refreshAction = (
   reading: boolean,
   onclick: () => void,
+  tooltip = "Read everything again",
 ): BarAction => ({
   label: reading ? "Reading…" : "Refresh",
   icon: RotateCw,
-  tooltip: "Read everything again",
+  tooltip,
   busy: reading,
   onclick,
 });

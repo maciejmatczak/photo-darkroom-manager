@@ -2,10 +2,11 @@
 
 Every command parses its input, calls the core through its front door and
 renders what comes back; no domain rule is decided here. A command that
-changes files is two calls: ``prepare`` shows the preview and, when the
+changes files is two calls: ``preview`` shows what it would do and, when the
 preview says to ask (``needs_confirmation``), stops there unless the user
 said yes in advance (``--yes``) or agreed to a fingerprint from an earlier
-process (``--confirm``); then ``run`` does it, in this process.
+process (``--confirm``); then ``start_job`` does it, in this process, which
+waits for the job to end.
 """
 
 from __future__ import annotations
@@ -15,7 +16,6 @@ import json
 from collections.abc import Callable, Sequence
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
-from enum import Enum
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -31,30 +31,36 @@ from photo_darkroom_manager.cli._targets import (
 )
 from photo_darkroom_manager.cli._watch import ConsoleWatch, stop_on_interrupt
 from photo_darkroom_manager.core import (
-    DARKROOM,
     AppFailed,
+    Archive,
     BatchDate,
+    Change,
     CommandTemplate,
     Core,
     DarkroomPath,
     DeviceNames,
     Fingerprint,
     NameChange,
-    NewBatchReport,
+    NewBatch,
+    NoMainDevice,
     NoSuchFolder,
     NotReady,
+    OnClash,
+    OpenWhat,
+    Outcome,
     PlanChanged,
+    Publish,
     Refusal,
+    Rename,
     RunInProgress,
     Settings,
+    SettingsNotWritten,
     SettingsUnreadable,
-    SettingUp,
-    StopOrSkip,
-    StopSkipOrReplace,
+    StoppedOnClashes,
+    Tidy,
     TransferKind,
-    build_core,
     configure_logging,
-    open_setup,
+    open_core,
 )
 
 log = structlog.get_logger(__name__)
@@ -103,17 +109,14 @@ class _Context:
     args: argparse.Namespace
     cwd: Path
     stderr: TextIO
-    setup: SettingUp
-    logs_dir: Path | None
-    data_dir: Path | None
+    core: Core
     _settings: Settings | None = field(default=None, init=False)
-    _core: Core | None = field(default=None, init=False)
 
     def settings(self) -> Settings:
         """The stored settings; a CliError says how to fix a missing set up."""
         if self._settings is None:
             try:
-                stored = self.setup.current()
+                stored = self.core.settings.current()
             except SettingsUnreadable as unreadable:
                 raise _not_ready(f"the settings cannot be read: {unreadable}") from None
             if stored is None:
@@ -121,19 +124,14 @@ class _Context:
             self._settings = stored
         return self._settings
 
-    def core(self) -> Core:
-        """The core for the stored settings.
+    def set_up_core(self) -> Core:
+        """The core, once settings are stored; a CliError says how else.
 
-        Raises:
-            NotReady: The settings have problems.
+        Settings with problems are refused by what is asked of it
+        (``NotReady``).
         """
-        if self._core is None:
-            self._core = build_core(
-                self.settings(),
-                self.logs_dir / "runs" if self.logs_dir else None,
-                self.data_dir,
-            )
-        return self._core
+        self.settings()
+        return self.core
 
     def target(self) -> DarkroomPath:
         return resolve(self.args.target, self.cwd, self.settings().darkroom)
@@ -304,10 +302,10 @@ def build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 
-def _stored(setup: SettingUp) -> Settings | None:
+def _stored(core: Core) -> Settings | None:
     """The stored settings, ``None`` when there are none or they are unreadable."""
     try:
-        return setup.current()
+        return core.settings.current()
     except SettingsUnreadable:
         return None
 
@@ -325,8 +323,8 @@ def _setting(settings: Settings | None, key: str) -> object:
 
 
 def _status(ctx: _Context) -> Reply:
-    state = ctx.setup.state()
-    settings = _stored(ctx.setup)
+    state = ctx.core.settings.state()
+    settings = _stored(ctx.core)
     problems = dict(state.problems)
     if state.ready:
         status = "ready"
@@ -352,13 +350,13 @@ def _status(ctx: _Context) -> Reply:
 
 
 def _config(ctx: _Context) -> Reply:
-    args, setup = ctx.args, ctx.setup
+    args = ctx.args
     if args.config_command == "set":
         return _config_set(ctx)
-    settings = _stored(setup)
+    settings = _stored(ctx.core)
     if args.config_command == "list":
         values = {k: _render.value_data(_setting(settings, k)) for k in CONFIG_KEYS}
-        state = setup.state()
+        state = ctx.core.settings.state()
         lines = [f"{k}: {_render.value_text(v)}" for k, v in values.items()]
         if state.problems:
             lines.append("issues:")
@@ -413,7 +411,7 @@ def _config_set(ctx: _Context) -> Reply:
             raise _unknown_key(key)
         changes[key] = _parsed(key, text, ctx.cwd)
 
-    stored = _stored(ctx.setup)
+    stored = _stored(ctx.core)
 
     def pick(key: str) -> Any:
         if key in changes:
@@ -438,7 +436,7 @@ def _config_set(ctx: _Context) -> Reply:
         transfer=pick("transfer") or TransferKind.BUILTIN,
         devices=pick("devices"),
     )
-    state = ctx.setup.store(settings)
+    state = ctx.core.settings.store(settings)
     values = {k: _render.value_data(_setting(settings, k)) for k in changes}
     lines = [f"{k}: {_render.value_text(v)}" for k, v in values.items()]
     lines += _render.problems_text(state.warnings)
@@ -456,14 +454,22 @@ def _config_set(ctx: _Context) -> Reply:
 # ---------------------------------------------------------------------------
 
 
+_OPENING = {
+    "open": (OpenWhat.FOLDER, "opened"),
+    "cull": (OpenWhat.CULL, "started culling"),
+    "edit": (OpenWhat.EDIT, "started editing"),
+}
+
+
 def _inspect(ctx: _Context) -> Reply:
     args = ctx.args
-    core = ctx.core()
+    core = ctx.set_up_core()
+    actions = core.darkroom.actions()  # refuses settings with problems
     darkroom = ctx.settings().darkroom
     path = default_target(ctx.cwd, darkroom) if args.target is None else ctx.target()
-    view = core.overview.folder(path)
     depth = max(args.depth, 0)
-    actions = core.overview.actions
+    # In text the folder's own children are listed at any depth.
+    view = core.darkroom.read(path).cut(max(depth, 1))
     return Reply(
         EXIT_OK,
         _render.view_data(view, actions, depth),
@@ -473,17 +479,11 @@ def _inspect(ctx: _Context) -> Reply:
 
 def _direct(ctx: _Context) -> Reply:
     command = ctx.args.command
-    opening = ctx.core().opening
-    path = ctx.target()
-    if command == "open":
-        path = opening.in_file_manager(path)
-        text = f"ok: opened {_render.shown(path)}"
-    elif command == "cull":
-        path = opening.for_culling(path)
-        text = f"ok: started culling {_render.shown(path)}"
-    else:
-        path = opening.for_editing(path)
-        text = f"ok: started editing {_render.shown(path)}"
+    core = ctx.set_up_core()
+    core.darkroom.actions()  # refuses settings with problems, before the target
+    what, done = _OPENING[command]
+    path = core.open(ctx.target(), what)
+    text = f"ok: {done} {_render.shown(path)}"
     data = {
         "kind": "result",
         "action": command,
@@ -494,122 +494,49 @@ def _direct(ctx: _Context) -> Reply:
 
 
 # ---------------------------------------------------------------------------
-# Changing commands: prepare, then run
+# Changing commands: preview, then a job
 # ---------------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class _Request:
-    """What the user asked for, parsed; each command reads its own part."""
-
-    path: DarkroomPath = DARKROOM
-    change: NameChange = NameChange()
-    devices: tuple[str, ...] = ()
-    date: BatchDate | None = None
-    title: str | None = None
-
-
-@dataclass(frozen=True)
-class _Planned:
-    """How one changing command prepares and runs its use case.
-
-    Args:
-        choices: What ``--on-conflict`` may say; ``None``: the use case has
-            no clashes to ask about.
-        prepare: Calls the use case's ``prepare``.
-        run: Calls the use case's ``run``.
-    """
-
-    choices: type[Enum] | None
-    prepare: Callable[[Core, _Request], Any]
-    run: Callable[[Core, _Request, Fingerprint, Any, ConsoleWatch], Any]
-
-
-def _date(request: _Request) -> BatchDate:
-    assert request.date is not None
-    return request.date
-
-
-_PLANNED: dict[str, _Planned] = {
-    "tidy": _Planned(
-        StopOrSkip,
-        lambda core, r: core.tidying.prepare(r.path),
-        lambda core, r, fp, choice, watch: core.tidying.run(r.path, fp, choice, watch),
-    ),
-    "publish": _Planned(
-        StopSkipOrReplace,
-        lambda core, r: core.publishing.prepare(r.path),
-        lambda core, r, fp, choice, watch: core.publishing.run(
-            r.path, fp, choice, watch
-        ),
-    ),
-    "archive": _Planned(
-        StopOrSkip,
-        lambda core, r: core.archiving.prepare(r.path),
-        lambda core, r, fp, choice, watch: core.archiving.run(
-            r.path, fp, choice, watch
-        ),
-    ),
-    "rename": _Planned(
-        None,
-        lambda core, r: core.renaming.prepare(r.path, r.change),
-        lambda core, r, fp, choice, watch: core.renaming.run(r.path, r.change, fp),
-    ),
-    "new-batch": _Planned(
-        None,
-        lambda core, r: core.starting_batch.prepare(r.devices, _date(r), r.title),
-        lambda core, r, fp, choice, watch: core.starting_batch.run(
-            r.devices, _date(r), r.title, fp
-        ),
-    ),
+_ON_A_FOLDER: dict[str, type[Tidy] | type[Publish] | type[Archive]] = {
+    "tidy": Tidy,
+    "publish": Publish,
+    "archive": Archive,
 }
+_CHANGING = (*_ON_A_FOLDER, "rename", "new-batch")
 
 
-def _main_device(ctx: _Context) -> str:
-    main = ctx.core().starting_batch.known_devices().main
-    if main is None:
-        raise CliError(
-            EXIT_USAGE,
-            "usage",
-            "new-batch: name a device, or your devices in the settings",
-            f'{PROG} config set devices "Camera, Phone"',
-        )
-    return main
-
-
-def _request(ctx: _Context) -> _Request:
+def _change(ctx: _Context) -> Change:
+    """What the user asked for."""
     args = ctx.args
     if args.command == "new-batch":
-        return _Request(
-            devices=tuple(args.devices) or (_main_device(ctx),),
-            date=BatchDate.parse(args.date),
-            title=args.title,
-        )
+        devices = tuple(args.devices) or None  # None: none was named
+        return NewBatch(devices, BatchDate.parse(args.date), args.title)
     path = ctx.target()
-    change = NameChange()
-    if args.command == "rename":
-        date = BatchDate.parse(args.date) if args.date else None
-        change = NameChange(date, args.title, args.no_title)
-    return _Request(path=path, change=change)
+    if args.command != "rename":
+        return _ON_A_FOLDER[args.command](path)
+    date = BatchDate.parse(args.date) if args.date else None
+    return Rename(path, NameChange(date, "" if args.no_title else args.title))
 
 
-def _choice(spec: _Planned, args: argparse.Namespace) -> Any:
+def _other_than_stop(change: Change) -> list[str]:
+    """What ``--on-conflict`` may say for *change*."""
+    return [c.value for c in OnClash if c in change.allows and c is not OnClash.STOP]
+
+
+def _on_clash(change: Change, args: argparse.Namespace) -> OnClash:
     """The user's answer to clashes: refuse unless ``--on-conflict`` says."""
-    if spec.choices is None:
-        return None
     given = getattr(args, "on_conflict", None)
     if given is None:
-        return spec.choices["STOP"]
-    try:
-        return spec.choices(given)
-    except ValueError:
-        allowed = ", ".join(c.value for c in spec.choices if c.value != "stop")
+        return OnClash.STOP
+    if OnClash(given) not in change.allows:
         raise CliError(
             EXIT_USAGE,
             "usage",
             f"{args.command} does not support --on-conflict {given}; "
-            f"it supports: {allowed}",
-        ) from None
+            f"it supports: {', '.join(_other_than_stop(change))}",
+        )
+    return OnClash(given)
 
 
 def _quote(arg: str) -> str:
@@ -657,16 +584,18 @@ def _refused(
     return Reply(EXIT_REFUSED, data, "\n".join(lines), error)
 
 
-def _planned(ctx: _Context) -> Reply:
+def _changing(ctx: _Context) -> Reply:
     args = ctx.args
-    spec = _PLANNED[args.command]
-    request = _request(ctx)
-    choice = _choice(spec, args)
-    core = ctx.core()
-    preview = spec.prepare(core, request)
+    change = _change(ctx)
+    on_clash = _on_clash(change, args)
+    core = ctx.set_up_core()
+    preview = core.preview(change)
     confirm = _confirm_argv(args, preview)
     asks = preview.needs_confirmation
-    data = _render.preview_data(args.command, preview, confirm if asks else None)
+    no_title = getattr(args, "no_title", False)
+    data = _render.preview_data(
+        args.command, preview, confirm if asks else None, no_title=no_title
+    )
     if args.confirm is not None:
         agreed = Fingerprint(args.confirm)
     elif asks and not args.yes:
@@ -675,59 +604,66 @@ def _planned(ctx: _Context) -> Reply:
     else:
         agreed = preview.fingerprint
 
-    what = f"{args.command} {_render.shown(preview.path)}"
-    watch = ConsoleWatch(ctx.stderr, what)
+    def failed(error: Exception) -> Reply:
+        return Reply(
+            EXIT_FAILED,
+            _render.preview_data(args.command, preview, None, no_title=no_title),
+            "",
+            {"kind": "failed", "message": f"{type(error).__name__}: {error}"},
+        )
+
+    watch = ConsoleWatch(ctx.stderr, f"{args.command} {_render.shown(preview.path)}")
     try:
         with stop_on_interrupt(watch):
-            report = spec.run(core, request, agreed, choice, watch)
-        if isinstance(report, NewBatchReport) and report.joins_settings:
-            ctx.setup.add_devices(report.joins_settings)
-    except PlanChanged:
-        return _refused(
-            data,
-            f"plan changed since {agreed} (now {preview.fingerprint}); preview again",
-            "preview again, then confirm the new plan",
-        )
+            job = watch.follow(core.jobs, core.start_job(change, agreed, on_clash))
     except Exception as error:
         if _as_cli_error(error) is not None:
             raise
         log.exception("run_failed", command=args.command)
-        return Reply(
-            EXIT_FAILED,
-            _render.preview_data(args.command, preview, None),
-            "",
-            {"kind": "failed", "message": f"{type(error).__name__}: {error}"},
-        )
-    return _report_reply(args, spec, preview, data, report, watch)
+        return failed(error)
+
+    match job.error:
+        case StoppedOnClashes():
+            return _refused(
+                data,
+                "stopped: clashes, as chosen",
+                f"choose with --on-conflict {'|'.join(_other_than_stop(change))}",
+                _render.held_back_text(preview),
+            )
+        case PlanChanged():
+            now = preview.fingerprint
+            return _refused(
+                data,
+                f"plan changed since {agreed} (now {now}); preview again",
+                "preview again, then confirm the new plan",
+            )
+        case Exception() as error:
+            if _as_cli_error(error) is not None:
+                raise error
+            return failed(error)  # the job has logged it
+    if job.report is None:
+        return _stopped_before_it_began(data)
+    return _report_reply(args.command, job.report)
 
 
-def _report_reply(
-    args: argparse.Namespace,
-    spec: _Planned,
-    preview: Any,
-    plan_data: _render.Data,
-    report: Any,
-    watch: ConsoleWatch,
-) -> Reply:
-    command = args.command
-    stopped = getattr(report, "stopped", None)
-    if watch.stopped:
+def _stopped_before_it_began(data: _render.Data) -> Reply:
+    """Ctrl+C while the plan was being checked."""
+    message = "you stopped it; nothing was changed"
+    error: dict[str, object] = {"kind": "cancelled", "message": message}
+    return Reply(EXIT_CANCELLED, data, f"cancelled: {message}", error)
+
+
+def _report_reply(command: str, report: Any) -> Reply:
+    if report.outcome is Outcome.STOPPED:
         outcome, code = "cancelled", EXIT_CANCELLED
-    elif getattr(report, "failed", ()):
+    elif report.outcome is Outcome.FAILED:
         outcome, code = "failed", EXIT_FAILED
-    elif stopped and spec.choices is not None:
-        allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
-        return _refused(
-            plan_data,
-            f"stopped: {stopped}",
-            f"choose with --on-conflict {allowed}",
-            _render.held_back_text(preview),
-        )
     else:
         outcome, code = "ok", EXIT_OK
     error: dict[str, object] | None = None
     if code != EXIT_OK:
-        error = {"kind": outcome, "message": stopped or "some files failed"}
+        message = _render.stopped_words(report) or "some files failed"
+        error = {"kind": outcome, "message": message}
     return Reply(
         code,
         _render.report_data(command, outcome, report),
@@ -759,6 +695,16 @@ def _as_cli_error(error: Exception) -> CliError | None:
             return _not_ready(f"the settings are not ready: {error}", key)
         case SettingsUnreadable():
             return _not_ready(f"the settings cannot be read: {error}", "file")
+        case SettingsNotWritten():
+            message = f"the settings cannot be written: {error}"
+            return CliError(EXIT_REFUSED, "refused", message)
+        case NoMainDevice():
+            return CliError(
+                EXIT_USAGE,
+                "usage",
+                "new-batch: name a device, or your devices in the settings",
+                f'{PROG} config set devices "Camera, Phone"',
+            )
         case NoSuchFolder():
             return CliError(
                 EXIT_NOT_FOUND,
@@ -811,7 +757,7 @@ _COMMANDS: dict[str, Callable[[_Context], Reply]] = {
     "open": _direct,
     "cull": _direct,
     "edit": _direct,
-    **dict.fromkeys(_PLANNED, _planned),
+    **dict.fromkeys(_CHANGING, _changing),
 }
 
 
@@ -851,7 +797,8 @@ def run(
         args.log_level, logs_dir=logs_dir, console_level=_console_level(args.verbose)
     )
     config_dir = cwd / Path(args.config).expanduser() if args.config else None
-    ctx = _Context(args, cwd, stderr, open_setup(config_dir), logs_dir, data_dir)
+    core = open_core(config_dir, data_dir, logs_dir / "runs" if logs_dir else None)
+    ctx = _Context(args, cwd, stderr, core)
     try:
         reply = _COMMANDS[args.command](ctx)
     except Exception as error:

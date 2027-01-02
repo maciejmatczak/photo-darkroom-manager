@@ -6,14 +6,13 @@ batch's folder, into another year folder when the year changes (created
 if missing). The batch owns its name format; the darkroom says where a
 batch belongs.
 
-Promises: ``prepare`` changes nothing; it refuses a path that is not a
+Promises: ``plan`` changes nothing; it refuses a path that is not a
 batch (``NotABatch``), a batch that is not there (``NoSuchFolder``), a
 name that cannot be a batch's (``InvalidName``), and a name another
 folder or file has, ignoring case
 (``NameTaken``); changing only the letter case of the batch's own name is
-allowed. ``run`` holds the run lock, plans again under it, and refuses
-with ``PlanChanged`` before changing anything when the plan is not the
-one agreed. Asking for the name the batch has changes nothing.
+allowed. The fingerprint is of the darkroom and the two paths. Asking for
+the name the batch has changes nothing.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ from pathlib import Path
 import structlog
 
 from photo_darkroom_manager.core.domain.batch import Batch, NameChange
+from photo_darkroom_manager.core.domain.changes import Rename
 from photo_darkroom_manager.core.domain.darkroom import (
     Darkroom,
     NameTaken,
@@ -31,17 +31,18 @@ from photo_darkroom_manager.core.domain.darkroom import (
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
-from photo_darkroom_manager.core.domain.runs import PlanChanged, exclusive
+from photo_darkroom_manager.core.domain.runs import (
+    Outcome,
+    Planned,
+    RunWatch,
+)
+from photo_darkroom_manager.core.domain.unreadable import refusing_unreadable
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.filesystem.names import find_same_name, same_name
-from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 __all__ = ["RenamePreview", "RenameReport", "Renaming"]
 
 log = structlog.get_logger(__name__)
-
-ACTION = "rename"
-"""The name of a rename run, in the run lock."""
 
 
 @dataclass(frozen=True)
@@ -54,7 +55,7 @@ class RenamePreview:
         batch: The batch as its name reads now.
         devices: The devices whose folders are in it, and move along.
         change: What was asked.
-        fingerprint: Of the two paths; ``run`` needs it back.
+        fingerprint: Of the darkroom and the two paths; a job needs it back.
         needs_confirmation: True when the name changes.
     """
 
@@ -87,70 +88,65 @@ class RenameReport:
     new_path: DarkroomPath
     changed: tuple[DarkroomPath, ...]
 
+    @property
+    def outcome(self) -> Outcome:
+        """A rename is one step: once it reports, it is done."""
+        return Outcome.DONE
+
 
 class Renaming:
     """Renames batches of one darkroom.
 
     Args:
         darkroom: The darkroom: its batches and where each belongs.
-        run_lock: Keeps changing runs from overlapping.
     """
 
-    def __init__(self, darkroom: Darkroom, run_lock: RunLock) -> None:
+    def __init__(self, darkroom: Darkroom) -> None:
         self.darkroom = darkroom
-        self.run_lock = run_lock
 
-    def prepare(self, path: DarkroomPath, change: NameChange) -> RenamePreview:
-        """What renaming the batch at *path* by *change* would do.
+    @refusing_unreadable()
+    def plan(self, change: Rename) -> Planned[RenamePreview, RenameReport]:
+        """What *change* would do; nothing changes.
 
         Raises:
-            NotABatch: *path* is not a batch.
-            NoSuchFolder: No folder is at *path*.
+            NotABatch: The path is not a batch.
+            NoSuchFolder: No folder is at it.
             InvalidName: The new name cannot be a batch's.
             NameTaken: Another folder or file has the new name.
+            Unreadable: The batch or its year cannot be listed, so what is in
+                it cannot be told.
+
+        Carrying it out raises ``OSError`` when the folder could not be
+        renamed; it keeps its name.
         """
-        path = self.darkroom.spelled_as_on_disk(path)
+        path = self.darkroom.spelled_as_on_disk(change.path)
         batch = self.darkroom.batch_at(path)
         if not self.darkroom.on_disk(path).is_dir():
             raise NoSuchFolder(path)
-        new_path = self.darkroom.path_for(batch.renamed(change))
+        new_path = self.darkroom.path_for(batch.renamed(change.change))
         self._refuse_taken(path, new_path)
-        return RenamePreview(
+        preview = RenamePreview(
             path=path,
             new_path=new_path,
             batch=batch,
             devices=tuple(self.darkroom.devices_in(path)),
-            change=change,
-            fingerprint=fingerprint(path, new_path),
+            change=change.change,
+            fingerprint=fingerprint(self.darkroom.root, path, new_path),
             needs_confirmation=new_path != path,
         )
+        return Planned(preview, lambda _, watch: self._do(preview, watch))
 
-    def run(
-        self, path: DarkroomPath, change: NameChange, agreed: Fingerprint
-    ) -> RenameReport:
-        """Rename the batch at *path* by *change*, as agreed.
-
-        Raises:
-            RunInProgress: Another changing run is going on.
-            NotABatch, NoSuchFolder, InvalidName, NameTaken: As ``prepare``.
-            PlanChanged: The plan is no longer the one *agreed* to.
-            OSError: The folder could not be renamed; it keeps its name.
-        """
-        with exclusive(self.run_lock, ACTION):
-            preview = self.prepare(path, change)
-            path = preview.path
-            if preview.fingerprint != agreed:
-                raise PlanChanged(path)
-            if preview.unchanged:
-                return RenameReport(path, path, ())
-            old = self.darkroom.on_disk(path)
-            new = self.darkroom.on_disk(preview.new_path)
-            folders.rename(old, new)
-        log.info("renamed", path=path.as_posix(), new_path=preview.new_path.as_posix())
+    def _do(self, preview: RenamePreview, watch: RunWatch) -> RenameReport:
+        path, new_path = preview.path, preview.new_path
+        if preview.unchanged:
+            return RenameReport(path, path, ())
+        watch.progress(0, 0, None)
+        folders.rename(self.darkroom.on_disk(path), self.darkroom.on_disk(new_path))
+        log.info("renamed", path=path.as_posix(), new_path=new_path.as_posix())
         years = dict.fromkeys(
-            (DarkroomPath(path.parent), DarkroomPath(preview.new_path.parent))
+            (DarkroomPath(path.parent), DarkroomPath(new_path.parent))
         )
-        return RenameReport(path, preview.new_path, tuple(years))
+        return RenameReport(path, new_path, tuple(years))
 
     def _refuse_taken(self, path: DarkroomPath, new_path: DarkroomPath) -> None:
         """Refuse *new_path* when anything but the batch itself has its name,

@@ -7,10 +7,9 @@ import {
   batchesOf,
   countWords,
   darkroomTotals,
-  filesToPublish,
   looseWords,
 } from "./folders";
-import { folder, sampleDarkroom } from "./sample-darkroom";
+import { asSeenBy, folder, sampleDarkroom } from "./sample-darkroom";
 
 const find = (
   path: string,
@@ -62,21 +61,6 @@ test("without rename and add device their places are kept", () => {
   ]);
 });
 
-test("publish counts every file in PUBLISH", () => {
-  const device = folder("2026/2026-01/A", "device", {}, [
-    folder("2026/2026-01/A/PUBLISH", "publish", {
-      photos: 1,
-      sidecars: 1,
-      other: 1,
-      files: 4,
-    }),
-  ]);
-
-  expect(filesToPublish(device)).toBe(4);
-  expect(filesToPublish(folder("2026/2026-01", "batch", {}, [device]))).toBe(4);
-  expect(device.total).toMatchObject({ photos: 0, files: 0 });
-});
-
 test("the photos' tooltip names the sidecars that come along", () => {
   const counts = { photos: 2, videos: 0, sidecars: 0, other: 0, files: 2 };
 
@@ -99,7 +83,7 @@ test("the totals add up the tree and the folders each filter keeps", () => {
 test("a run elsewhere turns off what changes files, and says why", () => {
   const walk = find("2026/2026-10-12 Walk/Camera")!;
   const why = "Tidy is running";
-  const buttons = rowButtons(walk, undefined, why).darkroom;
+  const buttons = rowButtons(walk, why).darkroom;
 
   const tidy = buttons.find((b) => b?.action === "tidy");
   expect(tidy).toMatchObject({ state: "faded", tooltip: why, count: 12 });
@@ -163,4 +147,56 @@ test("a project folder is only opened and archived, and is no device", () => {
   expect(listed.devices).toEqual(["Camera"]);
   expect(batch.total?.videos).toBe(2);
   expect(looseWords(batch)).toBe("");
+});
+
+const WALK = "2026/2026-10-12 Walk";
+
+test("every button of a device's view works on its folder, but for the batch's own", () => {
+  const row = asSeenBy(find(WALK)!, "Camera");
+  const { darkroom, showroom, archive } = rowButtons(row);
+  const works = [...darkroom, ...showroom, ...archive].map((button) => [
+    button?.action,
+    button?.path,
+  ]);
+
+  expect(works).toEqual([
+    ["open", `${WALK}/Camera`],
+    ["rename", WALK],
+    ["add_device", WALK],
+    ["tidy", `${WALK}/Camera`],
+    ["cull", `${WALK}/Camera`],
+    ["edit", `${WALK}/Camera`],
+    ["publish", `${WALK}/Camera`],
+    ["open_album", WALK],
+    ["archive", `${WALK}/Camera`],
+    ["open_archive", `${WALK}/Camera`],
+  ]);
+  expect(archive[0]?.name).toBe("Archive 2026-10-12 Walk / Camera");
+  expect(darkroom[1]?.name).toBe("Rename 2026-10-12 Walk");
+});
+
+const NOT_READ = {
+  unread: [{ path: WALK, reason: "no permission" }],
+  untidy_total: 0,
+  to_publish: 0,
+};
+
+test("with nothing known to wait, but not all known, they show no number", () => {
+  const batch = { ...find(WALK)!, ...NOT_READ };
+  const { darkroom, showroom } = rowButtons(batch);
+  const tidy = darkroom.find((b) => b?.action === "tidy")!;
+
+  for (const button of [tidy, showroom[0]!]) {
+    expect(button).toMatchObject({ state: "outline", count: 0 });
+    expect(button.tooltip).toContain(`${WALK} cannot be read: no permission`);
+    expect(button.tooltip).not.toContain("Nothing");
+  }
+});
+
+test("what is known to wait is counted, though not all is known", () => {
+  const batch = { ...find(WALK)!, unread: NOT_READ.unread };
+  const tidy = rowButtons(batch).darkroom.find((b) => b?.action === "tidy");
+
+  expect(tidy).toMatchObject({ state: "due", count: 12 });
+  expect(tidy?.tooltip).toContain("cannot be read: no permission");
 });

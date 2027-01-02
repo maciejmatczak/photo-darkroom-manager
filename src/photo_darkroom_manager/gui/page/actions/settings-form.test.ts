@@ -49,7 +49,7 @@ const reply = (more: Partial<SettingsFormReply> = {}): SettingsFormReply => ({
   stored: true,
   file: "/config/config.yaml",
   unreadable: null,
-  can_choose_folder: true,
+  setup: { ready: true, problems: {}, warnings: {} },
   ...more,
 });
 
@@ -74,7 +74,7 @@ function make(given: Partial<SettingsFormReply> = {}) {
         looks.push({ area, texts, signal, answer }),
       ),
     save: vi.fn(async () => SAVED),
-    chooseFolder: vi.fn(async () => ({ path: null as string | null })),
+    chooseFolder: vi.fn(async () => null as string | null),
   };
   const events = { saved: vi.fn(), runFound: vi.fn() };
   const form = new SettingsForm(reply(given), requests, events);
@@ -223,7 +223,7 @@ test("a cancelled folder dialog changes nothing", async () => {
   await form.choose("archive");
   expect(form.changed).toBe(false);
 
-  requests.chooseFolder.mockResolvedValueOnce({ path: "/picked" });
+  requests.chooseFolder.mockResolvedValueOnce("/picked");
   await form.choose("archive");
   expect(form.texts.archive).toBe("/picked");
 });

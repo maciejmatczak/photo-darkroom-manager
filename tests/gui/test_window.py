@@ -4,10 +4,12 @@ the window itself is checked by ``tests/end_to_end``."""
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
 from photo_darkroom_manager.gui import window
+from photo_darkroom_manager.gui.closing import Closing
 
 
 @pytest.fixture
@@ -67,3 +69,52 @@ def test_a_log_folder_that_cannot_be_made_is_told_too(
     ((error, log_file),) = said
     assert "logs folder" in str(error)
     assert log_file is None
+
+
+class Hooks:
+    """One of pywebview's window events."""
+
+    def __init__(self) -> None:
+        self.handlers: list = []
+
+    def __iadd__(self, handler):
+        self.handlers.append(handler)
+        return self
+
+    def happen(self) -> list:
+        return [handler() for handler in self.handlers]
+
+
+@pytest.mark.parametrize("minimized", [False, True])
+def test_a_window_that_must_ask_stays_open_and_is_seen(
+    monkeypatch: pytest.MonkeyPatch, minimized: bool
+) -> None:
+    restored = []
+    events = SimpleNamespace(minimized=Hooks(), restored=Hooks(), closing=Hooks())
+    shown: Any = SimpleNamespace(
+        events=events,
+        expose=lambda *functions: None,
+        destroy=lambda: None,
+        restore=lambda: restored.append(True),
+    )
+    monkeypatch.setattr(Closing, "window_wants_to_close", lambda self: False)
+    jobs: Any = SimpleNamespace()
+    window._serve_the_page(cast(Any, shown), cast(Any, jobs))
+    if minimized:
+        events.minimized.happen()
+
+    # False keeps the window open.
+    assert events.closing.happen() == [False]
+    assert restored == [True] * minimized
+
+
+@pytest.mark.parametrize(
+    ("chosen", "folder"),
+    [(("/picked",), "/picked"), (None, None), (("",), None)],
+)
+def test_a_cancelled_folder_dialog_gives_no_folder(
+    chosen: tuple[str, ...] | None, folder: str | None
+) -> None:
+    shown: Any = SimpleNamespace(create_file_dialog=lambda *args, **kwargs: chosen)
+
+    assert window._folder_dialog(cast(Any, shown))(None) == folder

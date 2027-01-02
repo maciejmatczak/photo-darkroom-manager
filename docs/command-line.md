@@ -37,7 +37,8 @@ it out.
 | `new-batch [DEVICE...] --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
-title when one is not given.
+title when one is not given; `--title ""` drops the title, as `--no-title`
+does.
 
 **What a command works on.** `tidy`, `publish` and `archive` take a device's
 folder, or a batch for every device in it. `tidy` also takes a year, and `tidy`
@@ -52,7 +53,8 @@ and `archive` a folder inside a device's.
   other command that works on a folder refuses it. On the whole batch, only
   `archive` includes it.
 - `new-batch` without a device is for the main one. One that is not in
-  `devices` is added there, after the question.
+  `devices` is added there, after the question. If the settings cannot be read
+  or written, nothing is made.
 
 Global options go before the command:
 
@@ -78,6 +80,8 @@ change any setting alone. `config list` shows every setting and
   refused for now.
 - `config set` is refused while a run goes on. It replaces the file in one
   step, and keeps a copy of a file it could not read as `config.broken.yaml`.
+- An open window uses a changed setting from your next step in it; it needs no
+  restart.
 - `--config DIR` changes only the settings folder. To keep settings, logs and
   the run lock together somewhere else, set `PHOTO_DARKROOM_MANAGER_HOME` to a
   folder.
@@ -149,6 +153,17 @@ plan has `photos`, `videos`, `files` and `clashes`, each clash
 `{kind, files, taken: [{file, target, taken_by, reason}]}`. A tidy result
 has `photos_moved`, `videos_moved` and `files_moved`.
 
+When one device's or project folder is archived, the plan and the result name
+the batch's others, which stay: `staying` in `--json`. The plan to publish one
+device's folder names the other devices, which share the album: `shared_with`.
+
+A folder that cannot be read is never shown as empty. `inspect` shows `?` with
+the reason, and under `not all known` what the sums above it miss. In `--json`
+its counts and `child_count` are null, with the reason in `problem` (a folder
+read before keeps them), and `unread` lists, as `{id, reason}`, the folders
+whose numbers are not certain. A command that needs something it cannot read is
+refused (exit 3), except `tidy`, which leaves it alone and lists it.
+
 ## Clashes
 
 A clash is a file whose target name is taken by different content. An
@@ -184,6 +199,10 @@ and nowhere otherwise; stdout carries only the result. The first Ctrl+C
 stops between files, never in the middle of one: the result says what
 moved and what was not reached, and the exit code is 130. `rename` and
 `new-batch` are a single step, which Ctrl+C does not interrupt.
+
+Before anything changes, a run looks at the files once more, which can take
+long on a network drive. Ctrl+C then ends it with nothing changed and exit
+code 130; there is no report.
 
 A move to another drive copies to a hidden `.NAME.partial-<run id>` file,
 checks its size, puts it in place and only then removes the source.

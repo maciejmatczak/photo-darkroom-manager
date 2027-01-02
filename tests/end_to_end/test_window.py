@@ -18,7 +18,8 @@ from pathlib import Path
 
 from playwright.sync_api import Page, Playwright, expect
 
-from photo_darkroom_manager.core import Settings, open_setup
+from photo_darkroom_manager.core import Settings, open_core
+from photo_darkroom_manager.gui.closing import SECOND_ASK_AFTER_S
 
 from .conftest import NAME
 from .hidden_window import HiddenWindow, hidden_program, hidden_window
@@ -31,7 +32,7 @@ def home(tmp_path: Path, darkroom: Path, camera: Path) -> Path:
     """The app's home folder, set up on the temporary areas."""
     home = tmp_path / "home"
     settings = Settings(darkroom, tmp_path / "showroom", tmp_path / "archive")
-    open_setup(home / "config").store(settings)
+    open_core(home / "config").settings.store(settings)
     return home
 
 
@@ -107,6 +108,10 @@ def test_closing_during_a_run_asks_and_then_stops_between_files(
         question = page.get_by_role("dialog")
         expect(question).to_contain_text("Tidy is at 2 of 5")
         assert app.window_is_there() and app.exit_code() is None
+        question.get_by_role("button", name="Keep running").click()
+        expect(question).to_have_count(0)
+
+        app.close_window()
         question.get_by_role("button", name="Stop and close").click()
         expect(page.get_by_role("dialog")).to_contain_text("Stopping after")
         assert app.exit_code(within_s=1) is None
@@ -119,12 +124,39 @@ def test_closing_during_a_run_asks_and_then_stops_between_files(
     assert contents(tmp_path) == before
 
 
+def test_closing_twice_stops_the_run_without_an_answer(
+    playwright: Playwright, tmp_path: Path, home: Path, camera: Path
+) -> None:
+    release = tmp_path / "release"
+    start = ["tests.end_to_end.held_app", "2", str(release)]
+    with hidden_window(playwright, home, start) as app:
+        page = app.page
+        tidy_camera = re.compile(f"^Tidy {NAME} . Camera")
+        page.get_by_role("button", name=tidy_camera).click()
+        page.get_by_role("button", name="Tidy 5 photos (5 files)").click()
+        expect(page.get_by_text("2 of 5 files").first).to_be_visible()
+
+        app.close_window()
+        expect(page.get_by_role("dialog")).to_contain_text("Tidy is at 2 of 5")
+        time.sleep(SECOND_ASK_AFTER_S + 0.5)  # or it is the same click
+        app.close_window()
+
+        expect(page.get_by_role("dialog")).to_contain_text("Stopping after")
+        assert app.exit_code() is None
+        release.touch()
+        assert app.exit_code(within_s=ENDS_WITHIN_S) == 0
+    assert len(list((camera / "PHOTOS").iterdir())) == 3
+
+
 def test_a_first_start_shows_the_settings_and_then_the_tree(
     playwright: Playwright, tmp_path: Path, darkroom: Path, camera: Path
 ) -> None:
     with hidden_window(playwright, tmp_path / "new-home") as app:
         page = app.page
         expect(page.get_by_role("heading", name="Set up Darkroom")).to_be_visible()
+        # The window gives its page these functions and no more.
+        given = page.evaluate("Object.keys(window.pywebview.api).sort()")
+        assert given == ["answer_closing", "choose_folder", "closing_state"]
         # The window can show the folder dialog, so the button is there.
         expect(page.get_by_role("button", name="Choose the")).to_have_count(3)
 

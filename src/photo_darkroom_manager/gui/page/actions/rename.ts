@@ -3,16 +3,17 @@
 // batch's name, which the server sends.
 
 import * as server from "$server/api";
-import type { RenamePreviewReply } from "$server/types";
+import type { RenamePreviewData } from "$server/types";
 
 import type { Answer, Fields, NameForm } from "./name-dialog.svelte";
+import type { CarryOut } from "./new-batch";
 
 /** The devices are only shown: a rename is for all of them. */
 export interface RenameFields extends Fields {
   devices: string;
 }
 
-export const fieldsOf = (preview: RenamePreviewReply): RenameFields => ({
+export const fieldsOf = (preview: RenamePreviewData): RenameFields => ({
   devices: preview.devices.join(", "),
   date: preview.date,
   title: preview.title ?? "",
@@ -27,8 +28,9 @@ export function keepsTheOldName(elsewhere: string[]): string | null {
 
 /** *elsewhere* is the areas that hold something of the batch. */
 export function answerOf(
-  preview: RenamePreviewReply,
+  preview: RenamePreviewData,
   fields: Fields,
+  jobs: CarryOut,
   elsewhere: string[] = [],
 ): Answer {
   return {
@@ -39,10 +41,13 @@ export function answerOf(
     note: preview.unchanged ? null : keepsTheOldName(elsewhere),
     idle: preview.unchanged ? "This is the name the batch has." : null,
     async run() {
-      const { path, new_path } = await server.runRename({
-        path: preview.path,
-        date: fields.date,
-        title: fields.title,
+      const { path, new_path } = await jobs.carryOut<"rename">({
+        change: {
+          kind: "rename",
+          path: preview.path,
+          date: fields.date,
+          title: fields.title,
+        },
         fingerprint: preview.fingerprint,
       });
       return {
@@ -57,9 +62,15 @@ export function answerOf(
 /** Ask for the batch at *path* as it is, and make the dialog about it. */
 export async function loadRename(
   path: string,
+  jobs: CarryOut,
   elsewhere: string[] = [],
 ): Promise<{ form: NameForm<RenameFields>; fields: RenameFields }> {
-  const now = await server.previewRename({ path, date: null, title: null });
+  const now = await server.preview<"rename">({
+    kind: "rename",
+    path,
+    date: null,
+    title: null,
+  });
   const form: NameForm<RenameFields> = {
     title: "Rename batch",
     button: "Rename",
@@ -68,12 +79,13 @@ export async function loadRename(
       "have it, or a file in it, open: close it there and try again.",
     async check(fields) {
       const { date, title } = fields;
-      const preview = await server.previewRename({
+      const preview = await server.preview<"rename">({
+        kind: "rename",
         path: now.path,
         date,
         title,
       });
-      return answerOf(preview, fields, elsewhere);
+      return answerOf(preview, fields, jobs, elsewhere);
     },
   };
   return { form, fields: fieldsOf(now) };

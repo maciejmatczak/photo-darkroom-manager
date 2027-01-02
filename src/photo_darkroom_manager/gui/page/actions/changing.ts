@@ -2,14 +2,24 @@
 // screens are handed these words and data; only an action's own module (like
 // tidy.ts) knows what they are about.
 
-import type { LeftAlone, RunState } from "$server/types";
+import type {
+  ArchiveJob,
+  JobReply,
+  LeftAlone,
+  PublishJob,
+  StartJobRequest,
+  TidyJob,
+} from "$server/types";
 import type { RowButton } from "$tree/buttons";
 
 import { files } from "./run-words";
 
-/** The run started from here, of whichever action. */
-export type RunReply = NonNullable<RunState["run"]>;
-export type ActionKey = RunReply["action"];
+/** The job of a run that moves files, of whichever action. */
+export type Run = TidyJob | PublishJob | ArchiveJob;
+export type ActionKey = Run["kind"];
+
+export const isRun = (job: JobReply): job is Run =>
+  job.kind === "tidy" || job.kind === "publish" || job.kind === "archive";
 
 /** One end of "from where to where". */
 export interface End {
@@ -94,8 +104,8 @@ export interface PreviewWords extends Ends {
 export interface Previewed {
   path: string;
   words: PreviewWords;
-  /** Start what was previewed; *choice* settles the clashes. */
-  start(choice: string): Promise<RunState>;
+  /** The job that does what was previewed; *choice* settles the clashes. */
+  start(choice: string): StartJobRequest;
 }
 
 export interface ResultWords {
@@ -131,8 +141,8 @@ export interface ChangingAction {
   /** Ask what doing it to the folder would change; nothing changes. */
   preview(path: string, folderName: string): Promise<Previewed>;
   /** From where to where the run moves files. */
-  ends(run: RunReply): Ends;
-  result(run: RunReply): ResultWords;
+  ends(run: Run): Ends;
+  result(run: Run): ResultWords;
 }
 
 /** What the preview says and offers once *picked* is chosen. */
@@ -169,12 +179,12 @@ export function openButton({ action, path, label }: Open, name: string): RowButt
 /** The result of a run that ended with an error and has no report. */
 export function errorResult(
   action: string,
-  run: RunReply,
+  run: Run,
 ): Omit<ResultWords, "opens"> {
   return {
     title: `${action} ended with an error`,
     lines: [
-      run.error ?? "Something went wrong.",
+      run.error?.message ?? "Something went wrong.",
       `${run.done} of ${files(run.total)} were handled before that. ` +
         "Refresh shows what is there now.",
     ],

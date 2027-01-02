@@ -24,8 +24,8 @@ darkroom and changes nothing.
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -41,11 +41,13 @@ __all__ = [
     "SettingTexts",
     "SettingUnavailable",
     "Settings",
+    "SettingsNotWritten",
     "TransferKind",
     "folder_from_text",
     "overlapping_areas",
     "require_apart_from_darkroom",
     "require_reachable",
+    "same_folder",
     "text_without_spaces",
 ]
 
@@ -75,6 +77,11 @@ class SettingUnavailable(Refusal):
     def __init__(self, problems: Mapping[str, str]) -> None:
         super().__init__("; ".join(f"{k}: {v}" for k, v in problems.items()))
         self.problems = dict(problems)
+
+
+class SettingsNotWritten(Refusal):
+    """The settings could not be written, so nothing else was done either; the
+    message is the system's."""
 
 
 class AreaUnreachable(Refusal):
@@ -156,6 +163,14 @@ def _is_folder(path: Path) -> bool:
         return False
 
 
+def same_folder(one: Path, other: Path) -> bool:
+    """Whether two full paths are spelled for one folder: as the system
+    compares them, links not followed."""
+    return os.path.normcase(os.path.normpath(one)) == os.path.normcase(
+        os.path.normpath(other)
+    )
+
+
 def text_without_spaces(text: str) -> str:
     """A setting's text as it is kept: without outer spaces."""
     return text.strip()
@@ -201,7 +216,7 @@ class SettingTexts:
 
 
 class NotReady(Refusal):
-    """Settings with problems were given to build the core; nothing was built."""
+    """The settings are not good enough for what was asked; nothing changed."""
 
     def __init__(self, problems: Mapping[str, str]) -> None:
         super().__init__("; ".join(f"{k}: {v}" for k, v in problems.items()))
@@ -236,6 +251,21 @@ class Settings:
         """The areas that are the same folder as, or inside, an earlier one;
         see ``overlapping_areas``."""
         return overlapping_areas({name: getattr(self, name) for name in AREAS})
+
+    def with_devices_added(self, devices: Iterable[str]) -> Settings:
+        """These settings with *devices* among the user's; unchanged when they
+        are all there, or when the user names no devices: a first name in the
+        list would turn the folders of all others into project folders.
+
+        Raises:
+            InvalidName: A name, stored or new, cannot be a device's.
+        """
+        if self.devices is None or not self.devices.names:
+            return self
+        added = self.devices.with_added(devices)
+        if added.names == self.devices.names:
+            return self
+        return replace(self, devices=added)
 
     def unavailable(self) -> dict[str, str]:
         """The settings that ask for something the app cannot do yet."""

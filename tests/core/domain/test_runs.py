@@ -10,11 +10,11 @@ from photo_darkroom_manager.core.domain.darkroom import NameTaken, NotABatch
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
 from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.domain.runs import (
+    Outcome,
     PlanChanged,
     RunInProgress,
-    StopOrSkip,
-    StopSkipOrReplace,
     exclusive,
+    outcome_of,
 )
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
@@ -22,11 +22,6 @@ from photo_darkroom_manager.core.domain.settings import (
     NotReady,
 )
 from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
-
-
-def test_only_publish_choices_can_replace() -> None:
-    assert {c.name for c in StopOrSkip} == {"STOP", "SKIP"}
-    assert StopSkipOrReplace.REPLACE.name == "REPLACE"
 
 
 def test_plan_changed_names_the_folder() -> None:
@@ -81,3 +76,22 @@ def test_an_error_inside_the_run_passes_through_and_frees_the_lock(
 )
 def test_every_domain_refusal_is_a_refusal(refusal: Exception) -> None:
     assert isinstance(refusal, Refusal)
+
+
+@pytest.mark.parametrize(
+    ("cancelled", "not_reached", "failed", "outcome"),
+    [
+        (False, 0, 0, Outcome.DONE),
+        (False, 0, 1, Outcome.FAILED),
+        (True, 2, 0, Outcome.STOPPED),
+        (True, 2, 1, Outcome.STOPPED),
+        # Asked too late to keep any file from being reached.
+        (True, 0, 0, Outcome.DONE),
+        (True, 0, 1, Outcome.FAILED),
+    ],
+)
+def test_how_a_run_ended(
+    cancelled: bool, not_reached: int, failed: int, outcome: Outcome
+) -> None:
+    found = outcome_of(cancelled=cancelled, not_reached=not_reached, failed=failed)
+    assert found is outcome

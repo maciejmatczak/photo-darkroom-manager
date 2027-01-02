@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Protocol
 
 from photo_darkroom_manager.core.domain.move import Move
+from photo_darkroom_manager.core.domain.runs import RunWatch
 from photo_darkroom_manager.core.ports.run_log import RunLogger
 
 __all__ = ["FileTransfer", "RunWatch", "TransferFailure", "TransferResult"]
@@ -78,28 +79,6 @@ class TransferResult:
     failed: list[TransferFailure] = field(default_factory=list)
     not_reached: list[Move] = field(default_factory=list)
     cancelled: bool = False
-
-
-class RunWatch(Protocol):
-    """How a client follows a run and stops it; given by the client."""
-
-    def progress(self, done: int, total: int, current: Path | None) -> None:
-        """*done* of *total* files are finished; *current* is next.
-
-        Called before each move is begun, and once after the last one, so
-        that a client can name the file a long copy is working on.
-
-        Args:
-            done: How many moves are finished, failed ones included.
-            total: How many moves the run was given.
-            current: The source of the move about to be made; ``None`` when
-                no more will be: all are finished, or the run was stopped.
-        """
-        ...
-
-    def cancelled(self) -> bool:
-        """True once the user asked to stop; asked between files."""
-        ...
 
 
 class FileTransfer(Protocol):

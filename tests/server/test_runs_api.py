@@ -1,19 +1,33 @@
-"""Tidying through the server: preview, start, follow, stop, and the events."""
+"""Previews and jobs through the server, with tidying as the run: preview,
+start, read, stop, and what the job ends with."""
 
-import json
 import threading
-import time
-from http.client import HTTPConnection
-from urllib.parse import urlsplit
 
 import pytest
 
-from photo_darkroom_manager.core import open_setup
+from photo_darkroom_manager.core import Phase, open_core
 from photo_darkroom_manager.core.adapters import builtin_transfer
+from photo_darkroom_manager.core.adapters.builtin_transfer import BuiltinTransfer
+from photo_darkroom_manager.core.domain.tidy_recipe import TidyRecipe
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.server import start_server
 
+from .asking import (
+    Events,
+    current,
+    ended,
+    kept_tree,
+    numbers,
+    preview,
+    previewed,
+    read_tree,
+    start,
+    start_job,
+    tidy,
+)
+
 WALK = "2026/2026-10 Walk/Camera"
+FILES = ["a.jpg", "b.jpg", "c.jpg"]
 
 
 class Gate:
@@ -39,265 +53,271 @@ def gate(monkeypatch) -> Gate:
     return gate
 
 
+class Planning:
+    """Holds the planning of a tidy once ``hold`` was called."""
+
+    def __init__(self) -> None:
+        self.reached = threading.Event()
+        self.may_end = threading.Event()
+        self.held = False
+
+    def hold(self) -> None:
+        self.held = True
+
+
+@pytest.fixture
+def planning(monkeypatch):
+    planning = Planning()
+    plan = TidyRecipe.plan
+
+    def slow(recipe, path):
+        if planning.held:
+            planning.reached.set()
+            assert planning.may_end.wait(20)
+        return plan(recipe, path)
+
+    monkeypatch.setattr(TidyRecipe, "plan", slow)
+    yield planning
+    planning.may_end.set()
+
+
 @pytest.fixture
 def walk(set_up, darkroom_root):
     camera = darkroom_root / WALK
     camera.mkdir(parents=True)
-    for name in ("a.jpg", "b.jpg", "c.jpg"):
+    for name in FILES:
         (camera / name).write_text(name)
     return camera
 
 
-def start(client, choice="skip", path=WALK):
-    preview = client.post("/api/tidy/preview", {"path": path}).json()
-    return client.post(
-        "/api/tidy/start",
-        {"path": path, "fingerprint": preview["fingerprint"], "choice": choice},
-    )
-
-
-def run_of(client):
-    return client.get("/api/run").json()["run"]
-
-
-def ended(client):
-    deadline = time.monotonic() + 20
-    while (run := run_of(client))["phase"] == "running":
-        assert time.monotonic() < deadline
-        time.sleep(0.01)
-    return run
-
-
-class Events:
-    """An open event stream."""
-
-    def __init__(self, client) -> None:
-        address = urlsplit(client.server.address)
-        self.connection = HTTPConnection(address.netloc, timeout=10)
-        self.connection.request(
-            "GET", "/api/run/events", headers={"Cookie": client.cookie}
-        )
-        self.response = self.connection.getresponse()
-
-    def next(self):
-        while line := self.response.readline():
-            if line.startswith(b"data: "):
-                return json.loads(line[6:])
-        return None  # the server ended the stream
-
-    def until(self, wanted):
-        while (event := self.next()) is not None:
-            if wanted(event):
-                return event
-        raise AssertionError("the stream ended before that")
-
-    def close(self) -> None:
-        self.response.close()
-        self.connection.close()
-
-
-def finished(event):
-    return bool(event["run"]) and event["run"]["phase"] == "finished"
+def still_there(walk) -> list[str]:
+    return sorted(p.name for p in walk.iterdir())
 
 
 def test_preview(client, walk):
-    preview = client.post("/api/tidy/preview", {"path": WALK.lower()}).json()
+    shown = previewed(client, tidy(WALK.lower()))
 
-    assert preview["path"] == WALK
-    assert (preview["photos"], preview["videos"], preview["files"]) == (3, 0, 3)
-    assert preview["needs_confirmation"]
+    assert shown["path"] == WALK
+    assert (shown["photos"], shown["videos"], shown["files"]) == (3, 0, 3)
+    assert shown["needs_confirmation"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"kind": "tidy", "path": "../.."},
+        {"kind": "rename", "path": "/etc"},
+        {"kind": "add_devices", "path": "a\\..\\b", "devices": ["Camera"]},
+        {"kind": "erase", "path": WALK},
+        {"path": WALK},
+        {"kind": "tidy"},
+    ],
+)
+def test_a_change_that_cannot_be_read_is_a_422(client, walk, change):
+    assert preview(client, change).status == 422
+    assert start_job(client, change, "f").status == 422
+    assert current(client) is None
 
 
 def test_a_run_from_start_to_report(client, walk, gate):
-    answer = start(client)
+    assert current(client) is None
+
+    answer = start(client, tidy(WALK), "skip")
 
     assert answer.status == 200
-    run = answer.json()["run"]
-    assert (run["phase"], run["action"], run["path"], run["name"]) == (
-        "running",
+    job = answer.json()
+    assert (job["kind"], job["path"], job["name"]) == (
         "tidy",
         WALK,
         "2026-10 Walk / Camera",
     )
-    assert (run["done"], run["total"]) == (0, 3)
+    assert job["phase"] in ("checking", "working")
+    assert (job["outcome"], job["report"], job["error"]) == (None, None, None)
     going_on = client.get("/api/run-going-on").json()
     assert going_on["action"] == "tidy"
     gate.let_through()
-    run = ended(client)
-    assert run["report"]["photos_moved"] == 3
-    assert run["report"]["changed"] == [WALK]
+    job = ended(client, job["id"])
+    assert job["outcome"] == "done"
+    assert job["report"]["photos_moved"] == 3
+    assert job["report"]["changed"] == [WALK]
+    assert current(client) == job
     assert client.get("/api/run-going-on").json() is None
 
 
 def test_the_kept_tree_has_the_new_numbers(client, walk):
-    assert client.get("/api/darkroom").json()["untidy_total"] == 3
+    assert read_tree(client)["untidy_total"] == 3
 
-    start(client)
+    start(client, tidy(WALK))
     ended(client)
 
-    kept = client.get("/api/darkroom/kept").json()
+    kept = kept_tree(client)
     assert kept["untidy_total"] == 0
-    assert kept == client.get("/api/darkroom").json()
+    assert numbers(kept) == numbers(read_tree(client))
 
 
 def test_a_second_start_is_refused_as_busy(client, walk, gate, darkroom_root):
     other = darkroom_root / "2026" / "2026-10 Walk" / "Phone"
     other.mkdir(parents=True)
     (other / "p.jpg").write_text("p")
-    first = start(client).json()["run"]
+    first = start(client, tidy(WALK)).json()
 
-    answer = start(client, path="2026/2026-10 Walk/Phone")
+    answer = start(client, tidy("2026/2026-10 Walk/Phone"))
 
     assert answer.status == 409
     assert answer.json()["kind"] == "RunInProgress"
-    assert run_of(client)["id"] == first["id"]
+    assert current(client)["id"] == first["id"]
     gate.let_through()
 
 
-def test_a_start_while_the_cli_runs_shows_no_run(client, walk, tmp_path):
+def test_a_start_while_the_cli_runs_makes_no_job(client, walk, tmp_path):
     with RunLock(tmp_path / "data").held("archive"):
         assert client.get("/api/run-going-on").json()["action"] == "archive"
-        answer = start(client)
+        answer = start(client, tidy(WALK))
 
     assert answer.json()["kind"] == "RunInProgress"
-    assert run_of(client) is None
+    assert current(client) is None
 
 
-def test_a_changed_plan_is_refused(client, walk):
-    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
+def test_an_answer_the_change_does_not_take_makes_no_job(client, walk):
+    answer = start(client, tidy(WALK), "replace")
+
+    assert (answer.status, answer.json()["kind"]) == (409, "AnswerNotAllowed")
+    assert current(client) is None
+
+
+def test_a_changed_plan_ends_the_job_as_refused(client, walk):
+    fingerprint = previewed(client, tidy(WALK))["fingerprint"]
     (walk / "late.jpg").write_text("late")
 
-    answer = client.post(
-        "/api/tidy/start",
-        {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "skip"},
-    )
+    answer = start_job(client, tidy(WALK), fingerprint, "skip")
 
-    assert answer.status == 409
-    assert answer.json()["kind"] == "PlanChanged"
-    assert run_of(client) is None
-    assert (walk / "a.jpg").exists()
+    assert answer.status == 200
+    job = ended(client)
+    assert (job["outcome"], job["report"]) == ("refused", None)
+    assert job["error"]["kind"] == "PlanChanged"
+    assert still_there(walk) == [*FILES, "late.jpg"]
+
+
+def test_a_refused_job_leaves_the_one_before_it_to_be_read(client, walk):
+    start(client, tidy(WALK))
+    first = ended(client)
+
+    start_job(client, tidy(WALK), "000000000000")
+
+    assert ended(client)["error"]["kind"] == "PlanChanged"
+    assert client.get(f"/api/jobs/{first['id']}").json() == first
+
+
+def test_a_job_is_answered_while_it_is_checking(client, walk, planning):
+    fingerprint = previewed(client, tidy(WALK))["fingerprint"]
+    planning.hold()
+
+    job = start_job(client, tidy(WALK), fingerprint).json()
+
+    assert planning.reached.wait(20)
+    assert job["phase"] == "checking"
+    assert current(client) == job
+    assert client.get("/api/run-going-on").json()["action"] == "tidy"
+    planning.may_end.set()
+    assert ended(client, job["id"])["report"]["photos_moved"] == 3
+
+
+def test_a_job_stopped_while_checking_changes_nothing(client, walk, planning):
+    fingerprint = previewed(client, tidy(WALK))["fingerprint"]
+    planning.hold()
+    job = start_job(client, tidy(WALK), fingerprint).json()
+    assert planning.reached.wait(20)
+
+    stopping = client.post(f"/api/jobs/{job['id']}/stop", {}).json()
+
+    assert (stopping["phase"], stopping["stopping"]) == ("checking", True)
+    planning.may_end.set()
+    job = ended(client, job["id"])
+    assert (job["outcome"], job["report"], job["error"]) == ("stopped", None, None)
+    assert job["stopping"] is False
+    assert still_there(walk) == FILES
+
+
+def test_an_unknown_job_is_a_404(client, walk):
+    assert client.get("/api/jobs/nothing").status == 404
+    assert client.post("/api/jobs/nothing/stop", {}).status == 404
+
+
+def test_a_run_that_breaks_says_why_and_the_darkroom_is_read_again(
+    client, walk, monkeypatch
+):
+    read_tree(client)
+    move = BuiltinTransfer.run
+
+    def broken(*args):
+        move(*args)
+        raise OSError("the drive is gone")
+
+    monkeypatch.setattr(BuiltinTransfer, "run", broken)
+
+    start(client, tidy(WALK))
+    job = ended(client)
+
+    assert (job["outcome"], job["report"]) == ("failed", None)
+    assert job["error"] == {
+        "kind": "OSError",
+        "message": "the drive is gone",
+        "part": None,
+    }
+    kept = kept_tree(client)
+    assert kept["untidy_total"] == 0
+    assert numbers(kept) == numbers(read_tree(client))
+
+
+def test_nothing_is_started_while_the_app_closes(client, core, walk):
+    fingerprint = previewed(client, tidy(WALK))["fingerprint"]
+    core.jobs.close()
+
+    answer = start_job(client, tidy(WALK), fingerprint)
+
+    assert answer.status == 503
+    assert (walk / "a.jpg").is_file()
 
 
 def test_stopping(client, walk, gate):
-    run = start(client).json()["run"]
+    job = start(client, tidy(WALK)).json()
+    # Stopped before its first file, a run leaves no report.
+    events = Events(client)
     gate.let_through(1)
+    events.until(lambda m: m["changed"] == "job" and m["job"]["done"] >= 1)
+    events.close()
 
-    stopping = client.post("/api/run/stop", {"id": run["id"]}).json()["run"]
+    stopping = client.post(f"/api/jobs/{job['id']}/stop", {}).json()
     assert stopping["stopping"]
     gate.let_through()
 
-    report = ended(client)["report"]
+    job = ended(client)
+    report = job["report"]
     assert report["files_moved"] + report["not_reached"] == 3
     assert report["not_reached"] >= 1
-    assert report["stopped"] == "you stopped it"
-
-
-def test_dismissing(client, walk):
-    start(client)
-    run = ended(client)
-
-    after = client.post("/api/run/dismiss", {"id": run["id"]}).json()
-
-    assert after["run"] is None
-
-
-def test_a_page_that_connects_late_and_twice_gets_the_present_state(client, walk, gate):
-    early = Events(client)
-    assert early.next()["run"] is None
-    start(client)
-    gate.let_through(2)
-    early.until(lambda e: e["run"] and e["run"]["done"] >= 2)
-
-    late = Events(client)
-    assert late.next()["run"]["done"] == 2
-    gate.let_through()
-    early.until(finished)
-    late.until(finished)
-    after = Events(client)
-    assert after.next()["run"]["report"]["files_moved"] == 3
-    for events in (early, late, after):
-        events.close()
-
-
-def test_events_need_the_key(stranger):
-    assert stranger.get("/api/run/events").status == 401
-
-
-def test_fast_progress_is_thinned_and_the_last_state_sent(client, walk, darkroom_root):
-    for number in range(600):
-        (walk / f"many{number:04}.jpg").write_text(str(number))
-    events = Events(client)
-    assert events.next()["run"] is None
-
-    start(client)
-
-    seen = 0
-    while True:
-        event = events.next()
-        seen += 1
-        if finished(event):
-            break
-    assert event["run"]["done"] == event["run"]["total"] == 603
-    assert seen < 60
-    events.close()
-
-
-def test_stopping_the_server_ends_an_open_stream_at_once(
-    client_of, config_dir, page, set_up
-):
-    server = start_server(open_setup(config_dir), page)
-    client = client_of(server)
-    client.open_with_key()
-    events = Events(client)
-    assert events.next() is not None
-
-    before = time.monotonic()
-    server.stop()
-
-    assert time.monotonic() - before < 2
-    assert events.next() is None
-    events.close()
+    assert (job["outcome"], report["outcome"]) == ("stopped", "stopped")
 
 
 def test_stopping_the_server_stops_the_run_between_files(
     client_of, config_dir, page, walk, gate
 ):
-    server = start_server(open_setup(config_dir), page)
+    core = open_core(config_dir)
+    server = start_server(core, page)
     client = client_of(server)
     client.open_with_key()
-    start(client)
+    job = start(client, tidy(WALK)).json()
+    core.jobs.wait(job["id"], Phase.WORKING, timeout=20)
     gate.let_through(1)
     stopping = threading.Thread(target=server.stop)
     stopping.start()
-    while not server.runs.closed:
+    while not core.jobs.closed:
         stopping.join(0.005)
 
     gate.let_through()
     stopping.join(timeout=20)
 
     assert not stopping.is_alive()
-    assert not [t for t in threading.enumerate() if t.name.startswith("darkroom-run")]
+    assert not [t for t in threading.enumerate() if t.name.startswith("darkroom-job")]
     files = sorted(p.name for p in walk.rglob("*") if p.is_file())
-    assert files == ["a.jpg", "b.jpg", "c.jpg"]
+    assert files == FILES
     assert (walk / "c.jpg").is_file(), "the later files were not reached"
-
-
-def test_closing_during_a_run_is_asked_of_the_page(server, client, walk, gate):
-    closed = threading.Event()
-    server.closing.close_window = closed.set
-    events = Events(client)
-    events.next()
-    start(client)
-
-    assert server.closing.window_wants_to_close() is False
-    assert events.until(lambda e: e["closing"] == "asking")
-
-    kept = client.post("/api/close", {"answer": "keep"}).json()
-    assert kept["closing"] == "no"
-    server.closing.window_wants_to_close()
-    stopping = client.post("/api/close", {"answer": "stop"}).json()
-    assert stopping["closing"] == "stopping"
-    assert stopping["run"]["stopping"]
-    gate.let_through()
-    assert closed.wait(10)
-    events.close()

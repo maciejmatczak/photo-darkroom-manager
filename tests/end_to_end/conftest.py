@@ -25,7 +25,7 @@ from playwright.sync_api import (
     sync_playwright,
 )
 
-from photo_darkroom_manager.core import Settings, open_setup
+from photo_darkroom_manager.core import Core, Settings, open_core
 from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 from photo_darkroom_manager.server import BUILT_PAGE, RunningServer, start_server
@@ -106,12 +106,22 @@ def settings(tmp_path: Path, darkroom: Path) -> Settings:
 
 
 @pytest.fixture
-def server(tmp_path: Path, settings: Settings) -> Iterator[RunningServer]:
+def core(tmp_path: Path, settings: Settings) -> Core:
+    """The core that ``server`` serves, set up on the temporary areas."""
+    core = open_core(tmp_path / "config")
+    core.settings.store(settings)
+    return core
+
+
+@pytest.fixture
+def server(core: Core, request: pytest.FixtureRequest) -> Iterator[RunningServer]:
+    # The server reads the darkroom as it starts: a test's photos come first.
+    for photos in ("camera", "lake", "many"):
+        if photos in request.fixturenames:
+            request.getfixturevalue(photos)
     built = (BUILT_PAGE / "index.html").is_file()
     assert built, "build the page first: npm run build (see dev/README.md)"
-    setup = open_setup(tmp_path / "config")
-    setup.store(settings)
-    running = start_server(setup)
+    running = start_server(core)
     yield running
     running.stop()
 

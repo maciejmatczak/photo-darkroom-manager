@@ -2,15 +2,26 @@
 
 import stat
 import threading
-import time
 
 import pytest
 import yaml
 
-from photo_darkroom_manager.core import SettingTexts, open_setup
 from photo_darkroom_manager.core.adapters import builtin_transfer
 from photo_darkroom_manager.core.adapters.yaml_settings_store import (
     YamlSettingsStore,
+)
+from photo_darkroom_manager.core.compose.app_folders import data_folder
+from photo_darkroom_manager.core.filesystem.run_lock import RunLock
+
+from .asking import (
+    kept_tree,
+    previewed,
+    read_tree,
+    refresh,
+    save_settings,
+    start,
+    start_job,
+    tidy,
 )
 
 WALK = "2026/2026-10 Walk/Camera"
@@ -39,11 +50,11 @@ def walk(darkroom_root):
 
 
 def save(client, texts):
-    return client.post("/api/settings/save", texts)
+    return save_settings(client, texts)
 
 
 def actions_of_walk(client):
-    tree = client.get("/api/darkroom").json()
+    tree = read_tree(client)
     return tree["children"][0]["children"][0]["children"][0]["actions"]
 
 
@@ -53,7 +64,6 @@ def test_the_form_of_a_first_set_up(client, config_dir):
     assert form["stored"] is False and form["unreadable"] is None
     assert form["texts"]["darkroom"] == ""
     assert form["file"] == str(config_dir / "config.yaml")
-    assert form["can_choose_folder"] is False
 
 
 def test_check_names_each_field_and_writes_nothing(client, texts, config_dir):
@@ -79,7 +89,7 @@ def test_a_first_save_sets_the_app_up(client, texts, walk):
     saved = save(client, texts).json()
 
     assert saved["saved"] is True and saved["darkroom_changed"] is True
-    assert client.get("/api/setup").json()["ready"] is True
+    assert client.get("/api/settings").json()["setup"]["ready"] is True
     assert "cull" in actions_of_walk(client)
     assert "edit" not in actions_of_walk(client)
 
@@ -105,8 +115,7 @@ def test_the_next_requests_use_the_new_settings(client, texts, walk, tmp_path):
     saved = save(client, texts | {"darkroom": str(other)}).json()
 
     assert saved["darkroom_changed"] is True
-    for address in ("/api/darkroom/kept", "/api/darkroom"):
-        tree = client.get(address).json()
+    for tree in (kept_tree(client), read_tree(client)):
         assert [c["name"] for c in tree["children"]] == ["Phone"]
 
 
@@ -155,11 +164,7 @@ def held_transfer(monkeypatch):
 
 def test_saving_during_a_run_is_refused(client, texts, walk, held_transfer):
     save(client, texts)
-    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
-    client.post(
-        "/api/tidy/start",
-        {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "stop"},
-    )
+    start(client, tidy(WALK))
 
     answer = save(client, texts | {"cull_command": ""})
 
@@ -171,9 +176,8 @@ def test_saving_during_a_run_is_refused(client, texts, walk, held_transfer):
 
 def test_saving_during_another_programs_run_is_refused(client, texts, server):
     save(client, texts)
-    setup = open_setup()  # another process's view of the same run lock
 
-    with setup.run_lock.held("archive"):
+    with RunLock(data_folder()).held("archive"):  # as another process holds it
         answer = save(client, texts | {"cull_command": ""})
         going_on = client.get("/api/run-going-on").json()
 
@@ -185,9 +189,9 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
     client, texts, walk, monkeypatch, client_of, server, tmp_path
 ):
     """The save is held inside the store while a run is asked to start: the
-    start waits for it, and then plans with the new settings."""
+    start is refused, as the save has the turn."""
     save(client, texts)
-    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
+    fingerprint = previewed(client, tidy(WALK))["fingerprint"]
     inside, release = threading.Event(), threading.Event()
     write = YamlSettingsStore.save
 
@@ -204,137 +208,48 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
     def saving():
         answers["save"] = save(client, texts | {"darkroom": str(other)})
 
-    def starting():
-        second = client_of(server, client.cookie)
-        answers["start"] = second.post(
-            "/api/tidy/start",
-            {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "stop"},
-        )
-
     first = threading.Thread(target=saving)
     first.start()
     assert inside.wait(30)
-    second = threading.Thread(target=starting)
-    second.start()
-    time.sleep(0.5)
-    assert "start" not in answers
+    started = start_job(client_of(server, client.cookie), tidy(WALK), fingerprint)
     release.set()
     first.join(30)
-    second.join(30)
 
     assert answers["save"].json()["saved"] is True
+    assert (started.status, started.json()["kind"]) == (409, "RunInProgress")
     # Nothing was tidied in the darkroom that was left.
-    assert answers["start"].status == 409
     assert sorted(p.name for p in walk.iterdir()) == ["a.jpg", "b.jpg"]
 
 
 def test_a_tree_read_begun_before_a_save_is_not_kept(
-    client, texts, walk, monkeypatch, client_of, server, tmp_path
+    client, texts, walk, monkeypatch, tmp_path
 ):
     from photo_darkroom_manager.core.application.overview import Overview
 
     save(client, texts)
     inside, release = threading.Event(), threading.Event()
-    read = Overview.darkroom
+    read = Overview.folder
 
-    def slow(overview):
-        tree = read(overview)
+    def slow(overview, path):
+        tree = read(overview, path)
         if not inside.is_set():
             inside.set()
             assert release.wait(30)
         return tree
 
-    monkeypatch.setattr(Overview, "darkroom", slow)
+    monkeypatch.setattr(Overview, "folder", slow)
     other = tmp_path / "other"
     (other / "Phone").mkdir(parents=True)
-    old = threading.Thread(
-        target=lambda: client_of(server, client.cookie).get("/api/darkroom")
-    )
-    old.start()
+    assert refresh(client).status == 202
     assert inside.wait(30)
     assert save(client, texts | {"darkroom": str(other)}).json()["saved"]
     release.set()
-    old.join(30)
 
-    tree = client.get("/api/darkroom/kept").json()
+    tree = kept_tree(client)
 
     assert [c["name"] for c in tree["children"]] == ["Phone"]
 
 
-def test_a_core_being_built_during_a_save_is_not_kept(texts, tmp_path, monkeypatch):
-    from photo_darkroom_manager.server import current_core as module
-
-    setup = module.open_setup(tmp_path / "config")
-    current = module.CurrentCore(setup)
-    setup.save_texts(SettingTexts(**texts))
-    build = module.build_core
-    built = []
-
-    def saved_meanwhile(settings):
-        core = build(settings)
-        if not built:
-            current.renew(settings.darkroom)
-        built.append(core)
-        return core
-
-    monkeypatch.setattr(module, "build_core", saved_meanwhile)
-    core = current.core()
-
-    assert len(built) == 2 and core is built[1]
-
-
-def test_without_a_window_there_is_no_folder_to_choose(client):
-    answer = client.post("/api/settings/choose-folder", {"text": ""})
-
-    assert answer.json() == {"path": None}
-
-
-def test_the_windows_folder_dialog_is_asked(client, server, tmp_path):
-    asked = []
-
-    def ask(start):
-        asked.append(start)
-        return str(tmp_path / "picked")
-
-    server.folders.ask_with = ask
-
-    assert client.get("/api/settings").json()["can_choose_folder"] is True
-    body = {"text": f'"{tmp_path}"'}
-    answer = client.post("/api/settings/choose-folder", body).json()
-    assert answer == {"path": str(tmp_path / "picked")}
-    client.post("/api/settings/choose-folder", {"text": str(tmp_path / "gone")})
-
-    assert asked == [tmp_path, None]
-
-
-def test_two_presses_open_one_dialog_and_others_are_answered(client, server, client_of):
-    opened, close = threading.Event(), threading.Event()
-    asked = []
-
-    def ask(start):
-        asked.append(start)
-        opened.set()
-        assert close.wait(30)
-        return None
-
-    server.folders.ask_with = ask
-    first = threading.Thread(
-        target=lambda: client.post("/api/settings/choose-folder", {"text": ""})
-    )
-    first.start()
-    assert opened.wait(30)
-
-    second = client_of(server, client.cookie)
-    assert second.post("/api/settings/choose-folder", {"text": ""}).json() == {
-        "path": None
-    }
-    assert second.get("/api/setup").status == 200
-    close.set()
-    first.join(30)
-
-    assert len(asked) == 1
-
-
 def test_the_settings_need_the_key(stranger, texts):
     assert stranger.get("/api/settings").status == 401
-    assert stranger.post("/api/settings/save", texts).status == 401
+    assert save_settings(stranger, texts).status == 401

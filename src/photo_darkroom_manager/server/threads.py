@@ -1,8 +1,7 @@
 """Waiting for something that may take very long, on a thread of its own.
 
-Looking at a network folder that is off blocks for most of a minute, and a
-folder dialog for as long as the user likes. A thread of uvicorn's pool
-would be held that long, and the program could not end.
+Looking at a network folder that is off blocks for most of a minute. A thread
+of uvicorn's pool would be held that long, and the program could not end.
 
 Promises: the thread is a daemon, so it never keeps the program alive, and
 the wait ends at once when the server is closing.

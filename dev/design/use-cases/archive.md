@@ -12,8 +12,8 @@ those. A batch means all its device and project folders.
    Folders already there are merged into.
 3. Find clashes, and blockers: a file in the archive where a folder must go.
 4. Show the archive's path, the devices and project folders, the number of
-   files, clashes, blockers, what is left alone, and how many files come from
-   `PUBLISH`.
+   files, clashes, blockers, what is left alone, how many files come from
+   `PUBLISH`, and, for one device's or project folder, which others stay.
 5. Move them, [as every run does](../changing-files.md).
 6. Remove the folders that are now empty: those archived, then the batch and its
    year when nothing at all is left in them.
@@ -26,6 +26,9 @@ those. A batch means all its device and project folders.
   folder of the batch is never touched, not even an empty one.
 - **What is in no device's or project folder stays**, with the reason: it
   [has no device](../knowledge.md#batch), and so no place in the archive.
+- **What stays comes with the plan and the report**, as the darkroom shown has
+  already changed when the result is read. It is not part of what is agreed to:
+  another folder appearing does not make the plan wrong.
 - **Every file goes.** The archive asks nothing about what files or folders are.
 - **Never replace.** The archive holds originals. The same name with other
   content is two originals, and neither may be lost.

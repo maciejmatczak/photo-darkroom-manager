@@ -34,11 +34,13 @@
   let form: HTMLFormElement;
 
   const answer = $derived(model.answer);
-  const idle = $derived(lock || (answer?.idle ?? ""));
+  // While busy the change under way is this dialog's own.
+  const locked = $derived(model.busy ? "" : lock);
+  const idle = $derived(locked || (answer?.idle ?? ""));
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
-    if (lock) return;
+    if (locked) return;
     await model.press();
     const at = model.reason?.at;
     if (at && at !== "path" && model.reasonAt(at)) {

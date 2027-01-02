@@ -17,6 +17,7 @@ from photo_darkroom_manager.core import (
     FolderView,
     NewBatchPreview,
     NewBatchReport,
+    Outcome,
     PublishPreview,
     PublishReport,
     RenamePreview,
@@ -117,10 +118,21 @@ def _untidy_text(view: FolderView, *, to_tidy_here: str, to_tidy_below: str) -> 
     return ""
 
 
+def _never_read(view: FolderView) -> bool:
+    """Whether nothing is known of what is in *view*."""
+    return view.problem is not None and view.here is None
+
+
+def _not_known(view: FolderView) -> list[str]:
+    """What keeps *view*'s numbers from being certain, a line for each folder."""
+    return [f"{shown(u.path)} cannot be read: {u.reason}" for u in view.unread]
+
+
 def view_data(
     view: FolderView, actions: Callable[[FolderView], frozenset[Action]], depth: int
 ) -> Data:
-    """A view with children down to *depth*; deeper levels only counted."""
+    """A view with children down to *depth*; deeper levels only counted. What
+    is not known is null, and then the view says why."""
     data: Data = {
         "id": ident(view.path),
         "name": view.name,
@@ -130,8 +142,16 @@ def view_data(
         "untidy_here": view.untidy_here,
         "untidy_total": view.untidy_total,
         "actions": sorted(actions(view)),
-        "child_count": len(view.children),
+        "child_count": view.child_count,
     }
+    if _never_read(view):
+        data.update(untidy_here=None, untidy_total=None, child_count=None)
+    if view.problem:
+        data["problem"] = view.problem
+    if view.unread:
+        data["unread"] = [
+            {"id": ident(u.path), "reason": u.reason} for u in view.unread
+        ]
     if depth > 0:
         data["children"] = [view_data(c, actions, depth - 1) for c in view.children]
     return data
@@ -140,11 +160,16 @@ def view_data(
 def view_text(
     view: FolderView, actions: Callable[[FolderView], frozenset[Action]], depth: int
 ) -> str:
-    lines = [
-        f"{shown(view.path)}  [{view.kind.value}]",
-        f"  files here: {_counts_text(view.here)}",
-        f"  files total: {_counts_text(view.total)}",
-    ]
+    if _never_read(view):
+        counts = [f"  files here: ?  (cannot be read: {view.problem})"]
+        counts += ["  files total: ?"]
+    else:
+        counts = [
+            f"  files here: {_counts_text(view.here)}",
+            f"  files total: {_counts_text(view.total)}",
+            *_list("  not all known", _not_known(view)),
+        ]
+    lines = [f"{shown(view.path)}  [{view.kind.value}]", *counts]
     untidy = _untidy_text(
         view, to_tidy_here=" to tidy directly here", to_tidy_below=" to tidy below"
     )
@@ -162,16 +187,20 @@ def _tree_lines(view: FolderView, depth: int, indent: int, out: list[str]) -> No
     pad = "  " * indent
     untidy = _untidy_text(view, to_tidy_here="", to_tidy_below=" below")
     mark = f"  {untidy}" if untidy else ""
-    out.append(
-        f"{pad}{view.name}  [{view.kind.value}]  {_counts_text(view.total)}{mark}"
-    )
-    if not view.children:
+    if _never_read(view):
+        counts = f"?  (cannot be read: {view.problem})"
+    else:
+        counts = _counts_text(view.total)
+        if view.unread:
+            counts += f"  (not all known: {'; '.join(_not_known(view))})"
+    out.append(f"{pad}{view.name}  [{view.kind.value}]  {counts}{mark}")
+    if not view.child_count:
         return
     if depth > 0:
         for child in view.children:
             _tree_lines(child, depth - 1, indent + 1, out)
     else:
-        out.append(f"{pad}  … {len(view.children)} more below")
+        out.append(f"{pad}  … {view.child_count} more below")
 
 
 # ---------------------------------------------------------------------------
@@ -238,6 +267,15 @@ def _project_folders(p: ArchivePreview) -> list[str]:
     return [f"Project folders: {', '.join(p.project_folders)}"]
 
 
+def _stays(names: Sequence[str], one: str, many: str) -> list[str]:
+    """What stays in the darkroom of a batch, in the window's words."""
+    if not names:
+        return []
+    *first, last = names
+    both = f"{', '.join(first)} and {last}" if first else last
+    return [f"{both} {many if first else one} in the darkroom"]
+
+
 def _left_alone(p: TidyPreview | PublishPreview | ArchivePreview) -> list[str]:
     return _list(
         "Left alone",
@@ -255,6 +293,8 @@ def _publish_text(p: PublishPreview) -> list[str]:
             f"To:   {p.showroom_path}",
             *_devices(p),
         ]
+    if p.shared_with:
+        head.append(f"The album is shared with {', '.join(p.shared_with)}")
     return [
         *head,
         *_file_clashes(p),
@@ -291,6 +331,8 @@ def _archive_text(p: ArchivePreview) -> list[str]:
             f"In PUBLISH: {_counted(p.from_publish, 'file')}; they go to the "
             "archive, not to the showroom"
         )
+    if p.files or p.already_there:
+        head += _stays(p.staying, "stays", "stay")
     return [
         *head,
         *_archive_held_back(p),
@@ -354,9 +396,24 @@ def held_back_text(preview: Preview) -> list[str]:
     return _HELD_BACK_TEXT[type(preview)](preview)
 
 
-def preview_data(action: str, preview: Preview, confirm: Sequence[str] | None) -> Data:
-    """A preview's own fields, with its action and how to run it."""
+def preview_data(
+    action: str,
+    preview: Preview,
+    confirm: Sequence[str] | None,
+    *,
+    no_title: bool = False,
+) -> Data:
+    """A preview's own fields, with its action and how to run it.
+
+    A rename's ``change`` also says as ``drop_title`` whether ``--no-title``
+    asked for it, which the core takes as a blank title.
+    """
     fields: Data = plain(preview)
+    if isinstance(preview, RenamePreview):
+        change: Data = plain(preview.change)
+        if no_title:
+            change["title"] = None
+        fields["change"] = {**change, "drop_title": no_title}
     return {
         "kind": "plan",
         "action": action,
@@ -371,6 +428,12 @@ def preview_data(action: str, preview: Preview, confirm: Sequence[str] | None) -
 # ---------------------------------------------------------------------------
 
 
+def stopped_words(report: object) -> str | None:
+    """Why a run did not reach every file; ``None`` when nobody stopped it."""
+    stopped = getattr(report, "outcome", None) is Outcome.STOPPED
+    return "you stopped it" if stopped else None
+
+
 def _problems(report: Any, skipped: str | None = None) -> list[str]:
     lines: list[str] = []
     failed = getattr(report, "failed", ())
@@ -381,8 +444,8 @@ def _problems(report: Any, skipped: str | None = None) -> list[str]:
         lines.append(f"skipped: {skipped or f'{report.skipped} clash(es)'}")
     if getattr(report, "not_reached", 0):
         lines.append(f"not reached: {report.not_reached} file(s)")
-    if getattr(report, "stopped", None):
-        lines.append(f"stopped: {report.stopped}")
+    if stopped := stopped_words(report):
+        lines.append(f"stopped: {stopped}")
     if getattr(report, "log", None):
         lines.append(f"log: {report.log}")
     return lines
@@ -405,7 +468,11 @@ def _publish_report(r: PublishReport) -> list[str]:
 
 
 def _archive_report(r: ArchiveReport) -> list[str]:
-    lines = [f"Archived {shown(r.path)}: {r.archived} files", *_problems(r)]
+    lines = [
+        f"Archived {shown(r.path)}: {r.archived} files",
+        *_stays(r.staying, "stayed", "stayed"),
+        *_problems(r),
+    ]
     if r.kept_folders:
         lines.append(f"kept folders: {len(r.kept_folders)}")
         lines += _capped([str(p) for p in r.kept_folders])
@@ -441,8 +508,13 @@ def report_text(outcome: str, report: Report) -> str:
 
 
 def report_data(action: str, outcome: str, report: Report) -> Data:
-    """A report's own fields, with its action and outcome."""
-    fields: Data = plain(report)
+    """A report's own fields, with its action and outcome; how the core says a
+    run ended is given as why it ``stopped``."""
+    fields: Data = {}
+    for key, value in plain(report).items():
+        if key == "outcome":
+            key, value = "stopped", stopped_words(report)
+        fields[key] = value
     return {"kind": "result", "action": action, "outcome": outcome, **fields}
 
 

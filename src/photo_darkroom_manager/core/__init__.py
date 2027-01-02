@@ -1,28 +1,33 @@
 """The core's front door: what a client imports, and nothing else.
 
-A client (``cli``, ``gui``) builds the core and calls its services::
+A client (``cli``, ``gui``) opens the core once, asks it, and gives it
+changes::
 
-    setup = open_setup()
-    if setup.state().ready:  # else show state().problems
-        core = build_core(setup.current())
-        preview = core.tidying.prepare(path)
+    core = open_core()
+    if core.settings.state().ready:  # else show state().problems
+        core.darkroom.refresh()  # read in the background
+        known = core.darkroom.known()  # at once; tree is None until read
+        change = Tidy(path)
+        preview = core.preview(change)
         # ask the user here, if preview.needs_confirmation
-        report = core.tidying.run(
-            path, preview.fingerprint, StopOrSkip.SKIP, watch
-        )
+        job = core.start_job(change, preview.fingerprint, OnClash.SKIP)
+        job = core.jobs.wait(job.id)  # job.report, or job.error
+    core.close()
 
 One rule for clients: ask the user when a preview's ``needs_confirmation``
 says so, unless the user said yes in advance (a ``--yes`` flag); never
-decide alone that no question is needed. The preview's fingerprint is all
-that must cross to ``run``, even between two processes (``--confirm``).
+decide alone that no question is needed. The change and the preview's
+fingerprint are all that must cross to ``start_job``, even between two
+processes (``--confirm``).
 
 Promises: changing runs never overlap, across processes: a second one is
 refused with ``RunInProgress``. Every refusal inherits ``Refusal`` and is
-raised before anything changes; catch it once to show any refusal.
+raised, or ends a job, before anything changes; catch it once to show any
+refusal.
 
-What is not here is not the client's: the domain services, the plans, the
-ports other than ``RunWatch`` (which the client implements), the
-adapters and the filesystem layer.
+``Core`` is the only way in. What is not here is not the client's: building
+the use cases, the domain services, the plans, the ports, the adapters and
+the filesystem layer.
 """
 
 from photo_darkroom_manager.core.application.archiving import (
@@ -31,11 +36,22 @@ from photo_darkroom_manager.core.application.archiving import (
     ArchivePreview,
     ArchiveReport,
 )
+from photo_darkroom_manager.core.application.jobs import (
+    Job,
+    JobOutcome,
+    Jobs,
+    JobsClosed,
+    Phase,
+)
+from photo_darkroom_manager.core.application.known_darkroom import (
+    KnownTree,
+)
 from photo_darkroom_manager.core.application.opening import (
     NoAreaFolder,
     NoImageFound,
     NoSuchFile,
     NotConfigured,
+    OpenWhat,
 )
 from photo_darkroom_manager.core.application.publishing import (
     PublishPreview,
@@ -52,7 +68,6 @@ from photo_darkroom_manager.core.application.setting_up import (
     Setting,
     SettingsHaveProblems,
     SettingsToEdit,
-    SettingUp,
     SetupState,
     TextsChecked,
 )
@@ -60,20 +75,15 @@ from photo_darkroom_manager.core.application.starting_batch import (
     KnownDevices,
     NewBatchPreview,
     NewBatchReport,
+    NoMainDevice,
 )
 from photo_darkroom_manager.core.application.tidying import (
     TidyPreview,
     TidyReport,
 )
-from photo_darkroom_manager.core.application.whereabouts import (
-    AreaFolder,
-    BatchWhereabouts,
-    DeviceWhereabouts,
-)
 from photo_darkroom_manager.core.compose import (
     Core,
-    build_core,
-    open_setup,
+    open_core,
 )
 from photo_darkroom_manager.core.compose.logging import (
     configure_logging,
@@ -84,6 +94,16 @@ from photo_darkroom_manager.core.domain.batch import (
     InvalidName,
     NameChange,
     NamePart,
+)
+from photo_darkroom_manager.core.domain.changes import (
+    AddDevices,
+    AnswerNotAllowed,
+    Archive,
+    Change,
+    NewBatch,
+    Publish,
+    Rename,
+    Tidy,
 )
 from photo_darkroom_manager.core.domain.command_template import (
     CommandTemplate,
@@ -108,6 +128,7 @@ from photo_darkroom_manager.core.domain.fingerprint import (
 )
 from photo_darkroom_manager.core.domain.folder_view import (
     Action,
+    AreaFolder,
     Counts,
     FolderKind,
     FolderView,
@@ -124,17 +145,19 @@ from photo_darkroom_manager.core.domain.refusal import (
 from photo_darkroom_manager.core.domain.runs import (
     Failure,
     LeftAlone,
+    OnClash,
+    Outcome,
     PlanChanged,
     RunGoingOn,
     RunInProgress,
-    StopOrSkip,
-    StopSkipOrReplace,
+    StoppedOnClashes,
 )
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
     AreaUnreachable,
     NotReady,
     Settings,
+    SettingsNotWritten,
     SettingTexts,
     SettingUnavailable,
     TransferKind,
@@ -150,16 +173,16 @@ from photo_darkroom_manager.core.filesystem.content import (
 from photo_darkroom_manager.core.ports.external_apps import (
     AppFailed,
 )
-from photo_darkroom_manager.core.ports.file_transfer import (
-    RunWatch,
-)
 from photo_darkroom_manager.core.ports.settings_store import (
     SettingsUnreadable,
 )
 
 __all__ = [
     "Action",
+    "AddDevices",
+    "AnswerNotAllowed",
     "AppFailed",
+    "Archive",
     "ArchiveBlocker",
     "ArchiveClash",
     "ArchivePreview",
@@ -170,71 +193,81 @@ __all__ = [
     "AreasOverlap",
     "Batch",
     "BatchDate",
-    "BatchWhereabouts",
+    "Change",
     "CommandTemplate",
     "DeviceNames",
     "Core",
     "Counts",
     "DARKROOM",
     "DarkroomPath",
-    "DeviceWhereabouts",
     "Failure",
     "Fingerprint",
     "FolderKind",
     "FolderView",
     "InvalidName",
+    "Job",
+    "JobOutcome",
+    "Jobs",
+    "JobsClosed",
     "LeftAlone",
     "MediaKind",
     "NOT_SET_UP",
     "NameChange",
     "NamePart",
+    "NewBatch",
     "LinkedOutside",
     "NameTaken",
     "NoAreaFolder",
     "KnownDevices",
+    "KnownTree",
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",
+    "NoMainDevice",
     "NoSuchFile",
     "NoSuchFolder",
     "NotABatch",
     "NotADeviceFolder",
     "NotConfigured",
     "NotReady",
+    "OnClash",
+    "OpenWhat",
+    "Outcome",
+    "Phase",
     "PlanChanged",
+    "Publish",
     "PublishClash",
     "PublishPreview",
     "PublishReport",
     "Refusal",
+    "Rename",
     "RenamePreview",
     "RenameReport",
     "RunGoingOn",
     "RunInProgress",
-    "RunWatch",
     "SavedSettings",
     "Setting",
     "SettingTexts",
     "SettingUnavailable",
-    "SettingUp",
     "Settings",
     "SettingsHaveProblems",
     "SettingsToEdit",
+    "SettingsNotWritten",
     "SettingsUnreadable",
     "SetupState",
     "SizeAndDate",
-    "StopOrSkip",
-    "StopSkipOrReplace",
+    "StoppedOnClashes",
     "TakenTarget",
     "TemplateBroken",
     "TextsChecked",
+    "Tidy",
     "TidyClash",
     "TidyPreview",
     "TidyReport",
     "TransferKind",
-    "build_core",
     "configure_logging",
     "darkroom_path",
     "folder_from_text",
-    "open_setup",
+    "open_core",
     "title_of",
 ]
