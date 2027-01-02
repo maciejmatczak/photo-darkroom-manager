@@ -24,8 +24,8 @@ Updated whenever a step is committed. What each step means is in
 
 | Step | Status | Commit | Notes |
 | --- | --- | --- | --- |
-| 1. The small ones | In progress | | |
-| 2. Settings storage below the use cases | To do | | |
+| 1. The small ones | Done | `38ea154` | Ctrl+C that comes too late to stop anything no longer counts as stopped |
+| 2. Settings storage below the use cases | In progress | | |
 | 3. Changes and jobs | To do | | |
 | 4. One `Core` | To do | | |
 | 5. Device filter and crawl | To do | | |
@@ -33,7 +33,7 @@ Updated whenever a step is committed. What each step means is in
 | 7. The daemon | To do | | |
 | 8. The command line uses it | To do | | |
 | Full review | To do | | |
-| Pull request, tests on Windows | To do | | |
+| Pull request | Draft | | [#23](https://github.com/maciejmatczak/photo-darkroom-manager/pull/23), pushed to after each step |
 
 ## Words
 
@@ -57,46 +57,75 @@ Updated whenever a step is committed. What each step means is in
 | Daemon | Starting, being found, ending when idle | Any rule |
 | `cli/`, `gui/` | Asking and showing | Any rule |
 
-## The way in
+## The API
 
-A sketch, not the final signatures:
+Designed first, as for any backend service: from what a frontend does, not from
+the code there is. The window's page is a web application that happens to be
+shown in a desktop window; the command line is another client.
 
-```python
-core.state()                         # a version, ready or not, the job
-core.wait(seen, timeout)             # answers when there is a newer state
-core.tree(path, device)              # what is known, for one device or all
-core.refresh(path)                   # read again: one folder, or everything
-core.preview(Tidy(path, on_clash))
-core.start(Tidy(path, on_clash), agreed)  # the job, or a refusal
-core.stop(job_id)
-core.settings()
-core.change_settings(edit)
-```
+| Thing | Request | Answers |
+| --- | --- | --- |
+| Darkroom | `GET /darkroom/tree?path=&device=&depth=` | The tree as it is known: all of it or from one folder down, for one device or all, and how many levels below; `depth=0` is that folder alone |
+| | `POST /darkroom/refresh` | Reads all folders again. Accepted at once; what differs comes as an event |
+| | `POST /darkroom/refresh` with a `path` | The same for one folder and all below it |
+| Previews | `POST /previews` with a change | What it would do, and its fingerprint |
+| Jobs | `POST /jobs` with a change and the fingerprint | The new job, at once; or that one is going on |
+| | `GET /jobs/current` | The job under way, or the last one |
+| | `GET /jobs/{id}` | That job |
+| | `POST /jobs/{id}/stop` | The job, stopping |
+| Settings | `GET /settings`, `PUT /settings` | The settings, what is wrong with them, and whether the app is set up |
+| | `POST /settings/check` | What is wrong with settings as typed |
+| Devices | `GET /devices` | The devices to choose from, and the main one |
+| Open | `POST /open` with a folder and what for: look, cull, edit, its album, its archive folder; or one side of a clash | The folder that was opened, or why not |
+| Events | `GET /events`, a stream of Server-Sent Events (SSE) | What changed: `job`, `darkroom` or `settings` |
+| Service | `GET /service`, `POST /service/quit` | Version; ends it after its job |
 
-Opening folders and looking up an album or archive folder are given by the
-existing services as they are: wrapping them would add nothing.
+- **Each thing has its own place.** A progress bar knows jobs, the tree knows
+  the darkroom, and neither knows the other.
+- **The tree says of each batch whether its album is in the showroom, and of
+  each batch and device whether its folder is in the archive**: yes, no, or not
+  known with the reason. Only the paths expected for what is in the darkroom are
+  looked at; the two areas are not crawled. The tree does not wait for a slow
+  drive: it says "not known yet", and an event follows.
+- **Events say what changed, not what it is now.** Who cares reads that thing
+  again. Only a job's event holds the job itself, as progress is frequent. After
+  a lost connection a client reads everything again; there is nothing to catch
+  up with.
+- **A change is a value** with a kind: `tidy`, `publish`, `archive`, `rename`,
+  `new_batch`, `add_devices`. So previews and jobs need no route for each.
+- **A job has** an id, its change, a phase (`checking`, `working`, `ended`), how
+  far it is, and at the end an outcome (`done`, `stopped`, `failed`, `refused`)
+  with its report or reason.
+- **The service starts other programs**: the file manager, the cull and edit
+  apps, the viewer. It is a service on a desktop, and the step would else be in
+  every frontend. So the daemon has to run in the user's own desktop session.
 
-- **Changes are values**, so that the core picks the settings that hold *after*
-  the job has its turn. A use case that a frontend holds on to could run with
-  settings that were replaced. It also leaves HTTP two routes for all changes.
-- **A client waits for a newer state** and reads what it needs. There is no list
-  of events to catch up with.
-- **Before the app is set up** it is the same `Core`: everything but the
-  settings and the state refuses.
+The core offers the same things, as it has the same work to do: `core.darkroom`,
+`core.jobs`, `core.settings` and so on, with no word of HTTP in it. `server/`
+only carries them. The command line's client offers them too, over HTTP.
 
 ## How a change runs
 
-1. Take the turn. Another job going on is a refusal at once.
+Two workers, each with a thread of its own: one does the jobs, one reads the
+folders. Neither holds up an answer.
+
+1. Starting a job takes the turn and answers at once. If another job is going
+   on, in any program, it is refused instead; jobs do not queue, as what a
+   second one was agreed to may no longer hold after the first.
 2. Read the settings file again if it changed, as it may be edited by hand.
-3. Plan again. The job shows as *checking* and can be stopped: on a network
-   drive, files of the same name and size are compared whole.
+3. Plan again, as *checking*. It can be stopped: on a network drive, files of
+   the same name and size are compared whole.
 4. Compare with what was agreed. A changed plan, or clashes when told to stop,
-   is a refusal, and the last result stays.
-5. Do it, as *working*, in the background. `start` has answered.
+   ends the job as *refused*, and nothing has changed.
+5. Do it, as *working*.
 6. Read again what changed; everything after an unexpected error, or when the
    devices changed, as that can change what other folders are.
-7. Give the turn back, then show the job as *ended*, with its outcome as a
-   value. In this order, or a client that reacts at once would be refused.
+7. Give the turn back, then show the job as *ended*. In this order, or a client
+   that reacts at once would be refused.
+
+Changes are values, so that the core picks the settings that hold *after* the
+job has its turn. A use case that a frontend holds on to could run with settings
+that were replaced.
 
 The use case gives one thing for steps 3 to 5, its preview together with the
 function that does exactly that plan:
@@ -149,10 +178,11 @@ The app works after every one.
 1. **The small ones**: rows 1 to 4.
 2. **Settings storage moves below the use cases**, with a way to change them
    inside a turn already taken. Starting a batch uses it.
-3. **Changes, `Planned` and Jobs** in the core. The server and the command line
-   both use them.
+3. **Changes, `Planned` and Jobs** in the core, and previews, jobs and events in
+   the API as designed above. The page and the command line both use them.
 4. **One `Core`**, also before the app is set up, holding the settings and the
-   tree. An import rule keeps it the only way in.
+   tree, and the rest of the API as designed above. An import rule keeps it the
+   only way in.
 5. **The device filter** is part of asking the core for the tree: it hides
    batches without the device, joins each batch with the device's folder, and
    adds up the totals. Counts can be unknown, shown as a dash with the reason.
@@ -240,9 +270,13 @@ command needs 0.05 s, and loading and starting the server 1.4 s.
 
 ## How it is built
 
-- One branch and one worktree, and one pull request when all of it is done.
-  GitHub tests on Windows only from then on, so what Windows does differently
-  (the lock, starting the daemon, the window) may still need work after it.
+- One branch and one worktree, and one pull request. It is a draft until all of
+  it is done, and is pushed to after each step, so that the tests run on Windows.
+- **Every step updates the design documents** in `dev/design/` that it makes
+  untrue, in the same commit; a step without that is not done. Say what is true
+  now and why, in the one document that owns it. Keep it short and to the point:
+  no history, no copies of what the code or another document says, and remove
+  what no longer holds.
 - One coordinator: it writes the brief of each step, reviews and tests the
   result, tries to break it in the real app, and commits. It stops only for a
   big decision.
