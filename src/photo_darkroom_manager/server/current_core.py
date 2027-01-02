@@ -68,7 +68,7 @@ class CurrentCore:
             settings = self.setup.current() if state.ready else None
             if settings is None:
                 raise NotReady(state.problems or {"settings": "not set up yet"})
-            core = build_core(settings)
+            core = build_core(settings, self.setup)
             with self._lock:
                 if generation == self._generation:
                     if self._built is None:
@@ -76,9 +76,10 @@ class CurrentCore:
                         self._built_darkroom = settings.darkroom
                     return self._built
 
-    def renew(self, darkroom: Path) -> bool:
+    def renew(self, darkroom: Path | None = None) -> bool:
         """Drop the core: the next request builds one from the stored
-        settings, whose darkroom is *darkroom*.
+        settings, whose darkroom is *darkroom*; not given when the darkroom
+        cannot have changed.
 
         Returns:
             Whether that is another darkroom than the one in use, or none
@@ -88,6 +89,8 @@ class CurrentCore:
             before = self._built_darkroom
             self._generation += 1
             self._built = self._built_darkroom = None
+        if darkroom is None:
+            return False
         return before is None or not _same_folder(before, darkroom)
 
 

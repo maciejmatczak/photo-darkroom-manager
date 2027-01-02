@@ -1,12 +1,14 @@
 """Starting and renaming a batch through the server."""
 
 import os
+import stat
 from dataclasses import replace
 
 import pytest
 
 from photo_darkroom_manager.core import open_setup
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
+from photo_darkroom_manager.core.filesystem import folders
 
 WALK = "2026/2026-10 Walk"
 NEW = "/api/new-batch/preview"
@@ -223,3 +225,80 @@ def test_devices_are_added_to_a_batch_by_its_path(client, walk, darkroom_root):
     assert f"{WALK}/Drone" in names(client)
     gone = client.post("/api/add-devices/preview", body | {"path": "2026/2026-12"})
     assert gone.status == 409
+
+
+@pytest.fixture
+def camera_named(set_up, darkroom_root, config_dir):
+    """The user names ``Camera``; ``Drone`` is a project folder in a batch."""
+    (darkroom_root / WALK / "Camera").mkdir(parents=True)
+    (darkroom_root / WALK / "Drone").mkdir()
+    setup = open_setup(config_dir)
+    settings = setup.current()
+    assert settings is not None
+    setup.store(replace(settings, devices=DeviceNames("Camera")))
+
+
+def previewed(client) -> dict:
+    body = new_batch("Drone")
+    preview = client.post(NEW, body).json()
+    return body | {"fingerprint": preview["fingerprint"]}
+
+
+def kinds(client) -> dict:
+    (year,) = client.get("/api/darkroom/kept").json()["children"]
+    return {
+        child["path"]: child["kind"]
+        for batch in year["children"]
+        for child in batch["children"]
+    }
+
+
+def test_a_folder_in_another_batch_becomes_the_new_device_s(client, camera_named):
+    client.get("/api/darkroom")
+    assert kinds(client)[f"{WALK}/Drone"] == "project"
+
+    client.post("/api/new-batch/create", previewed(client))
+
+    assert kinds(client)[f"{WALK}/Drone"] == "device"
+
+
+@pytest.mark.parametrize(
+    ("fault", "kind"),
+    [("read only", "SettingsNotWritten"), ("garbled", "SettingsUnreadable")],
+)
+def test_settings_that_cannot_keep_a_device_stop_a_new_batch(
+    client, camera_named, darkroom_root, config_dir, fault, kind
+):
+    body = previewed(client)
+    file = config_dir / "config.yaml"
+    if fault == "garbled":
+        file.write_text("devices: [")
+    else:
+        file.chmod(stat.S_IREAD)
+    content = file.read_bytes()
+    try:
+        answer = client.post("/api/new-batch/create", body)
+    finally:
+        file.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    assert answer.status == 409
+    assert answer.json()["kind"] == kind
+    assert file.read_bytes() == content
+    assert [p.name for p in (darkroom_root / "2026").iterdir()] == ["2026-10 Walk"]
+
+
+def test_a_device_stored_before_a_folder_failed_is_known_next(
+    client, camera_named, monkeypatch
+):
+    body = previewed(client)
+
+    def refuse(folder):
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(folders, "create", refuse)
+
+    answer = client.post("/api/new-batch/create", body)
+
+    assert answer.json()["kind"] == "FolderNotChanged"
+    assert client.get("/api/new-batch/devices").json()["names"] == ["Camera", "Drone"]
+    assert kinds(client)[f"{WALK}/Drone"] == "device"

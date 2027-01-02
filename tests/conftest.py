@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from photo_darkroom_manager.core import Core, Settings, build_core
+from photo_darkroom_manager.core import Core, Settings, build_core, open_setup
 from photo_darkroom_manager.core.compose.app_folders import HOME_VARIABLE
 from photo_darkroom_manager.core.compose.logging import reset_logging_state_for_tests
 
@@ -148,7 +148,8 @@ def photo_setup(tmp_path: Path, data_dir: Path) -> PhotoSetup:
         archive=(root / "archive").resolve(),
     )
     settings = Settings(roots.darkroom, roots.showroom, roots.archive)
-    core = build_core(settings, tmp_path / "logs", tmp_path / "data")
+    setup = open_setup(tmp_path / "config", tmp_path / "data")
+    core = build_core(settings, setup, tmp_path / "logs", tmp_path / "data")
     return PhotoSetup(roots=roots, core=core)
 
 

@@ -26,6 +26,7 @@ from photo_darkroom_manager.core import (
     StopSkipOrReplace,
     build_core,
     darkroom_path,
+    open_setup,
 )
 from photo_darkroom_manager.core.ports.file_transfer import RunWatch
 
@@ -54,7 +55,12 @@ def areas(tmp_path: Path) -> Settings:
 
 @pytest.fixture
 def core(areas: Settings, tmp_path: Path) -> Core:
-    return build_core(areas, tmp_path / "logs", tmp_path / "data")
+    return build_core(
+        areas,
+        open_setup(tmp_path / "config", tmp_path / "data"),
+        tmp_path / "logs",
+        tmp_path / "data",
+    )
 
 
 def _new_batch(

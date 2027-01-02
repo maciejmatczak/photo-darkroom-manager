@@ -35,9 +35,8 @@ Promises: nothing is decided here. A ``Refusal`` from any request becomes a
 failed, each in one place. A path that is not a darkroom path is a 422,
 before the core is asked. A folder that the system would not create or rename
 is a 409 of the kind ``FolderNotChanged``. Every request under ``/api`` goes
-through
-``Access``. A settings file that cannot be written is a 409 of the kind
-``SettingsNotWritten``.
+through ``Access``. A settings file that cannot be written is the
+refusal ``SettingsNotWritten``, also when saving.
 
 May import: ``photo_darkroom_manager.core`` (the front door only), FastAPI,
 pydantic.
@@ -81,6 +80,7 @@ from photo_darkroom_manager.core import (
     RenameReport,
     RunWatch,
     SettingsHaveProblems,
+    SettingsNotWritten,
     SettingTexts,
     SetupState,
     StopOrSkip,
@@ -453,13 +453,6 @@ def create_api(
         reply = RefusalReply("FolderNotChanged", str(failure))
         return JSONResponse(asdict(reply), status_code=409)
 
-    @api.exception_handler(_SettingsNotWritten)
-    def reply_settings_not_written(
-        request: Request, failure: _SettingsNotWritten
-    ) -> JSONResponse:
-        reply = RefusalReply("SettingsNotWritten", str(failure))
-        return JSONResponse(asdict(reply), status_code=409)
-
     @api.exception_handler(AppFailed)
     def reply_app_failed(request: Request, failure: AppFailed) -> JSONResponse:
         program = failure.command[0] if failure.command else None
@@ -581,20 +574,20 @@ def create_api(
     def _start_batch(run: Callable[[Core], NewBatchReport]) -> NewBatchReply:
         with current_core.changing:
             core = current_core.core()
-            report = _changing_a_folder(tree, lambda: run(core))
-            if report.joins_settings:
-                _add_devices(report.joins_settings)
-        return NewBatchReply(report.path, report.new_batch, report.added)
 
-    def _add_devices(devices: tuple[str, ...]) -> None:
-        """Store new devices, and have the next request know them."""
-        try:
-            changed = current_core.setup.add_devices(devices)
-        except OSError as error:
-            raise _SettingsNotWritten(error.strerror or str(error)) from error
-        settings = current_core.setup.current()
-        if changed and settings is not None:
-            current_core.renew(settings.darkroom)
+            def change() -> NewBatchReport:
+                try:
+                    report = run(core)
+                except OSError:
+                    current_core.renew()  # new devices may be stored already
+                    raise
+                if report.joins_settings:
+                    current_core.renew()
+                    tree.forget()  # the next core reads it all: not now too
+                return report
+
+            report = _changing_a_folder(tree, change)
+        return NewBatchReply(report.path, report.new_batch, report.added)
 
     @api.post("/api/rename/preview", responses={409: {"model": RefusalReply}})
     def preview_rename(request: RenameRequest) -> RenamePreviewReply:
@@ -723,7 +716,7 @@ def create_api(
                 checked = refused.checked
                 return SaveSettingsReply(False, checked.problems, checked.warnings)
             except OSError as error:
-                raise _SettingsNotWritten(error.strerror or str(error)) from error
+                raise SettingsNotWritten(error.strerror or str(error)) from error
             darkroom_changed = current_core.renew(saved.settings.darkroom)
         if darkroom_changed:
             runs.forget_ended()
@@ -781,10 +774,6 @@ def create_api(
 
     _serve_page(api, page)
     return api
-
-
-class _SettingsNotWritten(Exception):
-    """The settings file could not be written; the message is the system's."""
 
 
 class _FolderNotChanged(Exception):

@@ -1,6 +1,7 @@
 """A batch with a folder that is none of the user's devices, like a video
 project: every action on the batch, on the folder, and on a device beside it."""
 
+import stat
 from collections.abc import Callable
 from pathlib import Path
 
@@ -10,8 +11,12 @@ from photo_darkroom_manager.core import (
     Core,
     DarkroomPath,
     Settings,
+    SettingsNotWritten,
+    SettingsUnreadable,
+    SettingUp,
     StopOrSkip,
     build_core,
+    open_setup,
 )
 from photo_darkroom_manager.core.domain.batch import BatchDate, InvalidName
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
@@ -55,8 +60,16 @@ def settings(tmp_path: Path) -> Settings:
 
 
 @pytest.fixture
-def core(settings: Settings, tmp_path: Path) -> Core:
-    return build_core(settings, tmp_path / "logs", tmp_path / "data")
+def setup(settings: Settings, tmp_path: Path) -> SettingUp:
+    """The settings stored, as the app has them."""
+    setup = open_setup(tmp_path / "config", tmp_path / "data")
+    setup.store(settings)
+    return setup
+
+
+@pytest.fixture
+def core(settings: Settings, setup: SettingUp, tmp_path: Path) -> Core:
+    return build_core(settings, setup, tmp_path / "logs", tmp_path / "data")
 
 
 def _below(folder: Path) -> dict[str, str]:
@@ -155,7 +168,12 @@ def test_without_named_devices_every_folder_is_a_devices(
         plain = Settings(
             settings.darkroom, settings.showroom, settings.archive, devices=devices
         )
-        core = build_core(plain, tmp_path / "logs", tmp_path / "data")
+        core = build_core(
+            plain,
+            open_setup(tmp_path / "config", tmp_path / "data"),
+            tmp_path / "logs",
+            tmp_path / "data",
+        )
         kinds = {c.kind for c in core.overview.folder(WALK).children}
         assert kinds == {FolderKind.DEVICE}
 
@@ -194,3 +212,27 @@ def test_a_project_folder_named_as_a_new_device_becomes_its_folder(
 def test_a_device_that_cannot_be_kept_in_the_settings_is_refused(core: Core) -> None:
     with pytest.raises(InvalidName, match="comma"):
         core.starting_batch.prepare(["Drone, big"], DATE)
+
+
+@pytest.mark.parametrize("fault", ["read only", "garbled"])
+def test_a_settings_file_that_cannot_keep_the_device_stops_the_batch(
+    core: Core, settings: Settings, tmp_path: Path, fault: str
+) -> None:
+    file = tmp_path / "config" / "config.yaml"
+    preview = core.starting_batch.prepare(["Drone"], DATE)
+    if fault == "garbled":
+        file.write_text("devices: [")
+    else:
+        file.chmod(stat.S_IREAD)
+    content = file.read_bytes()
+    before = _below(settings.darkroom)
+    refusal = SettingsUnreadable if fault == "garbled" else SettingsNotWritten
+    try:
+        with pytest.raises(refusal):
+            core.starting_batch.run(["Drone"], DATE, None, preview.fingerprint)
+    finally:
+        file.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    assert file.read_bytes() == content
+    assert _below(settings.darkroom) == before
+    assert not (settings.darkroom / "2026" / "2026-11").exists()

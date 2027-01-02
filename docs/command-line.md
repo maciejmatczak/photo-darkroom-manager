@@ -53,7 +53,8 @@ and `archive` a folder inside a device's.
   other command that works on a folder refuses it. On the whole batch, only
   `archive` includes it.
 - `new-batch` without a device is for the main one. One that is not in
-  `devices` is added there, after the question.
+  `devices` is added there, after the question. If the settings cannot be read
+  or written, nothing is made.
 
 Global options go before the command:
 

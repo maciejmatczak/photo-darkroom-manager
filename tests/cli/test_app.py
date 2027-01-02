@@ -3,6 +3,7 @@
 import io
 import json
 import signal
+import stat
 import sys
 import tomllib
 from pathlib import Path
@@ -13,7 +14,7 @@ import yaml
 from conftest import write_config
 
 from cli.conftest import CAMERA, Cli, Run
-from photo_darkroom_manager.cli import main, run
+from photo_darkroom_manager.cli import _app, main, run
 from photo_darkroom_manager.core.adapters import builtin_transfer, os_external_apps
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
@@ -894,6 +895,40 @@ def test_a_project_folder_is_archived_but_never_tidied(cli: Cli) -> None:
     assert "Resolve is not one of your devices" in refused.err
     preview = cli("archive", "..", cwd=resolve)
     assert "Project folders: Resolve" in preview.out
+
+
+@pytest.mark.parametrize(
+    ("fault", "code", "words"),
+    [
+        ("read only", 3, "the settings cannot be written"),
+        ("garbled", 4, "the settings cannot be read"),
+    ],
+)
+def test_a_new_device_the_settings_cannot_keep_makes_no_batch(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch, fault: str, code: int, words: str
+) -> None:
+    cli("config", "set", "devices", "Camera")
+    file = cli.settings_file
+    build = _app.build_core
+
+    def broken_after_reading(*args):
+        core = build(*args)
+        if fault == "garbled":
+            file.write_text("devices: [")
+        else:
+            file.chmod(stat.S_IREAD)
+        return core
+
+    monkeypatch.setattr(_app, "build_core", broken_after_reading)
+    try:
+        out = cli("new-batch", "Drone", "--date", "2027-01", "--yes")
+    finally:
+        file.chmod(stat.S_IREAD | stat.S_IWRITE)
+
+    assert out.code == code, out
+    assert words in out.out + out.err
+    assert "Traceback" not in out.err
+    assert not (cli.roots.darkroom / "2027").exists()
 
 
 def test_a_new_batch_without_a_device_is_for_the_main_one(cli: Cli) -> None:

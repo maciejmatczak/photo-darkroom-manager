@@ -12,7 +12,8 @@ Starting a batch, or adding devices to one. Module:
 3. Refuse a name that cannot be a folder's, no device at all, a file where a
    folder must go, and a place that a link leads out of the darkroom.
 4. Show which folders are missing, and which devices are new.
-5. Create what is missing. Each new device's folder gets a `PUBLISH`.
+5. Store the new devices in the settings, if these name any.
+6. Create what is missing. Each new device's folder gets a `PUBLISH`.
 
 ## Choices, and why
 
@@ -23,8 +24,15 @@ Starting a batch, or adding devices to one. Module:
 - **So does a device for a batch that exists.** The user may have taken the name
   for a free one.
 - **A new device joins the settings when they name any**, or its folder would be
-  a project folder. The use case knows no settings, so it only reports this
-  (`joins_settings`). The client then calls `SettingUp.add_devices`.
+  a project folder.
+- **It is stored before any folder is made**, in the same turn of the
+  [run lock](../changing-files.md#one-run-at-a-time). Cut off in between, that
+  leaves a spare name, never a device's folder that shows as a project folder.
+  Settings that cannot be read or written refuse the run.
+- **The stored settings are read afresh for it**, so a change made elsewhere
+  since the preview is kept.
+- **A joined device puts the whole darkroom out of date**, as a folder of that
+  name in another batch is now a device's.
 - **While the settings name no device, none is stored.** The first name in the
   list would turn all other devices' folders into project folders.
 - **A device name that differs only in letter case is the existing device.**

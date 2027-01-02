@@ -36,7 +36,8 @@ programs to start. Module: `application/setting_up.py`; the rules are in
   darkroom. A link from an area into the darkroom is found by `look`, and again
   before publishing and archiving. Another name for the same drive, such as
   `\\localhost\C$`, is not recognised.
-- **Saving takes the run lock**, so settings never change under a run.
+- **Saving takes the run lock**, so settings never change under another run.
+  Only a [new batch](new-batch.md) adds to them, in its own turn.
 - **The file is replaced in one step**: it is the old one or the new one. A
   file that could not be read is copied aside first. Keys the app does not know
   are kept.

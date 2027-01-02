@@ -1,9 +1,12 @@
 """Tests for the settings and their problems."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from photo_darkroom_manager.core.domain.batch import InvalidName
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.settings import (
     AreaUnreachable,
     Settings,
@@ -68,3 +71,28 @@ def test_the_rclone_transfer_is_a_problem_until_it_is_built(tmp_path: Path) -> N
     settings = Settings(darkroom, showroom, archive, transfer=TransferKind.RCLONE)
     assert list(settings.problems()) == ["transfer"]
     assert "set transfer to builtin" in settings.problems()["transfer"]
+
+
+def test_a_new_device_joins_the_named_ones(tmp_path: Path) -> None:
+    settings = replace(
+        _settings(tmp_path, "dr", "sr", "ar"), devices=DeviceNames("Camera")
+    )
+    added = settings.with_devices_added(["Drone"])
+    assert added == replace(settings, devices=DeviceNames("Camera, Drone"))
+    assert added.with_devices_added(["drone"]) is added
+
+
+@pytest.mark.parametrize("devices", [None, DeviceNames(",")])
+def test_a_first_device_is_never_added_unasked(
+    tmp_path: Path, devices: DeviceNames | None
+) -> None:
+    settings = replace(_settings(tmp_path, "dr", "sr", "ar"), devices=devices)
+    assert settings.with_devices_added(["Drone"]) is settings
+
+
+def test_a_list_that_cannot_be_read_gets_no_device(tmp_path: Path) -> None:
+    settings = replace(
+        _settings(tmp_path, "dr", "sr", "ar"), devices=DeviceNames("a:b")
+    )
+    with pytest.raises(InvalidName):
+        settings.with_devices_added(["Drone"])

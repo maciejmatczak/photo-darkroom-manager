@@ -129,7 +129,7 @@ state = setup.state()
 if not state.ready:
     # show state.problems, then setup.store(Settings(...))
     raise SystemExit("not set up")
-core = build_core(setup.current())
+core = build_core(setup.current(), setup)
 
 path = darkroom_path("2026/2026-10 Walk/Camera")
 preview = core.tidying.prepare(path)
@@ -160,9 +160,11 @@ else under `.dev/` in a source checkout, else the user's folders.
 
 - `open_setup(config_dir=None, data_dir=None)` builds `SettingUp` on
   `YamlSettingsStore` and the run lock.
-- `build_core(settings, log_dir=None, data_dir=None)` refuses settings with
-  problems (`NotReady`), then builds the domain services, then the adapters,
-  then the application services, and returns them as `Core`.
+- `build_core(settings, setup, log_dir=None, data_dir=None)` refuses settings
+  with problems (`NotReady`), then builds the domain services, then the
+  adapters, then the application services, and returns them as `Core`. New
+  devices are stored through `setup`'s store, so never in another file than
+  the settings came from.
 
 Each service gets only what it needs, never the whole `Settings`, so a test
 builds only that. The three file-moving use cases share one transfer and one

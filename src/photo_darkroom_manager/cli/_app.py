@@ -40,7 +40,6 @@ from photo_darkroom_manager.core import (
     DeviceNames,
     Fingerprint,
     NameChange,
-    NewBatchReport,
     NoMainDevice,
     NoSuchFolder,
     NotReady,
@@ -49,6 +48,7 @@ from photo_darkroom_manager.core import (
     Refusal,
     RunInProgress,
     Settings,
+    SettingsNotWritten,
     SettingsUnreadable,
     SettingUp,
     StopOrSkip,
@@ -133,6 +133,7 @@ class _Context:
         if self._core is None:
             self._core = build_core(
                 self.settings(),
+                self.setup,
                 self.logs_dir / "runs" if self.logs_dir else None,
                 self.data_dir,
             )
@@ -675,8 +676,6 @@ def _planned(ctx: _Context) -> Reply:
     try:
         with stop_on_interrupt(watch):
             report = spec.run(core, request, agreed, choice, watch)
-        if isinstance(report, NewBatchReport) and report.joins_settings:
-            ctx.setup.add_devices(report.joins_settings)
     except StoppedOnClashes:
         assert spec.choices is not None
         allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
@@ -749,6 +748,9 @@ def _as_cli_error(error: Exception) -> CliError | None:
             return _not_ready(f"the settings are not ready: {error}", key)
         case SettingsUnreadable():
             return _not_ready(f"the settings cannot be read: {error}", "file")
+        case SettingsNotWritten():
+            message = f"the settings cannot be written: {error}"
+            return CliError(EXIT_REFUSED, "refused", message)
         case NoMainDevice():
             return CliError(
                 EXIT_USAGE,

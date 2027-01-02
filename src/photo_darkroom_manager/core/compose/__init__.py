@@ -8,8 +8,9 @@ case that works before there are settings. ``logging`` sets up the app log, and
 Promises: ``build_core`` refuses settings that fail ``Settings.problems``
 with ``NotReady`` before building anything; one ``RunLock`` is given to
 every command use case, so changing runs never overlap, across processes
-too. A ``Core`` holds no state of its own: dropping it releases
-everything, and a change of settings builds a new one.
+too; new devices are stored where the given ``SettingUp`` keeps the settings.
+A ``Core`` holds no state of its own: dropping it releases everything, and a
+change of settings builds a new one.
 
 May import everything inside the core; only the front door imports this
 package. Production wiring only: no hooks for test fakes.
@@ -85,6 +86,7 @@ def open_setup(
 
 def build_core(
     settings: Settings,
+    setup: SettingUp,
     log_dir: Path | None = None,
     data_dir: Path | None = None,
 ) -> Core:
@@ -92,6 +94,7 @@ def build_core(
 
     Args:
         settings: Settings that pass ``Settings.problems``.
+        setup: Where *settings* are kept, and new devices are stored.
         log_dir: Where each run's record goes; ``runs`` under the app's
             logs folder (``app_folders``) when not given.
         data_dir: Where the run lock is kept; the app's data folder when not
@@ -121,7 +124,7 @@ def build_core(
         ),
         archiving=Archiving(darkroom, archive, transfer, run_log, run_lock),
         renaming=Renaming(darkroom, run_lock),
-        starting_batch=StartingBatch(darkroom, run_lock),
+        starting_batch=StartingBatch(darkroom, setup.settings_store, run_lock),
         overview=Overview(
             darkroom,
             recipe,

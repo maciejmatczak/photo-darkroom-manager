@@ -10,7 +10,6 @@ from photo_darkroom_manager.core.application.setting_up import (
     SettingUp,
 )
 from photo_darkroom_manager.core.domain.command_template import CommandTemplate
-from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
     Settings,
@@ -21,37 +20,9 @@ from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 from photo_darkroom_manager.core.ports.settings_store import (
     FILE,
     SettingsUnreadable,
-    StoredTexts,
 )
 
-from .conftest import Areas
-
-
-class FakeStore:
-    """A ``SettingsStore`` in memory."""
-
-    def __init__(self, settings: Settings | None = None) -> None:
-        self.settings = settings
-        self.unreadable: SettingsUnreadable | None = None
-        self.saved: list[Settings] = []
-
-    @property
-    def location(self) -> Path:
-        return Path("config.yaml")
-
-    def read_texts(self) -> StoredTexts | None:
-        if self.unreadable:
-            return StoredTexts(problems=self.unreadable.problems)
-        return None if self.settings is None else StoredTexts()
-
-    def load(self) -> Settings | None:
-        if self.unreadable:
-            raise self.unreadable
-        return self.settings
-
-    def save(self, settings: Settings) -> None:
-        self.saved.append(settings)
-        self.settings = settings
+from .conftest import Areas, FakeStore
 
 
 @pytest.fixture
@@ -161,24 +132,3 @@ def test_an_unavailable_transfer_is_not_stored(
     with pytest.raises(SettingUnavailable, match="set transfer to builtin"):
         setting_up.store(replace(settings, transfer=TransferKind.RCLONE))
     assert store.saved == []
-
-
-def test_a_new_device_joins_the_named_ones(
-    setting_up: SettingUp, settings: Settings
-) -> None:
-    setting_up.store(replace(settings, devices=DeviceNames("Camera")))
-    assert setting_up.add_devices(["Drone"])
-    assert setting_up.current() == replace(
-        settings, devices=DeviceNames("Camera, Drone")
-    )
-    assert not setting_up.add_devices(["drone"])
-
-
-@pytest.mark.parametrize("devices", [None, DeviceNames(",")])
-def test_a_first_device_is_never_added_unasked(
-    setting_up: SettingUp, settings: Settings, devices: DeviceNames | None
-) -> None:
-    settings = replace(settings, devices=devices)
-    setting_up.store(settings)
-    assert not setting_up.add_devices(["Drone"])
-    assert setting_up.current() == settings

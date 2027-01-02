@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.domain.settings import Settings, SettingTexts
 
 __all__ = ["FILE", "SettingsStore", "SettingsUnreadable", "StoredTexts"]
@@ -27,7 +28,7 @@ FILE = "file"
 """The key of a problem with the whole store, not one setting."""
 
 
-class SettingsUnreadable(Exception):
+class SettingsUnreadable(Refusal):
     """Stored settings exist but cannot be read as ``Settings``.
 
     Args:

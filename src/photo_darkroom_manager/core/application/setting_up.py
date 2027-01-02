@@ -29,8 +29,7 @@ never guessed.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import structlog
@@ -348,33 +347,6 @@ class SettingUp:
                 log.info("settings_stored")
         # What the file held wrong is gone now.
         return SavedSettings(settings, self.check(settings).warnings, kept_copy)
-
-    def add_devices(self, devices: Iterable[str]) -> bool:
-        """Add *devices* to the user's devices, when the user has named any.
-
-        Without a list nothing is stored: a first name in it would turn the
-        folders of all other devices into project folders.
-
-        Returns:
-            Whether the settings changed.
-
-        Raises:
-            InvalidName: A name cannot be a device's; nothing was stored.
-            SettingsUnreadable: As ``current``.
-            RunInProgress: A run is changing files; nothing was stored.
-            OSError: The store cannot be written; it is as it was.
-        """
-        with exclusive(self.run_lock, SAVING):
-            settings = self.settings_store.load()
-            if settings is None or settings.devices is None:
-                return False
-            named = settings.devices
-            added = named.with_added(devices)
-            if not named.names or added.names == named.names:
-                return False
-            self.settings_store.save(replace(settings, devices=added))
-        log.info("settings_stored")
-        return True
 
     def run_going_on(self) -> RunGoingOn | None:
         """The run that holds the lock, if one does; asking changes nothing."""

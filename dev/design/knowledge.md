@@ -164,6 +164,7 @@ These are explained in [changing-files.md](changing-files.md).
 | The three areas are required; the devices and the cull and edit commands are not | Rule | `domain/settings.py` |
 | No area is inside another or the same folder as another | Rule | `domain/settings.py` |
 | The darkroom must be there to start; the showroom and archive only when needed | Rule | `domain/settings.py` |
+| A new device joins `devices` only when they name any | Policy | `domain/settings.py` |
 | Cull and edit are off until their command is set | Rule | `application/overview.py` for what is offered, `application/opening.py` as a guard |
 | A command's tokens are `{folder}` and `{first_image_in_folder}` | Format | `domain/command_template.py` |
 | The first image is the first by name in the folder, else in its `PHOTOS` | Policy | `application/opening.py` |

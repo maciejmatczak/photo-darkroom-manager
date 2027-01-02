@@ -4,7 +4,7 @@ A client (``cli``, ``gui``) builds the core and calls its services::
 
     setup = open_setup()
     if setup.state().ready:  # else show state().problems
-        core = build_core(setup.current())
+        core = build_core(setup.current(), setup)
         preview = core.tidying.prepare(path)
         # ask the user here, if preview.needs_confirmation
         report = core.tidying.run(
@@ -138,6 +138,7 @@ from photo_darkroom_manager.core.domain.settings import (
     AreaUnreachable,
     NotReady,
     Settings,
+    SettingsNotWritten,
     SettingTexts,
     SettingUnavailable,
     TransferKind,
@@ -224,6 +225,7 @@ __all__ = [
     "Settings",
     "SettingsHaveProblems",
     "SettingsToEdit",
+    "SettingsNotWritten",
     "SettingsUnreadable",
     "SetupState",
     "SizeAndDate",

@@ -24,8 +24,8 @@ darkroom and changes nothing.
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
@@ -41,6 +41,7 @@ __all__ = [
     "SettingTexts",
     "SettingUnavailable",
     "Settings",
+    "SettingsNotWritten",
     "TransferKind",
     "folder_from_text",
     "overlapping_areas",
@@ -75,6 +76,11 @@ class SettingUnavailable(Refusal):
     def __init__(self, problems: Mapping[str, str]) -> None:
         super().__init__("; ".join(f"{k}: {v}" for k, v in problems.items()))
         self.problems = dict(problems)
+
+
+class SettingsNotWritten(Refusal):
+    """The settings could not be written, so nothing else was done either; the
+    message is the system's."""
 
 
 class AreaUnreachable(Refusal):
@@ -236,6 +242,21 @@ class Settings:
         """The areas that are the same folder as, or inside, an earlier one;
         see ``overlapping_areas``."""
         return overlapping_areas({name: getattr(self, name) for name in AREAS})
+
+    def with_devices_added(self, devices: Iterable[str]) -> Settings:
+        """These settings with *devices* among the user's; unchanged when they
+        are all there, or when the user names no devices: a first name in the
+        list would turn the folders of all others into project folders.
+
+        Raises:
+            InvalidName: A name, stored or new, cannot be a device's.
+        """
+        if self.devices is None or not self.devices.names:
+            return self
+        added = self.devices.with_added(devices)
+        if added.names == self.devices.names:
+            return self
+        return replace(self, devices=added)
 
     def unavailable(self) -> dict[str, str]:
         """The settings that ask for something the app cannot do yet."""

@@ -153,7 +153,7 @@ def test_an_explicit_folder_wins_over_everything(
     log_file = configure_logging(logs_dir=logs)
     settings = Settings(darkroom, showroom, archive)
     open_setup(config, data).store(settings)
-    core = build_core(settings, logs / "runs", data)
+    core = build_core(settings, open_setup(config, data), logs / "runs", data)
     path = darkroom_path("2026/2026-10 Walk/Camera")
     preview = core.tidying.prepare(path)
     core.tidying.run(path, preview.fingerprint, StopOrSkip.STOP, _NoWatch())

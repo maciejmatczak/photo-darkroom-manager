@@ -34,13 +34,23 @@ def test_settings_with_problems_are_refused_before_anything_is_built(
 ) -> None:
     settings = Settings(tmp_path / "gone", tmp_path / "show", tmp_path / "arch")
     with pytest.raises(NotReady) as refused:
-        build_core(settings, tmp_path / "logs", tmp_path / "data")
+        build_core(
+            settings,
+            open_setup(tmp_path / "config", tmp_path / "data"),
+            tmp_path / "logs",
+            tmp_path / "data",
+        )
     assert "darkroom" in refused.value.problems
     assert not (tmp_path / "data").exists()
 
 
 def test_every_changing_use_case_shares_one_run_lock(tmp_path: Path) -> None:
-    core = build_core(_settings(tmp_path), tmp_path / "logs", tmp_path / "data")
+    core = build_core(
+        _settings(tmp_path),
+        open_setup(tmp_path / "config", tmp_path / "data"),
+        tmp_path / "logs",
+        tmp_path / "data",
+    )
     locks = {
         id(service.run_lock)
         for service in (
@@ -55,7 +65,12 @@ def test_every_changing_use_case_shares_one_run_lock(tmp_path: Path) -> None:
 
 
 def test_overview_knows_whether_culling_and_editing_are_set(tmp_path: Path) -> None:
-    off = build_core(_settings(tmp_path / "a"), tmp_path / "l", tmp_path / "d")
+    off = build_core(
+        _settings(tmp_path / "a"),
+        open_setup(tmp_path / "config", tmp_path / "data"),
+        tmp_path / "l",
+        tmp_path / "d",
+    )
     assert (off.overview.culling, off.overview.editing) == (False, False)
     on = build_core(
         _settings(
@@ -63,6 +78,7 @@ def test_overview_knows_whether_culling_and_editing_are_set(tmp_path: Path) -> N
             cull_command=CommandTemplate("cull {folder}"),
             edit_command=CommandTemplate("edit {folder}"),
         ),
+        open_setup(tmp_path / "config", tmp_path / "data"),
         tmp_path / "l",
         tmp_path / "d",
     )
@@ -75,7 +91,12 @@ def test_a_built_core_runs_a_use_case_on_real_folders(tmp_path: Path) -> None:
     camera = settings.darkroom / "2026" / "2026-10 Walk" / "Camera"
     camera.mkdir(parents=True)
     (camera / "a.jpg").write_bytes(b"a")
-    core = build_core(settings, tmp_path / "logs", tmp_path / "data")
+    core = build_core(
+        settings,
+        open_setup(tmp_path / "config", tmp_path / "data"),
+        tmp_path / "logs",
+        tmp_path / "data",
+    )
     path = core.overview.darkroom().children[0].children[0].children[0].path
     preview = core.tidying.prepare(path)
     assert preview.photos == 1 and preview.needs_confirmation
@@ -110,7 +131,7 @@ def test_without_folders_given_the_user_s_own_are_used(tmp_path: Path) -> None:
     camera = settings.darkroom / "2026" / "2026-10 Walk" / "Camera"
     camera.mkdir(parents=True)
     (camera / "a.jpg").write_bytes(b"a")
-    core = build_core(settings)
+    core = build_core(settings, open_setup())
     path = core.overview.darkroom().children[0].children[0].children[0].path
     preview = core.tidying.prepare(path)
 

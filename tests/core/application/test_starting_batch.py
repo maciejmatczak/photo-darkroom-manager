@@ -1,5 +1,6 @@
 """Tests for starting a batch: devices, refusals and the folders created."""
 
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -19,18 +20,25 @@ from photo_darkroom_manager.core.domain.darkroom import (
     NotABatch,
 )
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, darkroom_path
+from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 from photo_darkroom_manager.core.domain.runs import PlanChanged, RunInProgress
-from photo_darkroom_manager.core.filesystem.run_lock import RunLock
+from photo_darkroom_manager.core.domain.settings import Settings, SettingsNotWritten
+from photo_darkroom_manager.core.filesystem import folders
+from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
+from photo_darkroom_manager.core.ports.settings_store import (
+    FILE,
+    SettingsUnreadable,
+)
 
-from .conftest import Areas, write
+from .conftest import Areas, FakeStore, every_file, write
 
 DATE = BatchDate(2026, 10)
 
 
 @pytest.fixture
 def starting(darkroom: Darkroom, run_lock: RunLock) -> StartingBatch:
-    return StartingBatch(darkroom, run_lock)
+    return StartingBatch(darkroom, FakeStore(), run_lock)
 
 
 @pytest.fixture
@@ -232,11 +240,13 @@ def test_the_known_devices_are_the_named_ones_else_those_found(
     areas: Areas, run_lock: RunLock, lake: Path
 ) -> None:
     (areas.darkroom / "2027" / "2027-09" / "phone").mkdir(parents=True)
-    found = StartingBatch(Darkroom(areas.darkroom), run_lock).known_devices()
+    found = StartingBatch(
+        Darkroom(areas.darkroom), FakeStore(), run_lock
+    ).known_devices()
     assert (found.names, found.main) == (("Camera", "phone"), None)
 
     named = Darkroom(areas.darkroom, ["Phone", "Drone"])
-    known = StartingBatch(named, run_lock).known_devices()
+    known = StartingBatch(named, FakeStore(), run_lock).known_devices()
     assert (known.names, known.main) == (("Phone", "Drone"), "Phone")
 
 
@@ -274,7 +284,7 @@ def test_devices_are_added_only_to_a_batch_that_is_there(
 
 def _named(areas: Areas, *names: str) -> StartingBatch:
     darkroom = Darkroom(areas.darkroom, names)
-    return StartingBatch(darkroom, RunLock(areas.darkroom.parent / "data"))
+    return StartingBatch(darkroom, FakeStore(), RunLock(areas.darkroom.parent / "data"))
 
 
 def test_no_device_named_means_the_main_one(areas: Areas) -> None:
@@ -304,3 +314,151 @@ def test_without_a_main_device_none_must_be_named(
     with pytest.raises(NoMainDevice):
         starting.run(None, DATE, None, Fingerprint("000000000000"))
     assert [p.name for p in (areas.darkroom / "2026").iterdir()] == [lake.name]
+
+
+def _stored(areas: Areas, devices: str | None = "Camera") -> FakeStore:
+    names = None if devices is None else DeviceNames(devices)
+    return FakeStore(
+        Settings(areas.darkroom, areas.showroom, areas.archive, devices=names)
+    )
+
+
+def _joining(areas: Areas, store: FakeStore) -> StartingBatch:
+    """Starts batches for a user who names ``Camera``."""
+    darkroom = Darkroom(areas.darkroom, ("Camera",))
+    return StartingBatch(darkroom, store, RunLock(areas.app))
+
+
+def _join(starting: StartingBatch, *devices: str) -> NewBatchReport:
+    preview = starting.prepare(devices, DATE, "Walk")
+    return starting.run(devices, DATE, "Walk", preview.fingerprint)
+
+
+def test_a_new_device_is_stored_in_the_run_s_turn_before_any_folder(
+    areas: Areas,
+) -> None:
+    turns: list[str] = []
+    seen: list[tuple[bool, list[Path]]] = []
+
+    class Counting(RunLock):
+        @contextmanager
+        def held(self, action: str):
+            turns.append(action)
+            with super().held(action):
+                yield
+
+    class Watched(FakeStore):
+        def save(self, settings: Settings) -> None:
+            held = False
+            try:
+                with RunLock(areas.app).held("other"):
+                    pass
+            except LockHeld:
+                held = True
+            seen.append((held, list(areas.darkroom.iterdir())))
+            super().save(settings)
+
+    store = Watched(_stored(areas).settings)
+    starting = _joining(areas, store)
+    starting.run_lock = Counting(areas.app)
+
+    report = _join(starting, "Drone")
+
+    assert turns == ["new_batch"]
+    assert seen == [(True, [])]
+    assert store.settings is not None
+    assert store.settings.devices == DeviceNames("Camera, Drone")
+    assert report.joins_settings == ("Drone",)
+    assert report.changed == (DARKROOM,)
+
+
+def test_a_known_device_leaves_the_settings_alone(areas: Areas) -> None:
+    store = _stored(areas)
+    report = _join(_joining(areas, store), "camera")
+    assert report.added == ("Camera",)
+    assert store.saved == []
+
+
+@pytest.mark.parametrize("devices", [None, ","])
+def test_nothing_is_stored_when_the_stored_settings_name_no_device(
+    areas: Areas, devices: str | None
+) -> None:
+    store = _stored(areas, devices)
+    _join(_joining(areas, store), "Drone")
+    assert store.saved == []
+
+
+def test_a_change_of_the_stored_settings_by_someone_else_is_kept(
+    areas: Areas,
+) -> None:
+    store = _stored(areas)
+    starting = _joining(areas, store)
+    preview = starting.prepare(["Drone"], DATE)
+    store.settings = _stored(areas, "Camera, Tablet").settings
+
+    starting.run(["Drone"], DATE, None, preview.fingerprint)
+
+    assert store.settings is not None
+    assert store.settings.devices == DeviceNames("Camera, Tablet, Drone")
+
+
+def test_a_device_added_to_a_batch_is_stored(areas: Areas) -> None:
+    (areas.darkroom / "2026" / "2026-10 Walk" / "Camera").mkdir(parents=True)
+    store = _stored(areas)
+    starting = _joining(areas, store)
+    path = darkroom_path("2026/2026-10 Walk")
+    preview = starting.prepare_adding(path, ["Drone"])
+
+    report = starting.run_adding(path, ["Drone"], preview.fingerprint)
+
+    assert store.settings is not None
+    assert store.settings.devices == DeviceNames("Camera, Drone")
+    assert report.changed == (DARKROOM,)
+
+
+def test_while_another_run_goes_on_no_device_is_stored(areas: Areas) -> None:
+    store = _stored(areas)
+    starting = _joining(areas, store)
+    preview = starting.prepare(["Drone"], DATE)
+    with RunLock(areas.app).held("tidy"), pytest.raises(RunInProgress):
+        starting.run(["Drone"], DATE, None, preview.fingerprint)
+    assert store.saved == []
+    assert list(areas.darkroom.iterdir()) == []
+
+
+class _ReadOnly(FakeStore):
+    def save(self, settings: Settings) -> None:
+        raise PermissionError(13, "the file is read-only")
+
+
+class _Garbled(FakeStore):
+    def load(self) -> Settings | None:
+        raise SettingsUnreadable({FILE: "not YAML"})
+
+
+@pytest.mark.parametrize(
+    ("kind", "refusal"),
+    [(_ReadOnly, SettingsNotWritten), (_Garbled, SettingsUnreadable)],
+)
+def test_settings_that_cannot_keep_a_device_stop_it_before_any_folder(
+    areas: Areas, kind: type[FakeStore], refusal: type[Exception]
+) -> None:
+    store = kind(_stored(areas).settings)
+    before = every_file(areas)
+    with pytest.raises(refusal):
+        _join(_joining(areas, store), "Drone")
+    assert every_file(areas) == before
+
+
+def test_a_folder_that_cannot_be_made_leaves_the_device_stored(
+    areas: Areas, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(folder: Path) -> None:
+        raise PermissionError(13, "Access is denied")
+
+    monkeypatch.setattr(folders, "create", refuse)
+    store = _stored(areas)
+    with pytest.raises(PermissionError):
+        _join(_joining(areas, store), "Drone")
+    assert store.settings is not None
+    assert store.settings.devices == DeviceNames("Camera, Drone")
