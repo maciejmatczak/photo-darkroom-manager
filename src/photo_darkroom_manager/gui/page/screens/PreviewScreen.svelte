@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
   import { TriangleAlert } from "@lucide/svelte";
+  import { untrack } from "svelte";
 
   import { Button } from "$blocks/button";
   import { Ends } from "$blocks/ends";
@@ -22,6 +23,7 @@
     note = "",
     lock = "",
     starting = false,
+    choice,
     problem,
     onStart,
     onDismiss,
@@ -33,6 +35,8 @@
     /** Why a run may not start now. */
     lock?: string;
     starting?: boolean;
+    /** Picked when the screen opens, as when it was left. */
+    choice?: string;
     /** Why the last start did not happen. */
     problem?: Problem;
     onStart: (choice: string) => void;
@@ -40,7 +44,7 @@
     onBack: () => void;
   } = $props();
 
-  let picked = $state<string>();
+  let picked = $state(untrack(() => choice));
   // The first is preselected, also when the preview is replaced.
   const chosen = $derived(chosenWords(words, picked));
 

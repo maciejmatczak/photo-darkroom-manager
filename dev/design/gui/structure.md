@@ -4,9 +4,8 @@ The parts between the core and the screen, and the one job of each.
 
 | Part | Its job | Must not |
 | --- | --- | --- |
-| `server/followed_run.py` | Remembers which job the page follows, until dismissed | Keep progress or results of its own |
-| The rest of `server/` | Translates a request into a core call, and the answer into JSON | Decide anything about photos |
-| The page, `gui/page/` | Draws the screens; remembers open folders, device, filter and search | Build paths, or judge what is allowed |
+| `server/` | Translates a request into a core call, and answers and news into JSON | Decide anything about photos, or remember anything of a job |
+| The page, `gui/page/` | Draws the screens; remembers open folders, device, filter, search and the results put away | Build paths, or judge what is allowed |
 | The window, `gui/window.py` | Starts the server, shows the page, stops the server on closing | Do anything else |
 
 ## Rules
@@ -16,24 +15,36 @@ The parts between the core and the screen, and the one job of each.
 - **The API follows the use cases, not the screens.** A new layout does not
   change it.
 - **A run does not belong to the page.** If the page reloads, the run goes on
-  and the page picks it up again: the first event is always the present state.
+  and the page reads it again. Every page of one server sees the same jobs.
 - **No run outlives the window.** Work that goes on unseen would need a way to
   report later.
-- **A one-step change is not followed.** New batch and rename are answered when
-  done.
+- **Every change is a job.** Asking for one is answered at once, and the news
+  say how it goes. A dialog of one step waits for the end.
 - **Only this computer, only this app.** The server listens on `127.0.0.1` and
   refuses a request without the key made at each start.
 - **No module for data shapes.** The core's views, previews and reports go out
   as they are, and the page's types are generated from them. A renamed field
   shows up in the page's type check.
 
+## How the page hears of changes
+
+The server sends events. Each says **what changed, not what it is now**: the
+page reads that again. Only a job's event carries the job, as progress comes
+often. The question about closing the window comes the same way.
+
+Nothing is replayed, so after connecting, and again after losing the server,
+the page reads what it shows. A job's end is told after the kept tree was
+brought up to date, so whoever reads the tree then gets the new one.
+
+In the page one module, `actions/jobs.svelte.ts`, holds the jobs. News and
+answers can arrive in either order, and it never goes back to an older state.
+
 ## Why a server of its own
 
 A page cannot call Python, so something must translate. A run, with its
 progress, stop and result, is the core's
 ([following and stopping](../changing-files.md#following-and-stopping)), for
-every frontend alike. The server adds only which run the page follows, so that
-a page that reloads can ask again.
+every frontend alike. The server only passes it on.
 
 It is not in `gui/`, as it knows nothing about a window. Should a background
 program ever be wanted, it is this server started on its own.
@@ -57,8 +68,8 @@ committed.
 ## Reading the tree again
 
 Reading 600 batches with 16,000 files takes about a second, one batch a few
-milliseconds. So the server keeps the last tree and, after a run, reads only the
-folders the report calls `changed`. Refresh reads everything.
+milliseconds. So the server keeps the last tree and, after a change, reads only
+the folders the report calls `changed`. Refresh reads everything.
 
 The kept tree is only for showing. Before a change the core plans again from the
 disk, so an old tree can show a wrong number but never cause a wrong move.

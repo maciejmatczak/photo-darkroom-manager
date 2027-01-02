@@ -440,6 +440,19 @@ def test_the_last_twenty_jobs_are_remembered(jobs: Jobs) -> None:
     assert jobs.current() == ran[-1]
 
 
+def test_the_remembered_jobs_come_in_the_order_started(
+    jobs: Jobs, work: FakeWork
+) -> None:
+    assert jobs.remembered() == ()
+    work.total = 0
+    ids = []
+    for _ in range(3):
+        ids.append(_start(jobs, work).id)
+        jobs.wait(ids[-1], timeout=10)
+
+    assert [job.id for job in jobs.remembered()] == ids
+
+
 def test_waiting_ends_at_the_timeout(jobs: Jobs, work: FakeWork) -> None:
     work.plan_may_end.clear()
     job = _start(jobs, work)

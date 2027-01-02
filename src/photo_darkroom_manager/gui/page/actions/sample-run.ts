@@ -1,15 +1,15 @@
-// Made-up runs and previews: for the tests and the page of building blocks.
+// Made-up jobs and previews: for the tests and the page of building blocks.
 
 import type {
   ArchivePreview,
   ArchiveReport,
-  ArchiveRunReply,
+  ArchiveJob,
   PublishPreview,
   PublishReport,
-  PublishRunReply,
+  PublishJob,
   TidyPreview,
   TidyReport,
-  TidyRunReply,
+  TidyJob,
 } from "$server/types";
 
 export const WALK = "2026/2026-10 Walk/Camera";
@@ -31,32 +31,34 @@ export const sampleReport = (
   ...more,
 });
 
-const followed = {
+const working = {
   id: "1",
   path: WALK,
   name: "2026-10 Walk",
-  phase: "running",
+  phase: "working",
   done: 0,
   total: 31,
   current: null,
   stopping: false,
+  outcome: null,
   error: null,
 } as const;
 
-export const sampleRun = (more: Partial<TidyRunReply> = {}): TidyRunReply => ({
-  ...followed,
-  action: "tidy",
+const ended = { ...working, phase: "ended", outcome: "done" } as const;
+
+export const sampleRun = (more: Partial<TidyJob> = {}): TidyJob => ({
+  ...working,
+  kind: "tidy",
   report: null,
   ...more,
 });
 
 export const samplePublishRun = (
   report: Partial<PublishReport> = {},
-  more: Partial<PublishRunReply> = {},
-): PublishRunReply => ({
-  ...followed,
-  action: "publish",
-  phase: "finished",
+  more: Partial<PublishJob> = {},
+): PublishJob => ({
+  ...ended,
+  kind: "publish",
   report: {
     path: WALK,
     showroom_path: "S:/2026/2026-10 Walk",
@@ -76,11 +78,10 @@ export const samplePublishRun = (
 
 export const sampleArchiveRun = (
   report: Partial<ArchiveReport> = {},
-  more: Partial<ArchiveRunReply> = {},
-): ArchiveRunReply => ({
-  ...followed,
-  action: "archive",
-  phase: "finished",
+  more: Partial<ArchiveJob> = {},
+): ArchiveJob => ({
+  ...ended,
+  kind: "archive",
   report: {
     path: WALK,
     archive_path: "A:/2026/2026-10 Walk/Camera",

@@ -13,7 +13,8 @@
   import {
     announcement,
     closingQuestion,
-    progressWords,
+    runProgress,
+    stopWords,
   } from "$actions/run-words";
   import type { Acting } from "$actions/acting";
   import { openButton } from "$actions/changing";
@@ -41,17 +42,16 @@
     onCloseMade: () => void;
   } = $props();
 
-  /** Shown for the instant before the run's first state arrives. */
-  const NO_ENDS = {
-    from: { title: "", detail: "" },
-    to: { title: "", detail: "" },
-  };
-
   const run = $derived(session.run);
   const action = $derived(session.action);
   const result = $derived(
     run && action && !session.running ? action.result(run) : undefined,
   );
+  /** The run on the result screen, and its words. */
+  const shown = $derived.by(() => {
+    const job = session.view === "result" ? session.resultRun : null;
+    return job && { job, words: session.actions[job.kind].result(job) };
+  });
   // Worked out once for each change: a preview may hold thousands of clashes.
   const preview = $derived(session.previewed?.preview.words);
 
@@ -62,11 +62,9 @@
     open_archive: "var(--archive)",
   };
   const said = $derived(
-    !run || !action
-      ? made
-      : session.running
-        ? announcement(action.name, run)
-        : (result?.line ?? ""),
+    run && action && session.running
+      ? announcement(action.name, run)
+      : session.notice || (run ? (result?.line ?? "") : made),
   );
 </script>
 
@@ -84,8 +82,9 @@
     <PreviewScreen
       words={preview}
       note={session.previewNote}
-      lock={session.lockReason()}
+      lock={session.starting ? "" : session.lockReason()}
       starting={session.starting}
+      choice={session.choice}
       problem={session.startProblem}
       onStart={(choice) => session.start(choice)}
       onDismiss={() => (session.startProblem = undefined)}
@@ -93,22 +92,21 @@
     />
   {/key}
 {:else if session.view === "run"}
-  <RunScreen
-    title={action && run ? `${action.doing} ${run.name}` : "Starting…"}
-    ends={action && run ? action.ends(run) : NO_ENDS}
-    done={run?.done ?? 0}
-    total={run?.total ?? 0}
-    current={run?.current ?? null}
-    stopping={run?.stopping ?? false}
-    onStop={() => session.stop()}
-    onBack={() => session.leave()}
-  />
-{:else if session.view === "result" && result && run}
-  <ResultScreen words={result} {backLabel} onBack={() => session.leave()}>
-    {#each result.opens as open (open.action)}
+  {#if run && action}
+    <RunScreen
+      title="{action.doing} {run.name}"
+      ends={action.ends(run)}
+      {run}
+      onStop={() => session.stop()}
+      onBack={() => session.leave()}
+    />
+  {/if}
+{:else if shown}
+  <ResultScreen words={shown.words} {backLabel} onBack={() => session.leave()}>
+    {#each shown.words.opens as open (open.action)}
       <div style:--area={AREAS[open.action]}>
         <FolderAction
-          button={openButton(open, run.name)}
+          button={openButton(open, shown.job.name)}
           {acting}
           size="large"
         />
@@ -128,38 +126,45 @@
       <Button variant="outline" onclick={onCheckAgain}>Check again</Button>
     {/snippet}
   </RunBar>
-{:else if session.bar && run && action}
-  {#if session.running}
-    <RunBar
-      kind="running"
-      title="{action.doing} {run.name}"
-      detail={run.stopping
-        ? "Stopping after this file…"
-        : progressWords(run.done, run.total)}
-    >
+{:else if session.bar && run && action && session.running}
+  <RunBar
+    kind="running"
+    title="{action.doing} {run.name}"
+    detail={run.stopping ? stopWords(run).stopping : runProgress(run)}
+  >
+    {#if run.phase !== "checking"}
       <Progress
         done={run.done}
         total={run.total}
         label="{action.doing} {run.name}"
         bar
       />
-      {#snippet buttons()}
-        <Button variant="outline" onclick={() => session.show()}>Show</Button>
-        {#if !run.stopping}
-          <Button variant="outline" onclick={() => session.stop()}>Stop</Button>
-        {/if}
-      {/snippet}
-    </RunBar>
-  {:else if result}
-    <RunBar kind={result.clean ? "done" : "trouble"} title={result.line}>
-      {#snippet buttons()}
-        <Button variant="outline" onclick={() => session.show()}>
-          {result.clean ? "Show report" : "Show"}
-        </Button>
-        <Button variant="ghost" onclick={() => session.dismiss()}>Close</Button>
-      {/snippet}
-    </RunBar>
-  {/if}
+    {/if}
+    {#snippet buttons()}
+      <Button variant="outline" onclick={() => session.show()}>Show</Button>
+      {#if !run.stopping}
+        <Button variant="outline" onclick={() => session.stop()}>Stop</Button>
+      {/if}
+    {/snippet}
+  </RunBar>
+{:else if session.notice && session.view !== "run" && session.view !== "result"}
+  <RunBar
+    kind={session.noticeIsTrouble ? "trouble" : "stopped"}
+    title={session.notice}
+  >
+    {#snippet buttons()}
+      <Button variant="ghost" onclick={() => (session.notice = "")}>Close</Button>
+    {/snippet}
+  </RunBar>
+{:else if session.bar && result}
+  <RunBar kind={result.clean ? "done" : "trouble"} title={result.line}>
+    {#snippet buttons()}
+      <Button variant="outline" onclick={() => session.show()}>
+        {result.clean ? "Show report" : "Show"}
+      </Button>
+      <Button variant="ghost" onclick={() => session.dismiss()}>Close</Button>
+    {/snippet}
+  </RunBar>
 {:else if made && session.view === "home"}
   <RunBar kind="done" title={made}>
     {#snippet buttons()}

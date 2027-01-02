@@ -27,7 +27,6 @@ from photo_darkroom_manager.server.api import create_api, describe_api
 from photo_darkroom_manager.server.closing import Closing
 from photo_darkroom_manager.server.current_core import CurrentCore
 from photo_darkroom_manager.server.folder_chooser import FolderChooser
-from photo_darkroom_manager.server.followed_run import FollowedRun
 
 __all__ = ["BUILT_PAGE", "RunningServer", "describe_api", "start_server"]
 
@@ -101,10 +100,9 @@ def start_server(
     """
     access = Access()
     jobs = open_jobs()
-    run = FollowedRun(jobs)
-    closing = Closing(run)
+    closing = Closing(jobs)
     folders = FolderChooser()
-    api = create_api(CurrentCore(setup, jobs), run, closing, access, page, folders)
+    api = create_api(CurrentCore(setup, jobs), closing, access, page, folders)
     # Bound here, so the port is known and nothing can take it in between.
     listening = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     listening.bind((HOST, 0))

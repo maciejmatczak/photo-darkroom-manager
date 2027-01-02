@@ -2,7 +2,7 @@
 // module of the page that knows what archiving is.
 
 import * as server from "$server/api";
-import type { ArchivePreview, ArchiveRunReply } from "$server/types";
+import type { ArchiveJob, ArchivePreview } from "$server/types";
 
 import { listed } from "$tree/folders";
 
@@ -119,7 +119,7 @@ export function previewWords(
 
 /** What an archive run did, in the report's numbers; none is worked out here. */
 export function resultWords(
-  run: ArchiveRunReply,
+  run: ArchiveJob,
   staying: string[] = [],
 ): ResultWords {
   const report = run.report;
@@ -207,21 +207,20 @@ export const archiving = (staysBehind: StaysBehind): ChangingAction => ({
   name: "Archive",
   doing: "Archiving",
   async preview(path, folderName): Promise<Previewed> {
-    const preview = await server.previewArchive(path);
+    const preview = await server.preview<"archive">({ kind: "archive", path });
     return {
       path: preview.path,
       words: previewWords(preview, folderName, staysBehind(preview.path)),
-      start: (choice) =>
-        server.startArchive({
-          path: preview.path,
-          fingerprint: preview.fingerprint,
-          choice: choice === "skip" ? "skip" : "stop",
-        }),
+      start: (choice) => ({
+        change: { kind: "archive", path: preview.path },
+        fingerprint: preview.fingerprint,
+        on_clash: choice === "skip" ? "skip" : "stop",
+      }),
     };
   },
   ends: (run) => ({
     from: { title: run.name, detail: run.path },
     to: { title: "Archive", detail: "its place in the archive" },
   }),
-  result: (run) => resultWords(run as ArchiveRunReply, staysBehind(run.path)),
+  result: (run) => resultWords(run as ArchiveJob, staysBehind(run.path)),
 });

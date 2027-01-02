@@ -2,11 +2,7 @@
 // module of the page that knows what tidying is.
 
 import * as server from "$server/api";
-import type {
-  TidyClash,
-  TidyPreview,
-  TidyRunReply,
-} from "$server/types";
+import type { TidyClash, TidyJob, TidyPreview } from "$server/types";
 
 import {
   below,
@@ -88,7 +84,7 @@ export function previewWords(preview: TidyPreview, name: string): PreviewWords {
 }
 
 /** What a tidy run did, in the report's numbers; none is worked out here. */
-export function resultWords(run: TidyRunReply): ResultWords {
+export function resultWords(run: TidyJob): ResultWords {
   const report = run.report;
   const opens: Open[] = [
     { action: "open", path: run.path, label: "Open folder" },
@@ -154,19 +150,18 @@ export const tidy: ChangingAction = {
   name: "Tidy",
   doing: "Tidying",
   async preview(path, folderName): Promise<Previewed> {
-    const preview = await server.previewTidy(path);
+    const preview = await server.preview<"tidy">({ kind: "tidy", path });
     return {
       path: preview.path,
       words: previewWords(preview, folderName),
-      start: (choice) =>
-        server.startTidy({
-          path: preview.path,
-          fingerprint: preview.fingerprint,
-          choice: choice === "skip" ? "skip" : "stop",
-        }),
+      start: (choice) => ({
+        change: { kind: "tidy", path: preview.path },
+        fingerprint: preview.fingerprint,
+        on_clash: choice === "skip" ? "skip" : "stop",
+      }),
     };
   },
   ends: (run) => ends(run.path),
   // The session hands each action its own runs.
-  result: (run) => resultWords(run as TidyRunReply),
+  result: (run) => resultWords(run as TidyJob),
 };

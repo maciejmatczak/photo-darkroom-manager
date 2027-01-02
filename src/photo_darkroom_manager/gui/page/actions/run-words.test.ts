@@ -5,13 +5,18 @@ import {
   closingQuestion,
   otherRunWords,
   progressWords,
+  runProgress,
   sinceWords,
+  stopWords,
 } from "./run-words";
-import type { RunReply } from "./changing";
+import type { Run } from "./changing";
 import { sampleRun } from "./sample-run";
 
-const run = (done: number, total: number, more: Partial<Omit<RunReply, "action" | "report">> = {}) =>
-  sampleRun({ done, total, ...more });
+const run = (
+  done: number,
+  total: number,
+  more: Partial<Omit<Run, "kind" | "report">> = {},
+) => sampleRun({ done, total, ...more });
 
 test("progress names both numbers, and says when none is known yet", () => {
   expect(progressWords(157, 2000)).toBe("157 of 2,000 files");
@@ -29,6 +34,15 @@ test("a screen reader hears a sentence per quarter, not per file", () => {
   expect(announcement("Tidy", run(3, 8, { stopping: true }))).toBe(
     "Stopping after this file",
   );
+});
+
+test("a run that checks the files has no count, and stops at once", () => {
+  const checking = run(0, 0, { phase: "checking" });
+
+  expect(runProgress(checking)).toBe("Checking the files…");
+  expect(announcement("Tidy", checking)).toBe("Tidy: checking the files");
+  expect(stopWords(checking).stop).toBe("Stop");
+  expect(stopWords(run(1, 3)).stop).toBe("Stop after this file");
 });
 
 test("closing asks with how far the run is", () => {

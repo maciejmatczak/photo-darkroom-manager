@@ -5,13 +5,21 @@
  */
 export type Action = "open" | "new_batch" | "rename" | "add_device" | "tidy" | "cull" | "edit" | "publish" | "archive";
 /**
+ * How far a job is; the order is the order it goes through.
+ */
+export type Phase = "checking" | "working" | "ended";
+/**
+ * How a job ended. A report's ``Outcome`` is one of the first three.
+ */
+export type JobOutcome = "done" | "stopped" | "failed" | "refused";
+/**
  * How a run that moves files ended.
  */
 export type Outcome = "done" | "stopped" | "failed";
-/**
- * The user's answer to clashes when nothing may be replaced.
- */
-export type StopOrSkip = "stop" | "skip";
+export type ChangeRequest =
+  TidyChange | PublishChange | ArchiveChange | RenameChange | NewBatchChange | AddDevicesChange;
+export type EventMessage = JobEvent | DarkroomEvent | SettingsEvent | ClosingEvent;
+export type JobReply = TidyJob | PublishJob | ArchiveJob | RenameJob | NewBatchJob | AddDevicesJob;
 /**
  * What a folder is in the darkroom's layout; ``darkroom`` recognises it.
  */
@@ -19,17 +27,57 @@ export type FolderKind =
   "darkroom" | "year" | "batch" | "device" | "project" | "publish" | "bucket" | "subfolder" | "unrecognised";
 export type MediaKind = "photo" | "video";
 /**
- * The user's answer to clashes when replacing is allowed (publish).
+ * The user's answer to clashes; which a change allows, the change says.
  */
-export type StopSkipOrReplace = "stop" | "skip" | "replace";
+export type OnClash = "stop" | "skip" | "replace";
+export type PreviewReply =
+  | TidyPreviewReply
+  | PublishPreviewReply
+  | ArchivePreviewReply
+  | RenamePreviewReply
+  | NewBatchPreviewReply
+  | AddDevicesPreviewReply;
 
-export interface AddDevicesRequest {
+export interface AddDevicesChange {
+  kind: "add_devices";
   path: string;
   devices: string[];
 }
-export interface AddDevicesRunRequest {
+export interface AddDevicesJob {
+  id: string;
+  phase: Phase;
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  outcome: JobOutcome | null;
+  error: ErrorReply | null;
+  kind: "add_devices";
   path: string;
+  name: string;
+  report: NewBatchReportData | null;
+}
+export interface ErrorReply {
+  kind: string;
+  message: string;
+  part: "device" | "date" | "title" | null;
+}
+export interface NewBatchReportData {
+  path: string;
+  new_batch: boolean;
+  added: string[];
+}
+export interface AddDevicesPreviewReply {
+  kind: "add_devices";
+  preview: NewBatchPreviewData;
+}
+export interface NewBatchPreviewData {
+  path: string;
+  new_batch: boolean;
   devices: string[];
+  adds: string[];
+  new_devices: string[];
+  joins_settings: string[];
   fingerprint: string;
 }
 export interface AppFailedReply {
@@ -42,27 +90,27 @@ export interface ArchiveBlocker {
   archive_file: string;
   holds_back: number;
 }
+export interface ArchiveChange {
+  kind: "archive";
+  path: string;
+}
 export interface ArchiveClash {
   file: string;
   taken_by: string;
 }
-export interface ArchivePreview {
+export interface ArchiveJob {
+  id: string;
+  phase: Phase;
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  outcome: JobOutcome | null;
+  error: ErrorReply | null;
+  kind: "archive";
   path: string;
-  devices: string[];
-  project_folders: string[];
-  archive_path: string;
-  files: number;
-  already_there: number;
-  clashes: ArchiveClash[];
-  blockers: ArchiveBlocker[];
-  left_alone: LeftAlone[];
-  from_publish: number;
-  fingerprint: string;
-  needs_confirmation: boolean;
-}
-export interface LeftAlone {
-  file: string;
-  reason: string;
+  name: string;
+  report: ArchiveReport | null;
 }
 export interface ArchiveReport {
   path: string;
@@ -81,23 +129,27 @@ export interface Failure {
   file: string;
   reason: string;
 }
-export interface ArchiveRunReply {
-  id: string;
-  path: string;
-  name: string;
-  phase: "running" | "finished" | "failed";
-  done: number;
-  total: number;
-  current: string | null;
-  stopping: boolean;
-  error: string | null;
-  action: "archive";
-  report: ArchiveReport | null;
+export interface LeftAlone {
+  file: string;
+  reason: string;
 }
-export interface ArchiveStartRequest {
+export interface ArchivePreview {
   path: string;
+  devices: string[];
+  project_folders: string[];
+  archive_path: string;
+  files: number;
+  already_there: number;
+  clashes: ArchiveClash[];
+  blockers: ArchiveBlocker[];
+  left_alone: LeftAlone[];
+  from_publish: number;
   fingerprint: string;
-  choice: StopOrSkip;
+  needs_confirmation: boolean;
+}
+export interface ArchivePreviewReply {
+  kind: "archive";
+  preview: ArchivePreview;
 }
 export interface AreaFolder {
   there: boolean | null;
@@ -117,6 +169,26 @@ export interface DeviceWhereabouts {
   path: string;
   archive_folder: AreaFolder;
 }
+export interface TidyChange {
+  kind: "tidy";
+  path: string;
+}
+export interface PublishChange {
+  kind: "publish";
+  path: string;
+}
+export interface RenameChange {
+  kind: "rename";
+  path: string;
+  date: string | null;
+  title: string | null;
+}
+export interface NewBatchChange {
+  kind: "new_batch";
+  devices: string[];
+  date: string;
+  title: string;
+}
 export interface ChooseFolderRequest {
   text: string;
 }
@@ -130,12 +202,115 @@ export interface ClashFileRequest {
 export interface CloseRequest {
   answer: "keep" | "stop";
 }
+export interface ClosingEvent {
+  changed: "closing";
+  closing: "no" | "asking" | "stopping";
+}
+export interface ClosingReply {
+  closing: "no" | "asking" | "stopping";
+}
 export interface Counts {
   photos: number;
   videos: number;
   sidecars: number;
   other: number;
   files: number;
+}
+export interface DarkroomEvent {
+  changed: "darkroom";
+}
+export interface JobEvent {
+  changed: "job";
+  job: JobReply;
+}
+export interface TidyJob {
+  id: string;
+  phase: Phase;
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  outcome: JobOutcome | null;
+  error: ErrorReply | null;
+  kind: "tidy";
+  path: string;
+  name: string;
+  report: TidyReport | null;
+}
+export interface TidyReport {
+  path: string;
+  photos_moved: number;
+  videos_moved: number;
+  files_moved: number;
+  failed: Failure[];
+  skipped: number;
+  not_reached: number;
+  outcome: Outcome;
+  left_alone: LeftAlone[];
+  log: string | null;
+  changed: string[];
+}
+export interface PublishJob {
+  id: string;
+  phase: Phase;
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  outcome: JobOutcome | null;
+  error: ErrorReply | null;
+  kind: "publish";
+  path: string;
+  name: string;
+  report: PublishReport | null;
+}
+export interface PublishReport {
+  path: string;
+  showroom_path: string;
+  published: number;
+  replaced: number;
+  failed: Failure[];
+  skipped: number;
+  not_reached: number;
+  outcome: Outcome;
+  left_alone: LeftAlone[];
+  log: string | null;
+  changed: string[];
+}
+export interface RenameJob {
+  id: string;
+  phase: Phase;
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  outcome: JobOutcome | null;
+  error: ErrorReply | null;
+  kind: "rename";
+  path: string;
+  name: string;
+  report: RenameReportData | null;
+}
+export interface RenameReportData {
+  path: string;
+  new_path: string;
+}
+export interface NewBatchJob {
+  id: string;
+  phase: Phase;
+  done: number;
+  total: number;
+  current: string | null;
+  stopping: boolean;
+  outcome: JobOutcome | null;
+  error: ErrorReply | null;
+  kind: "new_batch";
+  path: string | null;
+  name: string | null;
+  report: NewBatchReportData | null;
+}
+export interface SettingsEvent {
+  changed: "settings";
 }
 export interface FolderReply {
   path: string;
@@ -185,30 +360,49 @@ export interface SettingTexts {
   transfer: string;
   devices: string;
 }
-export interface NewBatchCreateRequest {
-  devices: string[];
-  date: string;
-  title: string;
-  fingerprint: string;
-}
 export interface NewBatchPreviewReply {
+  kind: "new_batch";
+  preview: NewBatchPreviewData;
+}
+export interface TidyPreviewReply {
+  kind: "tidy";
+  preview: TidyPreview;
+}
+export interface TidyPreview {
   path: string;
-  new_batch: boolean;
-  devices: string[];
-  adds: string[];
-  new_devices: string[];
-  joins_settings: string[];
+  photos: number;
+  videos: number;
+  files: number;
+  clashes: TidyClash[];
+  left_alone: LeftAlone[];
   fingerprint: string;
+  needs_confirmation: boolean;
 }
-export interface NewBatchReply {
+export interface TidyClash {
+  kind: MediaKind;
+  files: string[];
+  taken: TakenTarget[];
+}
+export interface TakenTarget {
+  file: string;
+  target: string;
+  taken_by: string;
+  reason: string;
+}
+export interface PublishPreviewReply {
+  kind: "publish";
+  preview: PublishPreview;
+}
+export interface PublishPreview {
   path: string;
-  new_batch: boolean;
-  added: string[];
-}
-export interface NewBatchRequest {
   devices: string[];
-  date: string;
-  title: string;
+  showroom_path: string;
+  new: number;
+  already_there: number;
+  clashes: PublishClash[];
+  left_alone: LeftAlone[];
+  fingerprint: string;
+  needs_confirmation: boolean;
 }
 export interface PublishClash {
   file: string;
@@ -222,54 +416,11 @@ export interface SizeAndDate {
   size: number;
   modified: string;
 }
-export interface PublishPreview {
-  path: string;
-  devices: string[];
-  showroom_path: string;
-  new: number;
-  already_there: number;
-  clashes: PublishClash[];
-  left_alone: LeftAlone[];
-  fingerprint: string;
-  needs_confirmation: boolean;
-}
-export interface PublishReport {
-  path: string;
-  showroom_path: string;
-  published: number;
-  replaced: number;
-  failed: Failure[];
-  skipped: number;
-  not_reached: number;
-  outcome: Outcome;
-  left_alone: LeftAlone[];
-  log: string | null;
-  changed: string[];
-}
-export interface PublishRunReply {
-  id: string;
-  path: string;
-  name: string;
-  phase: "running" | "finished" | "failed";
-  done: number;
-  total: number;
-  current: string | null;
-  stopping: boolean;
-  error: string | null;
-  action: "publish";
-  report: PublishReport | null;
-}
-export interface PublishStartRequest {
-  path: string;
-  fingerprint: string;
-  choice: StopSkipOrReplace;
-}
-export interface RefusalReply {
-  kind: string;
-  message: string;
-  part: "device" | "date" | "title" | null;
-}
 export interface RenamePreviewReply {
+  kind: "rename";
+  preview: RenamePreviewData;
+}
+export interface RenamePreviewData {
   path: string;
   new_path: string;
   devices: string[];
@@ -278,57 +429,9 @@ export interface RenamePreviewReply {
   unchanged: boolean;
   fingerprint: string;
 }
-export interface RenameReply {
-  path: string;
-  new_path: string;
-}
-export interface RenameRequest {
-  path: string;
-  date: string | null;
-  title: string | null;
-}
-export interface RenameRunRequest {
-  path: string;
-  date: string | null;
-  title: string | null;
-  fingerprint: string;
-}
 export interface RunGoingOnReply {
   action: string;
   since: string;
-}
-export interface RunRequest {
-  id: string;
-}
-export interface RunState {
-  run: TidyRunReply | PublishRunReply | ArchiveRunReply | null;
-  closing: "no" | "asking" | "stopping";
-}
-export interface TidyRunReply {
-  id: string;
-  path: string;
-  name: string;
-  phase: "running" | "finished" | "failed";
-  done: number;
-  total: number;
-  current: string | null;
-  stopping: boolean;
-  error: string | null;
-  action: "tidy";
-  report: TidyReport | null;
-}
-export interface TidyReport {
-  path: string;
-  photos_moved: number;
-  videos_moved: number;
-  files_moved: number;
-  failed: Failure[];
-  skipped: number;
-  not_reached: number;
-  outcome: Outcome;
-  left_alone: LeftAlone[];
-  log: string | null;
-  changed: string[];
 }
 export interface SaveSettingsReply {
   saved: boolean;
@@ -366,29 +469,8 @@ export interface SetupState {
     [k: string]: string;
   };
 }
-export interface TakenTarget {
-  file: string;
-  target: string;
-  taken_by: string;
-  reason: string;
-}
-export interface TidyClash {
-  kind: MediaKind;
-  files: string[];
-  taken: TakenTarget[];
-}
-export interface TidyPreview {
-  path: string;
-  photos: number;
-  videos: number;
-  files: number;
-  clashes: TidyClash[];
-  left_alone: LeftAlone[];
+export interface StartJobRequest {
+  change: ChangeRequest;
   fingerprint: string;
-  needs_confirmation: boolean;
-}
-export interface TidyStartRequest {
-  path: string;
-  fingerprint: string;
-  choice: StopOrSkip;
+  on_clash: OnClash;
 }

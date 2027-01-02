@@ -3,50 +3,48 @@
 import type {
   AppFailedReply,
   AreaLook,
-  ArchivePreview,
-  ArchiveStartRequest,
   BatchWhereabouts,
+  ChangeRequest,
   ChooseFolderRequest,
   ChosenFolderReply,
   ClashFileRequest,
+  ClosingEvent,
+  ClosingReply,
   CloseRequest,
+  ErrorReply,
+  EventMessage,
   FolderReply,
   FolderRequest,
   FolderWithActions,
-  LookRequest,
-  AddDevicesRequest,
-  AddDevicesRunRequest,
+  JobReply,
   KnownDevices,
-  NewBatchCreateRequest,
-  NewBatchPreviewReply,
-  NewBatchReply,
-  NewBatchRequest,
-  PublishPreview,
-  PublishStartRequest,
-  RefusalReply,
-  RenamePreviewReply,
-  RenameReply,
-  RenameRequest,
-  RenameRunRequest,
+  LookRequest,
+  PreviewReply,
   RunGoingOnReply,
-  RunRequest,
-  RunState,
   SaveSettingsReply,
   SettingsFormReply,
   SettingTexts,
   SetupState,
+  StartJobRequest,
   TextsChecked,
-  TidyPreview,
-  TidyStartRequest,
 } from "./types";
+
+/** What changes the darkroom is asked for by its kind. */
+export type Kind = ChangeRequest["kind"];
+export type ChangeOf<K extends Kind> = Extract<ChangeRequest, { kind: K }>;
+export type JobOf<K extends Kind> = Extract<JobReply, { kind: K }>;
+export type PreviewOf<K extends Kind> = Extract<
+  PreviewReply,
+  { kind: K }
+>["preview"];
 
 /** The core said no, and changed nothing; the message says why. */
 export class Refused extends Error {
   readonly kind: string;
   /** Which part of a batch's name is wrong, when that is why. */
-  readonly part: RefusalReply["part"];
+  readonly part: ErrorReply["part"];
 
-  constructor(reply: RefusalReply) {
+  constructor(reply: ErrorReply) {
     super(reply.message);
     this.kind = reply.kind;
     this.part = reply.part;
@@ -63,12 +61,18 @@ export class ProgramFailed extends Error {
   }
 }
 
-async function ask<Reply>(address: string, init?: RequestInit): Promise<Reply> {
+/** *maybe*: a 404 is the answer `null`. */
+async function ask<Reply>(
+  address: string,
+  init?: RequestInit,
+  maybe = false,
+): Promise<Reply> {
   const response = await fetch(address, init).catch(() => {
     throw new Error("The app did not answer.");
   });
+  if (response.status === 404 && maybe) return null as Reply;
   if (response.status === 409) {
-    throw new Refused((await response.json()) as RefusalReply);
+    throw new Refused((await response.json()) as ErrorReply);
   }
   if (response.status === 502) {
     throw new ProgramFailed((await response.json()) as AppFailedReply);
@@ -135,36 +139,22 @@ export const openArchiveFolder = onFolder("/api/open-archive-folder");
 export const readRunGoingOn = () =>
   ask<RunGoingOnReply | null>("/api/run-going-on");
 
-export const previewTidy = (path: string) =>
-  send<TidyPreview>("/api/tidy/preview", { path } satisfies FolderRequest);
-export const startTidy = (request: TidyStartRequest) =>
-  send<RunState>("/api/tidy/start", request);
+/** What the change would do; nothing changes. */
+export const preview = async <K extends Kind>(change: ChangeOf<K>) =>
+  (await send<PreviewReply>("/api/previews", change)).preview as PreviewOf<K>;
 
-export const previewPublish = (path: string) =>
-  send<PublishPreview>("/api/publish/preview", { path } satisfies FolderRequest);
-export const startPublish = (request: PublishStartRequest) =>
-  send<RunState>("/api/publish/start", request);
+export const startJob = (request: StartJobRequest) =>
+  send<JobReply>("/api/jobs", request);
+/** The job under way, else the last; `null` before any. */
+export const readCurrentJob = () => ask<JobReply | null>("/api/jobs/current");
+/** `null`: the server does not remember it. */
+export const readJob = (id: string) =>
+  ask<JobReply | null>(`/api/jobs/${id}`, undefined, true);
+export const stopJob = (id: string) =>
+  send<JobReply>(`/api/jobs/${id}/stop`, {});
 
-export const previewArchive = (path: string) =>
-  send<ArchivePreview>("/api/archive/preview", { path } satisfies FolderRequest);
-export const startArchive = (request: ArchiveStartRequest) =>
-  send<RunState>("/api/archive/start", request);
-
-export const previewNewBatch = (request: NewBatchRequest) =>
-  send<NewBatchPreviewReply>("/api/new-batch/preview", request);
-export const createBatch = (request: NewBatchCreateRequest) =>
-  send<NewBatchReply>("/api/new-batch/create", request);
 export const readKnownDevices = () =>
   ask<KnownDevices>("/api/new-batch/devices");
-export const previewAddDevices = (request: AddDevicesRequest) =>
-  send<NewBatchPreviewReply>("/api/add-devices/preview", request);
-export const addDevices = (request: AddDevicesRunRequest) =>
-  send<NewBatchReply>("/api/add-devices/run", request);
-
-export const previewRename = (request: RenameRequest) =>
-  send<RenamePreviewReply>("/api/rename/preview", request);
-export const runRename = (request: RenameRunRequest) =>
-  send<RenameReply>("/api/rename/run", request);
 
 /** Opens one side of a publish clash: the file *name* of the batch at *path*. */
 const onClashFile = (address: string) => (path: string, name: string) =>
@@ -173,19 +163,33 @@ const onClashFile = (address: string) => (path: string, name: string) =>
 export const openPublishFile = onClashFile("/api/open-publish-file");
 export const openAlbumFile = onClashFile("/api/open-album-file");
 
-export const stopRun = (id: string) =>
-  send<RunState>("/api/run/stop", { id } satisfies RunRequest);
-export const dismissRun = (id: string) =>
-  send<RunState>("/api/run/dismiss", { id } satisfies RunRequest);
 export const answerClosing = (answer: CloseRequest["answer"]) =>
-  send<RunState>("/api/close", { answer } satisfies CloseRequest);
+  send<ClosingReply>("/api/close", { answer } satisfies CloseRequest);
 
-/**
- * Calls *receive* with the run's state now and at every change, reconnecting
- * by itself. Returns what ends it.
- */
-export function followRun(receive: (state: RunState) => void): () => void {
-  const events = new EventSource("/api/run/events");
-  events.onmessage = (event) => receive(JSON.parse(event.data) as RunState);
+export interface EventHandlers {
+  job(job: JobReply): void;
+  /** The tree the server keeps has changed. */
+  darkroom(): void;
+  settings(): void;
+  closing(state: ClosingEvent["closing"]): void;
+  /** The stream is open; *again*: it was lost before, so news was missed. */
+  connected(again: boolean): void;
+}
+
+/** Calls *handlers* with the news, reconnecting by itself. Returns what ends it. */
+export function followEvents(handlers: EventHandlers): () => void {
+  const events = new EventSource("/api/events");
+  let lost = false;
+  events.onopen = () => {
+    handlers.connected(lost);
+    lost = false;
+  };
+  events.onerror = () => (lost = true);
+  events.onmessage = (event) => {
+    const message = JSON.parse(event.data) as EventMessage;
+    if (message.changed === "job") handlers.job(message.job);
+    else if (message.changed === "closing") handlers.closing(message.closing);
+    else handlers[message.changed]();
+  };
   return () => events.close();
 }

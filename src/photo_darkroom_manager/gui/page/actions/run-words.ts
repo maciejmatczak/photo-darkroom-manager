@@ -3,7 +3,7 @@
 
 import type { RunGoingOnReply } from "$server/types";
 
-import type { RunReply } from "./changing";
+import type { Run } from "./changing";
 
 const NUMBER = new Intl.NumberFormat("en");
 
@@ -17,14 +17,29 @@ export const progressWords = (done: number, total: number) =>
     ? `${NUMBER.format(done)} of ${files(total)}`
     : "Looking at the files…";
 
+/** How far a run is: a count, once it no longer checks the files. */
+export const runProgress = (run: Run) =>
+  run.phase === "checking"
+    ? "Checking the files…"
+    : progressWords(run.done, run.total);
+
+/** While it checks there is no file to finish first. */
+export const stopWords = (run: Run) =>
+  run.phase === "checking"
+    ? { stop: "Stop", stopping: "Stopping…" }
+    : { stop: "Stop after this file", stopping: "Stopping after this file…" };
+
 const STEP_PERCENT = 25;
 
 /**
  * What a screen reader is told about a running run: a new sentence only at
  * each quarter and when stopping, so that thousands of files say little.
  */
-export function announcement(name: string, run: RunReply): string {
-  if (run.stopping) return "Stopping after this file";
+export function announcement(name: string, run: Run): string {
+  if (run.stopping) {
+    return run.phase === "checking" ? "Stopping" : "Stopping after this file";
+  }
+  if (run.phase === "checking") return `${name}: checking the files`;
   if (!run.total) return `${name} started`;
   const percent = Math.floor((run.done * 100) / run.total);
   const quarter = percent - (percent % STEP_PERCENT);
@@ -33,7 +48,7 @@ export function announcement(name: string, run: RunReply): string {
     : `${name} started, ${files(run.total)}`;
 }
 
-export const closingQuestion = (name: string, run: RunReply) =>
+export const closingQuestion = (name: string, run: Run) =>
   run.total
     ? `${name} is at ${NUMBER.format(run.done)} of ${NUMBER.format(run.total)}. ` +
       "Stop after this file and close?"

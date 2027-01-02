@@ -12,7 +12,16 @@ import pytest
 
 from photo_darkroom_manager.core.adapters import builtin_transfer
 
-from .test_runs_api import ended, run_of
+from .asking import (
+    archive,
+    current,
+    ended,
+    preview,
+    previewed,
+    publish,
+    start,
+    start_job,
+)
 
 CAMERA = "2026/2026-10 Walk/Camera"
 ALBUM = Path("2026/2026-10 Walk")
@@ -49,16 +58,7 @@ def clash(camera, roots) -> Path:
     return write(roots.showroom / ALBUM / "a.jpg", "the older a")
 
 
-def preview(client, action, path=CAMERA):
-    return client.post(f"/api/{action}/preview", {"path": path})
-
-
-def start(client, action, choice, path=CAMERA):
-    shown = preview(client, action, path).json()
-    return client.post(
-        f"/api/{action}/start",
-        {"path": path, "fingerprint": shown["fingerprint"], "choice": choice},
-    )
+CHANGES = {"publish": publish, "archive": archive}
 
 
 def kept_equals_fresh(client) -> bool:
@@ -67,7 +67,7 @@ def kept_equals_fresh(client) -> bool:
 
 
 def test_a_publish_preview_holds_both_sides_of_a_clash(client, clash, roots):
-    shown = preview(client, "publish").json()
+    shown = previewed(client, publish(CAMERA))
 
     assert shown["new"] == 1
     assert shown["showroom_path"] == str(roots.showroom / ALBUM)
@@ -85,11 +85,11 @@ def test_a_publish_run(client, clash, roots, choice, published, replaced, skippe
     client.get("/api/darkroom")
     before = contents(roots)
 
-    assert start(client, "publish", choice).status == 200
-    run = ended(client)
+    assert start(client, publish(CAMERA), choice).status == 200
+    job = ended(client)
 
-    assert (run["action"], run["phase"]) == ("publish", "finished")
-    report = run["report"]
+    assert (job["kind"], job["outcome"]) == ("publish", "done")
+    report = job["report"]
     assert (report["published"], report["replaced"], report["skipped"]) == (
         published,
         replaced,
@@ -102,46 +102,40 @@ def test_a_publish_run(client, clash, roots, choice, published, replaced, skippe
     assert kept_equals_fresh(client)
 
 
-def test_stopping_on_a_clash_is_refused_at_start(client, clash, roots):
-    shown = preview(client, "publish").json()
+def test_stopping_on_a_clash_refuses_the_job(client, clash, roots):
     before = contents(roots)
 
-    answer = client.post(
-        "/api/publish/start",
-        {"path": CAMERA, "fingerprint": shown["fingerprint"], "choice": "stop"},
-    )
+    assert start(client, publish(CAMERA), "stop").status == 200
+    job = ended(client)
 
-    assert (answer.status, answer.json()["kind"]) == (409, "StoppedOnClashes")
-    assert run_of(client) is None
+    assert (job["outcome"], job["report"]) == ("refused", None)
+    assert job["error"]["kind"] == "StoppedOnClashes"
     assert contents(roots) == before
 
 
-def test_a_clash_that_changed_is_refused_at_start(client, clash, roots):
-    shown = preview(client, "publish").json()
+def test_a_clash_that_changed_refuses_the_job(client, clash, roots):
+    shown = previewed(client, publish(CAMERA))
     written = clash.stat().st_mtime_ns
     clash.write_text("an edited a", encoding="utf-8")
     os.utime(clash, ns=(written, written + 10**9))
 
-    answer = client.post(
-        "/api/publish/start",
-        {"path": CAMERA, "fingerprint": shown["fingerprint"], "choice": "replace"},
-    )
+    start_job(client, publish(CAMERA), shown["fingerprint"], "replace")
+    job = ended(client)
 
-    assert (answer.status, answer.json()["kind"]) == (409, "PlanChanged")
-    assert run_of(client) is None
+    assert (job["outcome"], job["error"]["kind"]) == ("refused", "PlanChanged")
     assert clash.read_text(encoding="utf-8") == "an edited a"
 
 
 def test_an_archive_run_of_a_whole_device_folder(client, camera, roots):
     client.get("/api/darkroom")
-    shown = preview(client, "archive").json()
+    shown = previewed(client, archive(CAMERA))
     assert (shown["files"], shown["from_publish"]) == (3, 2)
     before = contents(roots)
 
-    start(client, "archive", "stop")
-    run = ended(client)
+    start(client, archive(CAMERA))
+    job = ended(client)
 
-    assert (run["action"], run["report"]["archived"]) == ("archive", 3)
+    assert (job["kind"], job["report"]["archived"]) == ("archive", 3)
     assert not camera.exists()
     assert contents(roots) == before
     assert kept_equals_fresh(client)
@@ -151,13 +145,13 @@ def test_an_archive_run_of_a_whole_device_folder(client, camera, roots):
 def test_an_archive_run_with_a_clash_and_a_blocker(client, camera, roots):
     write(roots.archive / KEPT / "PUBLISH" / "a.jpg", "another a")
     write(roots.archive / KEPT / "PHOTOS", "in the way")
-    shown = preview(client, "archive").json()
+    shown = previewed(client, archive(CAMERA))
     assert [b["holds_back"] for b in shown["blockers"]] == [1]
     assert len(shown["clashes"]) == 1
     client.get("/api/darkroom")
     before = contents(roots)
 
-    start(client, "archive", "skip")
+    start(client, archive(CAMERA), "skip")
     report = ended(client)["report"]
 
     assert (report["archived"], report["skipped"]) == (1, 2)
@@ -171,7 +165,7 @@ def test_a_folder_of_a_batch_archived_alone(client, camera, roots):
     client.get("/api/darkroom")
     before = contents(roots)
 
-    start(client, "archive", "stop", f"{CAMERA}/PHOTOS")
+    start(client, archive(f"{CAMERA}/PHOTOS"))
     report = ended(client)["report"]
 
     assert report["archived"] == 1
@@ -185,18 +179,17 @@ def test_a_folder_of_a_batch_archived_alone(client, camera, roots):
 @pytest.mark.parametrize("action", ["publish", "archive"])
 def test_an_area_that_is_not_there(client, camera, roots, action):
     area = roots.showroom if action == "publish" else roots.archive
-    shown = preview(client, action).json()
+    change = CHANGES[action](CAMERA)
+    shown = previewed(client, change)
     shutil.rmtree(area)
 
-    for answer in (
-        preview(client, action),
-        client.post(
-            f"/api/{action}/start",
-            {"path": CAMERA, "fingerprint": shown["fingerprint"], "choice": "stop"},
-        ),
-    ):
-        assert (answer.status, answer.json()["kind"]) == (409, "AreaUnreachable")
-    assert run_of(client) is None
+    answer = preview(client, change)
+    assert (answer.status, answer.json()["kind"]) == (409, "AreaUnreachable")
+    assert current(client) is None
+
+    start_job(client, change, shown["fingerprint"])
+    job = ended(client)
+    assert (job["outcome"], job["error"]["kind"]) == ("refused", "AreaUnreachable")
 
 
 @pytest.mark.parametrize("action", ["publish", "archive"])
@@ -219,11 +212,11 @@ def test_an_area_that_goes_away_during_a_run(
     client.get("/api/darkroom")
     darkroom_before = sorted(f.read_text() for f in camera.rglob("*") if f.is_file())
 
-    start(client, action, "stop")
-    run = ended(client)
+    start(client, CHANGES[action](CAMERA))
+    job = ended(client)
 
     total = 2 if action == "publish" else 3
-    report = run["report"]
+    report = job["report"]
     assert len(report["failed"]) == total - 1
     left = [f.read_text() for f in camera.rglob("*") if f.is_file()]
     assert len(left) == len(darkroom_before) - 1

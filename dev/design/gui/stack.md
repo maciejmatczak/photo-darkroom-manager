@@ -7,7 +7,7 @@ small local API.
 | --- | --- | --- |
 | Window | pywebview | A real window, using the browser engine already in Windows |
 | API | FastAPI on uvicorn, on this computer only | Checked data types, which also give the TypeScript ones |
-| Progress | Server-sent events | One way, from the server to the page, is all a run needs |
+| News | Server-sent events | One way, from the server to the page, is all that progress and "this changed" need |
 | Page language | TypeScript | Finds mistakes when the API and the page disagree |
 | Page framework | Svelte 5, built with Vite | Close to plain HTML, small, and enough for this many screens |
 | Building blocks | shadcn-svelte, on Bits UI | Its code is copied into the project, so the look is ours to change |

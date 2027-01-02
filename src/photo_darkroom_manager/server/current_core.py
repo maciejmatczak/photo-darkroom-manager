@@ -5,10 +5,9 @@ kept until ``renew``: after settings are saved. Until there is one, the
 settings are read again at each request, so a set up done elsewhere
 (``darkroom config set``) is picked up.
 
-``changing`` is the one gate for whatever must not happen during a save:
-starting a run, creating and renaming a batch, and the save itself. A
-change that takes the core inside it gets the core of the settings that
-hold while it starts.
+``changing`` is the one gate for whatever must not happen during a save: the
+start of a job, and the save itself. A job that takes the core inside it gets
+the core of the settings that hold while it starts.
 
 Every core built gets the same ``jobs``, and calls ``after_change`` after a
 job that changed things.

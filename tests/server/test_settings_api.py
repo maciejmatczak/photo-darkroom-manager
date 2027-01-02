@@ -13,6 +13,8 @@ from photo_darkroom_manager.core.adapters.yaml_settings_store import (
     YamlSettingsStore,
 )
 
+from .asking import ended, previewed, start, start_job, tidy
+
 WALK = "2026/2026-10 Walk/Camera"
 
 
@@ -155,11 +157,7 @@ def held_transfer(monkeypatch):
 
 def test_saving_during_a_run_is_refused(client, texts, walk, held_transfer):
     save(client, texts)
-    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
-    client.post(
-        "/api/tidy/start",
-        {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "stop"},
-    )
+    start(client, tidy(WALK))
 
     answer = save(client, texts | {"cull_command": ""})
 
@@ -187,7 +185,7 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
     """The save is held inside the store while a run is asked to start: the
     start waits for it, and then plans with the new settings."""
     save(client, texts)
-    preview = client.post("/api/tidy/preview", {"path": WALK}).json()
+    fingerprint = previewed(client, tidy(WALK))["fingerprint"]
     inside, release = threading.Event(), threading.Event()
     write = YamlSettingsStore.save
 
@@ -206,10 +204,7 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
 
     def starting():
         second = client_of(server, client.cookie)
-        answers["start"] = second.post(
-            "/api/tidy/start",
-            {"path": WALK, "fingerprint": preview["fingerprint"], "choice": "stop"},
-        )
+        answers["start"] = start_job(second, tidy(WALK), fingerprint)
 
     first = threading.Thread(target=saving)
     first.start()
@@ -224,7 +219,7 @@ def test_a_save_and_a_run_started_together_do_not_both_win(
 
     assert answers["save"].json()["saved"] is True
     # Nothing was tidied in the darkroom that was left.
-    assert answers["start"].status == 409
+    assert ended(client, answers["start"].json()["id"])["outcome"] == "refused"
     assert sorted(p.name for p in walk.iterdir()) == ["a.jpg", "b.jpg"]
 
 

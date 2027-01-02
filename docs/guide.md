@@ -75,10 +75,13 @@ leaves behind, and the run finishes it.
 
 ## During a run
 
-You see each file as it moves. **Stop after this file** ends the run between
-two files, and closing the window asks first. You can leave the screen while it
-runs; other changes wait until it ends. If a file could not be moved, the
-result says which and why, and it stays where it was.
+First the files are checked against the preview. When that takes a moment, the
+screen says so, and **Stop** ends it with nothing changed.
+
+Then you see each file as it moves. **Stop after this file** ends the run
+between two files, and closing the window asks first. You can leave the screen
+while it runs; other changes wait until it ends. If a file could not be moved,
+the result says which and why, and it stays where it was.
 
 ## The showroom or archive is not connected
 

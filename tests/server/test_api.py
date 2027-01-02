@@ -229,3 +229,22 @@ def test_another_origin_cannot_open(client, walk, programs):
 
 def test_whereabouts_needs_the_key(stranger, walk):
     assert stranger.get("/api/whereabouts").status == 401
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        *(f"/api/{name}/preview" for name in ("tidy", "publish", "archive")),
+        *(f"/api/{name}/start" for name in ("tidy", "publish", "archive")),
+        "/api/new-batch/preview",
+        "/api/new-batch/create",
+        "/api/rename/preview",
+        "/api/rename/run",
+        "/api/add-devices/preview",
+        "/api/add-devices/run",
+        "/api/run/stop",
+        "/api/run/dismiss",
+    ],
+)
+def test_a_change_has_no_request_of_its_own(client, walk, address):
+    assert client.post(address, {"path": WALK}).status in (404, 405)

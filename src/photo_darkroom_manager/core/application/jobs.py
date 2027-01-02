@@ -241,6 +241,11 @@ class Jobs:
             followed = self._jobs.get(job_id)
             return followed.job if followed else None
 
+    def remembered(self) -> tuple[Job, ...]:
+        """Every job still remembered, the latest started last."""
+        with self._changed:
+            return tuple(followed.job for followed in self._jobs.values())
+
     def stop(self, job_id: str) -> Job | None:
         """Ask the job *job_id* to stop: before it changes anything, or between
         two files. Nothing happens to an ended one."""

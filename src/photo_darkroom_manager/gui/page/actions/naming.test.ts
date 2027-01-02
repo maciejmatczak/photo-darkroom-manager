@@ -11,6 +11,9 @@ import {
 } from "./new-batch";
 import { answerOf as renameAnswer, fieldsOf } from "./rename";
 
+/** For answers that are only read. */
+const jobs = { carryOut: () => Promise.reject(new Error("not asked for")) };
+
 const preview = {
   path: "2026/2026-11",
   new_batch: true,
@@ -47,9 +50,9 @@ test("the devices asked for are those ticked and the one typed", () => {
 });
 
 test("a new device is said, so that a typing mistake is seen", () => {
-  expect(newAnswer(preview, forNew).note).toBe("This makes a new device, Drone.");
-  expect(newAnswer({ ...preview, new_devices: [] }, forNew).note).toBeNull();
-  expect(newAnswer({ ...preview, joins_settings: ["Drone"] }, forNew).note).toBe(
+  expect(newAnswer(preview, forNew, jobs).note).toBe("This makes a new device, Drone.");
+  expect(newAnswer({ ...preview, new_devices: [] }, forNew, jobs).note).toBeNull();
+  expect(newAnswer({ ...preview, joins_settings: ["Drone"] }, forNew, jobs).note).toBe(
     "Drone is added to your devices.",
   );
 });
@@ -57,7 +60,7 @@ test("a new device is said, so that a typing mistake is seen", () => {
 test("a name that is taken turns into adding devices, and says so first", () => {
   const there = { ...preview, new_batch: false, new_devices: [] };
 
-  expect(newAnswer(there, forNew)).toMatchObject({
+  expect(newAnswer(there, forNew, jobs)).toMatchObject({
     title: "Add devices",
     button: "Add Drone",
     addsTo: "2026/2026-11",
@@ -65,10 +68,10 @@ test("a name that is taken turns into adding devices, and says so first", () => 
     paths: [{ label: "Makes", path: "2026/2026-11/Drone" }],
     idle: null,
   });
-  const both = newAnswer({ ...there, adds: ["Phone", "Drone"] }, forNew);
+  const both = newAnswer({ ...there, adds: ["Phone", "Drone"] }, forNew, jobs);
   expect(both.button).toBe("Add 2 devices");
   expect(both.note).toBe("This batch exists: Phone, Drone are added to it.");
-  expect(newAnswer({ ...there, adds: [] }, forNew)).toMatchObject({
+  expect(newAnswer({ ...there, adds: [] }, forNew, jobs)).toMatchObject({
     note: null,
     button: "Add device",
     idle: "This batch has Drone already. Choose a device to add.",
@@ -77,14 +80,14 @@ test("a name that is taken turns into adding devices, and says so first", () => 
 
 test("a batch chosen from the list needs no note that it exists", () => {
   const there = { ...preview, new_batch: false, new_devices: [] };
-  expect(newAnswer(there, forLake).note).toBeNull();
+  expect(newAnswer(there, forLake, jobs).note).toBeNull();
 });
 
 test("without a batch or a device chosen there is nothing to ask", async () => {
   expect(
-    (await newBatchForm.check({ ...forLake, batch: null, add: ["Phone"] })).idle,
+    (await newBatchForm(jobs).check({ ...forLake, batch: null, add: ["Phone"] })).idle,
   ).toBe("Choose the batch to add a device to.");
-  expect((await newBatchForm.check(forLake)).idle).toBe(
+  expect((await newBatchForm(jobs).check(forLake)).idle).toBe(
     "Choose a device to add.",
   );
 });
@@ -108,7 +111,7 @@ test("rename starts with the name as the core reads it", () => {
 });
 
 test("the name it has is why the button does nothing", () => {
-  expect(renameAnswer(renaming, fieldsOf(renaming)).idle).toBe(
+  expect(renameAnswer(renaming, fieldsOf(renaming), jobs).idle).toBe(
     "This is the name the batch has.",
   );
 });
@@ -117,7 +120,7 @@ test("a rename says where the old name stays", () => {
   const renamed = { ...renaming, new_path: "2026/2026-10 Walk", unchanged: false };
   const fields = { ...fieldsOf(renaming), title: "Walk" };
   const note = (elsewhere: string[]) =>
-    renameAnswer(renamed, fields, elsewhere).note;
+    renameAnswer(renamed, fields, jobs, elsewhere).note;
 
   expect(note([])).toBeNull();
   expect(note(["showroom", "archive"])).toBe(

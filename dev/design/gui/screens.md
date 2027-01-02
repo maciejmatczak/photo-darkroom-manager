@@ -77,7 +77,10 @@ reading the darkroom, so a slow drive holds up nothing.
 1. **Preview.** From where to where, how many files, clashes, and files left
    alone with the reason. The main button names the number: "Publish 8 files".
 2. **Run.** The count, the file being moved, one tile per file (a bar when there
-   are too many), and "Stop after this file".
+   are too many), and "Stop after this file". First the files are checked
+   against the preview. A short check only keeps the preview's button busy; a
+   longer one shows this screen with "Checking the files…", no count, and
+   "Stop".
 3. **End.** When every file moved, back to where you started, with a line at the
    bottom and a button for the report. When a file was skipped, failed or not
    reached, the result opens instead.
@@ -95,6 +98,11 @@ One choice covers all clashes.
   the device it is in.
 - **Archive** also lists what blocks it. It warns above the main button when
   files in `PUBLISH` would go to the archive.
+
+**A run stopped while checking** changed nothing, so there is no result: you
+are back where you were, and a line at the bottom says so.
+
+**A result you closed** stays closed, also when the window loads again.
 
 **During a run** you can leave its screen. A bar at the bottom shows the
 progress everywhere else. Open, cull and edit still work; whatever changes files

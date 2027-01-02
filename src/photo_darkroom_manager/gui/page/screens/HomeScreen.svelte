@@ -6,7 +6,8 @@
   batch stay as they are, hidden, while another screen is shown. Whether
   another program is changing files is asked at reading and when the window
   gets the focus, never in a loop. After settings are saved everything is read
-  again, and with another darkroom nothing of the old one is kept.
+  again, and with another darkroom nothing of the old one is kept. The
+  server's news say what else to read again.
 -->
 <script lang="ts">
   import { RotateCw } from "@lucide/svelte";
@@ -15,6 +16,7 @@
 
   import { createActing, type Failed } from "$actions/acting";
   import { archiving } from "$actions/archive";
+  import { Jobs } from "$actions/jobs.svelte";
   import { NameDialog, type Done } from "$actions/name-dialog.svelte";
   import {
     newBatchForm,
@@ -27,6 +29,7 @@
   import { savedLine } from "$actions/settings-words";
   import { Session } from "$actions/session.svelte";
   import { tidy } from "$actions/tidy";
+  import { treeNews } from "$actions/tree-news";
   import { AppBar } from "$blocks/app-bar";
   import { Button } from "$blocks/button";
   import { Notice } from "$blocks/notice";
@@ -86,14 +89,21 @@
     return [...devices, ...projects];
   });
 
-  const session = new Session({ tidy, publish, archive }, api, {
-    runEnded: (run) => {
-      readTree(api.readKeptDarkroom, () => leaveIfGone(run.path));
-      lookOutside();
-      session.checkOtherRun();
+  const jobs = new Jobs(api);
+  const session = new Session(
+    { tidy, publish, archive },
+    jobs,
+    api,
+    {
+      runEnded: (run) => {
+        readTree(api.readKeptDarkroom, () => leaveIfGone(run.path));
+        lookOutside();
+        session.checkOtherRun();
+      },
+      otherRunEnded: () => read(),
     },
-    otherRunEnded: () => read(),
-  });
+    sessionStorage,
+  );
 
   const nameOf = (path: string) =>
     (darkroom && foldersDownTo(darkroom, path).at(-1)?.title) || path;
@@ -152,7 +162,7 @@
     );
     naming = {
       of: "new batch",
-      model: new NameDialog(newBatchForm, fields, namingEvents),
+      model: new NameDialog(newBatchForm(jobs), fields, namingEvents),
       devices: names,
     };
   }
@@ -171,7 +181,7 @@
     const elsewhere = (["showroom", "archive"] as const).filter((area) =>
       isIn(whereabouts, path, area),
     );
-    const { form, fields } = await loadRename(path, elsewhere);
+    const { form, fields } = await loadRename(path, jobs, elsewhere);
     // Another dialog or another screen was opened meanwhile.
     if (asked !== latestNaming || session.view !== "home") return;
     made = "";
@@ -191,6 +201,7 @@
     closeNaming();
     // One bar: an ended run's makes way.
     session.dismiss();
+    session.notice = "";
     const onItsPage = from !== null && batchPath === from;
     if (from) tree?.moved(from, path);
     await readTree(api.readKeptDarkroom, () => {
@@ -230,7 +241,8 @@
   async function loadSettings(): Promise<boolean> {
     const asked = ++latestSettings;
     const reply = await api.readSettings();
-    if (asked !== latestSettings) return false;
+    // Typed while it was being read: that stays.
+    if (asked !== latestSettings || settings?.changed) return false;
     settings?.close();
     settings = new SettingsForm(
       reply,
@@ -270,6 +282,7 @@
 
   /** Nothing of the old darkroom stays: not a folder open, not a result. */
   function forgetDarkroom() {
+    news.covered();
     latestTree += 1;
     latestLook += 1;
     latestNaming += 1;
@@ -331,6 +344,7 @@
     request: () => Promise<FolderWithActions>,
     then: () => void = () => {},
   ) {
+    news.covered();
     const asked = ++latestTree;
     try {
       const found = await request();
@@ -344,10 +358,22 @@
     }
   }
 
+  const news = treeNews(() => {
+    if (!darkroom) return;
+    readTree(api.readKeptDarkroom);
+    lookOutside();
+  });
+
   let latestRead = 0;
 
-  /** *anew*: after a save, even while an older reading goes on. */
-  async function read(anew = false) {
+  /**
+   * *anew*: after a save or news, even while an older reading goes on.
+   * *tree*: how to read the darkroom; `null`: it is not read.
+   */
+  async function read(
+    anew = false,
+    tree: (() => Promise<FolderWithActions>) | null = api.readDarkroom,
+  ) {
     if (reading && !anew) return;
     const mine = ++latestRead;
     reading = true;
@@ -357,13 +383,14 @@
       if (state.ready) {
         lookOutside();
         session.checkOtherRun();
-        const asked = ++latestTree;
+        if (tree) news.covered();
+        const asked = tree ? ++latestTree : latestTree;
         const [found, named] = await Promise.all([
-          api.readDarkroom(),
+          tree?.(),
           api.readKnownDevices(),
         ]);
         if (mine === latestRead) known = named;
-        if (asked === latestTree) darkroom = found;
+        if (found && asked === latestTree) darkroom = found;
       } else if (darkroom) {
         const reasons = Object.entries(state.problems).map((p) => p.join(": "));
         throw new Error(reasons.join("; ") || "The app is not set up.");
@@ -385,7 +412,33 @@
   }
   read();
 
-  $effect(() => api.followRun((state) => session.receive(state)));
+  /**
+   * The settings changed, or news was missed: read what is shown again. What
+   * is typed at the first set up is not thrown away for it.
+   */
+  function readShown(tree: (() => Promise<FolderWithActions>) | null) {
+    if (setup && !setup.ready && settings?.changed) return;
+    read(true, tree);
+    // An open settings screen with nothing typed shows what is stored now.
+    if (settings && !settings.changed && !settings.saving) {
+      loadSettings().catch((error) => (problem = words(error)));
+    }
+  }
+
+  $effect(() =>
+    api.followEvents({
+      job: (job) => jobs.receive(job),
+      darkroom: news.changed,
+      // A darkroom on show is told of by the news of its own.
+      settings: () => readShown(darkroom ? null : api.readKeptDarkroom),
+      closing: (closing) => session.closingIs(closing),
+      connected: (again) => {
+        session.reconnected();
+        jobs.connected();
+        if (again) readShown(api.readKeptDarkroom);
+      },
+    }),
+  );
 
   const lock = $derived(session.lockReason());
 

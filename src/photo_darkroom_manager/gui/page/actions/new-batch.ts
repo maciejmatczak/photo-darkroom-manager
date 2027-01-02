@@ -4,9 +4,13 @@
 // title that are taken turn the first into the second.
 
 import * as server from "$server/api";
-import type { KnownDevices, NewBatchPreviewReply } from "$server/types";
+import type { KnownDevices, NewBatchPreviewData } from "$server/types";
 
+import type { Jobs } from "./jobs.svelte";
 import type { Answer, Fields, NameForm } from "./name-dialog.svelte";
+
+/** Carries out what was previewed. */
+export type CarryOut = Pick<Jobs, "carryOut">;
 
 export interface NewBatchFields extends Fields {
   /** Add to a batch that is there, *batch*, instead of naming a new one. */
@@ -57,7 +61,7 @@ export function chosen(fields: NewBatchFields): string[] {
 
 /** What must be seen before the button is pressed. */
 function notes(
-  { new_batch, adds, new_devices, joins_settings }: NewBatchPreviewReply,
+  { new_batch, adds, new_devices, joins_settings }: NewBatchPreviewData,
   existing: boolean,
 ) {
   const said = [];
@@ -94,8 +98,9 @@ const nothingYet = (idle: string): Answer => ({
 });
 
 export function answerOf(
-  preview: NewBatchPreviewReply,
+  preview: NewBatchPreviewData,
   fields: NewBatchFields,
+  jobs: CarryOut,
 ): Answer {
   const { adds, devices } = preview;
   return {
@@ -109,16 +114,21 @@ export function answerOf(
       ? null
       : `This batch has ${devices.join(", ")} already. Choose a device to add.`,
     async run() {
-      const agreed = {
-        devices: chosen(fields),
-        fingerprint: preview.fingerprint,
-      };
+      const devices = chosen(fields);
+      const { fingerprint } = preview;
       const { path, new_batch, added } = fields.existing
-        ? await server.addDevices({ path: preview.path, ...agreed })
-        : await server.createBatch({
-            date: fields.date,
-            title: fields.title,
-            ...agreed,
+        ? await jobs.carryOut<"add_devices">({
+            change: { kind: "add_devices", path: preview.path, devices },
+            fingerprint,
+          })
+        : await jobs.carryOut<"new_batch">({
+            change: {
+              kind: "new_batch",
+              devices,
+              date: fields.date,
+              title: fields.title,
+            },
+            fingerprint,
           });
       return {
         path,
@@ -130,7 +140,7 @@ export function answerOf(
   };
 }
 
-export const newBatchForm: NameForm<NewBatchFields> = {
+export const newBatchForm = (jobs: CarryOut): NameForm<NewBatchFields> => ({
   title: "New batch",
   button: "Create batch",
   folderNotChanged:
@@ -140,18 +150,23 @@ export const newBatchForm: NameForm<NewBatchFields> = {
     const devices = chosen(fields);
     if (!fields.existing) {
       const { date, title } = fields;
-      return answerOf(
-        await server.previewNewBatch({ devices, date, title }),
-        fields,
-      );
+      const preview = await server.preview<"new_batch">({
+        kind: "new_batch",
+        devices,
+        date,
+        title,
+      });
+      return answerOf(preview, fields, jobs);
     }
     if (fields.batch === null) {
       return nothingYet("Choose the batch to add a device to.");
     }
     if (!devices.length) return nothingYet("Choose a device to add.");
-    return answerOf(
-      await server.previewAddDevices({ path: fields.batch, devices }),
-      fields,
-    );
+    const preview = await server.preview<"add_devices">({
+      kind: "add_devices",
+      path: fields.batch,
+      devices,
+    });
+    return answerOf(preview, fields, jobs);
   },
-};
+});

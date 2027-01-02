@@ -205,6 +205,33 @@ def test_a_wrong_device_is_explained_at_its_field(
 
 
 @pytest.mark.parametrize("stored", [SET_UP])
+def test_what_another_tab_saves_shows_but_not_over_typed_text(
+    page: Page, camera: Path, server: RunningServer
+) -> None:
+    other = page.context.new_page()
+    errors: list[str] = []
+    other.on("pageerror", lambda error: errors.append(str(error)))
+    other.goto(server.address)
+    open_settings(other)
+    expect(field(other, "Your devices")).to_have_value("")
+
+    open_settings(page)
+    field(page, "Your devices").fill("Camera")
+    save(page)
+    expect(field(other, "Your devices")).to_have_value("Camera")
+
+    field(other, "Edit with").fill("typed")
+    open_settings(page)
+    field(page, "Your devices").fill("Camera, Phone")
+    # The other tab reads what is stored again, and leaves its form alone.
+    with other.expect_response("**/api/setup"):
+        save(page)
+    expect(field(other, "Edit with")).to_have_value("typed")
+    expect(field(other, "Your devices")).to_have_value("Camera")
+    assert not errors
+
+
+@pytest.mark.parametrize("stored", [SET_UP])
 def test_leaving_with_typed_text_asks(page: Page, camera: Path, config: Path) -> None:
     page.get_by_role("button", name="Refresh").click()
     before = config.read_bytes()

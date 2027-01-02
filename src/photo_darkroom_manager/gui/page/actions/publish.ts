@@ -4,8 +4,8 @@
 import * as server from "$server/api";
 import type {
   PublishClash,
+  PublishJob,
   PublishPreview,
-  PublishRunReply,
 } from "$server/types";
 
 import {
@@ -157,7 +157,7 @@ export function previewWords(
 }
 
 /** What a publish run did, in the report's numbers; none is worked out here. */
-export function resultWords(run: PublishRunReply): ResultWords {
+export function resultWords(run: PublishJob): ResultWords {
   const report = run.report;
   const opens: Open[] = [
     { action: "open_album", path: run.path, label: "Open album" },
@@ -228,7 +228,7 @@ export const publishing = (
   name: "Publish",
   doing: "Publishing",
   async preview(path, folderName): Promise<Previewed> {
-    const preview = await server.previewPublish(path);
+    const preview = await server.preview<"publish">({ kind: "publish", path });
     const open: OpenClash = {
       mine: server.openPublishFile,
       album: server.openAlbumFile,
@@ -240,18 +240,16 @@ export const publishing = (
         const others = sharedWith(preview.path);
         return previewWords(preview, folderName, others, open);
       },
-      start: (choice) =>
-        server.startPublish({
-          path: preview.path,
-          fingerprint: preview.fingerprint,
-          choice:
-            choice === "replace" || choice === "skip" ? choice : "stop",
-        }),
+      start: (choice) => ({
+        change: { kind: "publish", path: preview.path },
+        fingerprint: preview.fingerprint,
+        on_clash: choice === "replace" || choice === "skip" ? choice : "stop",
+      }),
     };
   },
   ends: (run) => ({
     from: { title: "PUBLISH", detail: run.path },
     to: { title: "Showroom", detail: "the batch's album" },
   }),
-  result: (run) => resultWords(run as PublishRunReply),
+  result: (run) => resultWords(run as PublishJob),
 });
