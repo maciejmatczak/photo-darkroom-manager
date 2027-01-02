@@ -4,20 +4,6 @@ import type { Counts, FolderWithActions } from "$server/types";
 
 import type { ShownFolder } from "./device-view";
 
-/**
- * The files waiting to be published: those directly in a device's PUBLISH, and
- * for a batch those of all its devices.
- */
-export function filesToPublish(folder: FolderWithActions): number {
-  let files = 0;
-  for (const child of folder.children) {
-    if (child.kind === "device") files += filesToPublish(child);
-    if (child.kind !== "publish" || !child.here) continue;
-    files += child.here.files;
-  }
-  return files;
-}
-
 /** What each of a row's counts is, for its tooltip. */
 export function countWords({ sidecars }: Counts) {
   const along =
@@ -98,7 +84,7 @@ export function darkroomTotals(darkroom: ShownFolder) {
       biggestBatch = Math.max(biggestBatch, photosAndVideos(folder));
     }
     if (folder.kind === "device") {
-      const waiting = filesToPublish(folder);
+      const waiting = folder.to_publish;
       toPublish += waiting;
       if (waiting > 0) devices.publish += 1;
       if (folder.untidy_total > 0) devices.untidy += 1;

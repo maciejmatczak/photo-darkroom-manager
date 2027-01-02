@@ -419,6 +419,9 @@ def test_apply_rename(cli: Cli) -> None:
     )
     result = _ok(cli("--json", *argv))["result"]
     assert result["new_path"] == "2026/2026-10 Hike"
+    dropped = cli("--json", "rename", "id:2026/2026-10 Hike", "--no-title")
+    change = dropped.json()["result"]["change"]
+    assert change == {"date": None, "title": None, "drop_title": True}
     out = cli("rename", "id:2026/2026-10 Hike", "--no-title", "--yes")
     assert out.code == 0, out
     assert (cli.roots.darkroom / "2026/2026-10/Camera").is_dir()
@@ -734,7 +737,27 @@ def test_ctrl_c_stops_the_run_between_files(
     assert result["outcome"] == "cancelled"
     assert result["archived"] == 4
     assert result["not_reached"] == 6
+    assert result["stopped"] == document["error"]["message"] == "you stopped it"
+    assert "outcome" in result
     assert len(list((cli.roots.archive / ARCHIVED).iterdir())) == 4
+
+
+def test_ctrl_c_too_late_to_stop_anything_is_not_a_cancel(
+    cli: Cli, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    camera = cli.folder("a.jpg")
+    real_move = builtin_transfer._move_file
+
+    def interrupted(src: Path, dst: Path, **options: Any) -> None:
+        signal.raise_signal(signal.SIGINT)
+        real_move(src, dst, **options)
+
+    monkeypatch.setattr(builtin_transfer, "_move_file", interrupted)
+    out = cli("--json", "archive", ".", "--yes", cwd=camera)
+
+    assert out.code == 0
+    result = out.json()["result"]
+    assert (result["outcome"], result["stopped"]) == ("ok", None)
 
 
 def test_a_file_that_could_not_be_moved_is_reported(

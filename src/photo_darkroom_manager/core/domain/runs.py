@@ -1,7 +1,8 @@
-"""The vocabulary every changing run shares: choices, failures, refusals,
-and running one at a time.
+"""The vocabulary every changing run shares: choices, outcomes, failures,
+refusals, and running one at a time.
 
-Promises: the values here read and change nothing; ``exclusive`` holds the
+Promises: the values here read and change nothing; ``outcome_of`` alone says
+how a run that moves files ended; ``exclusive`` holds the
 run lock for its block, and a run that finds it taken is refused with
 ``RunInProgress`` before anything changes. ``run_going_on`` only asks the
 lock who holds it, and never gets a run refused.
@@ -13,31 +14,49 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 
 from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.filesystem.run_lock import LockHeld, RunLock
 
 __all__ = [
-    "STOPPED_BY_USER",
-    "STOPPED_ON_CLASHES",
     "Failure",
     "LeftAlone",
+    "Outcome",
     "PlanChanged",
     "RunGoingOn",
     "RunInProgress",
     "StopOrSkip",
     "StopSkipOrReplace",
+    "StoppedOnClashes",
     "exclusive",
+    "outcome_of",
     "run_going_on",
 ]
 
 
-STOPPED_BY_USER = "you stopped it"
-"""Why a run did not reach every file: the watch said stop."""
-STOPPED_ON_CLASHES = "clashes, as chosen"
-"""Why a run moved nothing: it had clashes and the user chose to stop."""
+class Outcome(StrEnum):
+    """How a run that moves files ended."""
+
+    DONE = "done"
+    STOPPED = "stopped"
+    """The user stopped it, and files were not reached."""
+    FAILED = "failed"
+    """Some files could not be moved."""
+
+
+def outcome_of(*, cancelled: bool, not_reached: int, failed: int) -> Outcome:
+    """How a run ended; stopped wins over failed.
+
+    Args:
+        cancelled: The watch said stop.
+        not_reached: Files the run did not get to.
+        failed: Files that could not be moved.
+    """
+    if cancelled and not_reached:
+        return Outcome.STOPPED
+    return Outcome.FAILED if failed else Outcome.DONE
 
 
 class StopOrSkip(Enum):
@@ -99,6 +118,15 @@ class PlanChanged(Refusal):
 
     def __init__(self, path: DarkroomPath) -> None:
         super().__init__(f"the plan for {path} changed since the preview")
+        self.path = path
+
+
+class StoppedOnClashes(Refusal):
+    """The plan holds files that cannot be moved, and the user chose to stop
+    then; nothing changed."""
+
+    def __init__(self, path: DarkroomPath) -> None:
+        super().__init__(f"{path} has clashes, and the choice was to stop")
         self.path = path
 
 

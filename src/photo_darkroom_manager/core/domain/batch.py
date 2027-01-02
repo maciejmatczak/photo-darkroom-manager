@@ -135,17 +135,12 @@ class NameChange:
 
     Args:
         date: The new date, or ``None`` to keep the batch's.
-        title: The new title, or ``None`` to keep the batch's.
-        drop_title: True to remove the title; refused together with one.
+        title: The new title, or ``None`` to keep the batch's; a blank one
+            (empty, or only spaces) removes it.
     """
 
     date: BatchDate | None = None
     title: str | None = None
-    drop_title: bool = False
-
-    def __post_init__(self) -> None:
-        if self.drop_title and self.title is not None:
-            raise ValueError("a title cannot be given and dropped at once")
 
 
 @dataclass(frozen=True)
@@ -216,9 +211,7 @@ class Batch:
         A title that differs from this one only in Unicode form is the same
         title, and keeps the form it has.
         """
-        if change.drop_title:
-            title = None
-        elif change.title is not None:
+        if change.title is not None:
             title = _typed_title(change.title)
             if title == _typed_title(self.title):
                 title = self.title

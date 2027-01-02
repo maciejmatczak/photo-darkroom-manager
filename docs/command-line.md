@@ -37,7 +37,8 @@ it out.
 | `new-batch [DEVICE...] --date D [--title T]` | Create a batch for the devices, or add them to it |
 
 Dates are `YYYY-MM` or `YYYY-MM-DD`. `rename` keeps the current date or
-title when one is not given.
+title when one is not given; `--title ""` drops the title, as `--no-title`
+does.
 
 **What a command works on.** `tidy`, `publish` and `archive` take a device's
 folder, or a batch for every device in it. `tidy` also takes a year, and `tidy`

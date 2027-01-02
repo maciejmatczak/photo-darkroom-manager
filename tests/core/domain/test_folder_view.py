@@ -137,3 +137,31 @@ def test_publish_adds_nothing_to_the_totals_above_it(path: str) -> None:
     assert exports.total == Counts(2, 1, 1, 1, 5)
     assert device.total == batch.total == Counts(1, files=1)
     assert batch.replaced(exports).total == batch.total
+
+
+def _of(
+    path: str, kind: FolderKind, files: int = 0, *children: FolderView
+) -> FolderView:
+    here = None if kind is FolderKind.UNRECOGNISED else Counts(files=files)
+    return FolderView.of(darkroom_path(path), kind, here, children=children)
+
+
+def test_files_waiting_to_be_published_add_up_the_tree() -> None:
+    inside = _of("2026/B/C/PUBLISH/sub", FolderKind.SUBFOLDER, 7)
+    publish = _of("2026/B/C/PUBLISH", FolderKind.PUBLISH, 3, inside)
+    camera = _of("2026/B/C", FolderKind.DEVICE, 5, publish)
+    phone = _of(
+        "2026/B/P",
+        FolderKind.DEVICE,
+        0,
+        _of("2026/B/P/PUBLISH", FolderKind.PUBLISH, 2),
+    )
+    odd = _of("2026/B/PUBLISH", FolderKind.UNRECOGNISED)
+    batch = _of("2026/B", FolderKind.BATCH, 4, camera, phone, odd)
+    year = _of("2026", FolderKind.YEAR, 0, batch)
+
+    assert (inside.to_publish, publish.to_publish, odd.to_publish) == (0, 3, 0)
+    assert (camera.to_publish, phone.to_publish) == (3, 2)
+    assert (batch.to_publish, year.to_publish) == (5, 5)
+    again = year.replaced(_of("2026/B/C/PUBLISH", FolderKind.PUBLISH, 10))
+    assert again.to_publish == 12

@@ -59,6 +59,7 @@ const holding = (
   children,
   total: sum(children),
   untidy_total: children.reduce((n, child) => n + child.untidy_total, 0),
+  to_publish: children.reduce((n, child) => n + child.to_publish, 0),
 });
 
 /**

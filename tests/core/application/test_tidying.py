@@ -9,17 +9,17 @@ from photo_darkroom_manager.core.domain.darkroom import Darkroom, NoSuchFolder
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint
 from photo_darkroom_manager.core.domain.runs import (
-    STOPPED_BY_USER,
-    STOPPED_ON_CLASHES,
     Failure,
+    Outcome,
     PlanChanged,
     RunInProgress,
     StopOrSkip,
+    StoppedOnClashes,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import TAKEN, TidyRecipe
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-from .conftest import Areas, FakeRunLog, FakeTransfer, write
+from .conftest import Areas, FakeRunLog, FakeTransfer, every_file, write
 
 CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
 
@@ -82,7 +82,7 @@ def test_the_run_moves_and_reports(
     assert (camera / "VIDEOS" / "clip.mp4").exists()
     assert (report.photos_moved, report.videos_moved) == (1, 1)
     assert (report.failed, report.skipped, report.not_reached) == ((), 0, 0)
-    assert report.stopped is None
+    assert report.outcome is Outcome.DONE
     assert report.changed == (CAMERA,)
     assert report.log == fake_run_log.folder / "tidy.log"
     assert fake_run_log.started == [("tidy", CAMERA)]
@@ -146,21 +146,21 @@ def test_clashes_are_shown_with_both_sides(tidying: Tidying, camera: Path) -> No
     assert preview.photos == 1
 
 
-def test_stop_on_clashes_moves_nothing_and_opens_no_log(
+def test_stop_on_clashes_is_refused_and_changes_nothing(
     tidying: Tidying,
+    areas: Areas,
     camera: Path,
     watch,
     transfer: FakeTransfer,
     fake_run_log: FakeRunLog,
 ) -> None:
     _with_a_clash(camera)
-    report = _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
+    before = every_file(areas)
+    with pytest.raises(StoppedOnClashes):
+        _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
     assert transfer.runs == []
     assert fake_run_log.started == []
-    assert report.stopped == STOPPED_ON_CLASHES
-    assert report.not_reached == 2
-    assert report.log is None
-    assert (camera / "b.jpg").exists()
+    assert every_file(areas) == before
 
 
 def test_skip_moves_the_rest(
@@ -170,7 +170,8 @@ def test_skip_moves_the_rest(
     report = _agree_and_run(tidying, watch, choice=StopOrSkip.SKIP)
     assert (camera / "PHOTOS" / "b.jpg").exists()
     assert (camera / "a.jpg").read_text(encoding="utf-8") == "loose"
-    assert (report.photos_moved, report.skipped, report.stopped) == (1, 1, None)
+    assert (report.photos_moved, report.skipped) == (1, 1)
+    assert report.outcome is Outcome.DONE
     (skipped,) = fake_run_log.lines.events("step_skipped")
     assert skipped["source"] == str(camera / "a.jpg")
 
@@ -183,6 +184,7 @@ def test_failures_are_named_in_the_darkroom(
     transfer.fail["b.jpg"] = "disk full"
     report = _agree_and_run(tidying, watch)
     assert report.failed == (Failure(CAMERA / "b.jpg", "disk full"),)
+    assert report.outcome is Outcome.FAILED
     assert report.photos_moved == 1
 
 
@@ -193,7 +195,7 @@ def test_a_stopped_run_says_so_and_counts_add_up(
         write(camera / name)
     watch.cancel_after = 1
     report = _agree_and_run(tidying, watch)
-    assert report.stopped == STOPPED_BY_USER
+    assert report.outcome is Outcome.STOPPED
     assert (report.photos_moved, report.not_reached) == (1, 2)
 
 
@@ -303,12 +305,14 @@ def test_a_clashing_photo_is_skipped_whole(
 
 
 def test_stop_on_clashes_reaches_no_file_of_any_photo(
-    tidying: Tidying, camera: Path, watch
+    tidying: Tidying, areas: Areas, camera: Path, watch
 ) -> None:
     _photo_and_its_files(camera)
     write(camera / "PHOTOS" / "a.raf.dop", "older")
-    report = _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
-    assert (report.not_reached, report.files_moved) == (5, 0)
+    before = every_file(areas)
+    with pytest.raises(StoppedOnClashes):
+        _agree_and_run(tidying, watch, choice=StopOrSkip.STOP)
+    assert every_file(areas) == before
 
 
 def test_a_photo_stopped_halfway_is_not_counted_as_moved(
@@ -330,3 +334,15 @@ def test_files_that_go_beside_the_tidied_folder_change_the_one_above(
 
     assert (camera / "VIDEOS" / "clip.mp4").exists()
     assert report.changed == (CAMERA,)
+
+
+def test_a_stopped_run_with_failures_counts_as_stopped(
+    tidying: Tidying, camera: Path, watch, transfer: FakeTransfer
+) -> None:
+    for name in ("a.jpg", "b.jpg", "c.jpg"):
+        write(camera / name)
+    transfer.fail["a.jpg"] = "disk full"
+    watch.cancel_after = 1
+    report = _agree_and_run(tidying, watch)
+    assert report.outcome is Outcome.STOPPED
+    assert len(report.failed) == 1

@@ -4,7 +4,6 @@
 import type { Action } from "$server/types";
 
 import type { ShownFolder } from "./device-view";
-import { filesToPublish } from "./folders";
 import {
   areaButton,
   LOOKING,
@@ -174,7 +173,7 @@ export function rowButtons(
       counting(
         "publish",
         "Publish",
-        filesToPublish(folder),
+        folder.to_publish,
         files,
         "Nothing in PUBLISH",
       ),

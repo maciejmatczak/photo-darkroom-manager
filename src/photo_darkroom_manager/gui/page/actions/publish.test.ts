@@ -95,7 +95,7 @@ test("the result gives the report's numbers", () => {
       published: 1,
       skipped: 2,
       not_reached: 3,
-      stopped: "you stopped it",
+      outcome: "stopped",
       failed: [{ file: `${WALK}/PUBLISH/x.jpg`, reason: "it is open" }],
     }),
   );

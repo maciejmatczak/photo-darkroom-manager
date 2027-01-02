@@ -193,7 +193,7 @@ export function resultWords(run: PublishRunReply): ResultWords {
   }
   if (not_reached) {
     const count = files(not_reached);
-    const why = report.stopped === "you stopped it" ? ", as you stopped it" : "";
+    const why = report.outcome === "stopped" ? ", as you stopped it" : "";
     lines.push(`${count} not reached${why}. Publish again to finish.`);
     short.push(`${count} not reached`);
   }

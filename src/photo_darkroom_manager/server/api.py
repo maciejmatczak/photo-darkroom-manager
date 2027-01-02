@@ -817,10 +817,8 @@ def _changing_a_folder[Report: (NewBatchReport, RenameReport)](
 
 
 def _name_change(request: RenameRequest) -> NameChange:
-    """What was typed, as the core asks for it: a blank title removes it."""
+    """What was typed, as the core asks for it."""
     date = None if request.date is None else BatchDate.parse(request.date)
-    if request.title is not None and not request.title.strip():
-        return NameChange(date, drop_title=True)
     return NameChange(date, request.title)
 
 

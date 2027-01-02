@@ -18,11 +18,12 @@ from photo_darkroom_manager.core.domain.darkroom import (
 )
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.runs import (
-    STOPPED_ON_CLASHES,
     Failure,
+    Outcome,
     PlanChanged,
     RunInProgress,
     StopOrSkip,
+    StoppedOnClashes,
 )
 from photo_darkroom_manager.core.domain.settings import (
     AreasOverlap,
@@ -31,7 +32,7 @@ from photo_darkroom_manager.core.domain.settings import (
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
 from ..conftest import RecordingWatch
-from .conftest import Areas, FakeRunLog, FakeTransfer, write
+from .conftest import Areas, FakeRunLog, FakeTransfer, every_file, write
 
 CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
 
@@ -172,8 +173,9 @@ def test_a_file_where_a_folder_must_go_blocks_what_is_below(
     assert preview.files == 1
 
 
-def test_stop_on_clashes_moves_nothing(
+def test_stop_on_clashes_is_refused_and_changes_nothing(
     archiving: Archiving,
+    areas: Areas,
     camera: Path,
     archived: Path,
     watch,
@@ -182,14 +184,23 @@ def test_stop_on_clashes_moves_nothing(
     write(camera / "a.jpg", "new")
     write(camera / "b.jpg")
     write(archived / "a.jpg", "old")
-    report = _agree_and_run(archiving, watch, StopOrSkip.STOP)
-    assert (report.stopped, report.not_reached, report.archived) == (
-        STOPPED_ON_CLASHES,
-        2,
-        0,
-    )
+    before = every_file(areas)
+    with pytest.raises(StoppedOnClashes):
+        _agree_and_run(archiving, watch, StopOrSkip.STOP)
     assert fake_run_log.started == []
-    assert (camera / "b.jpg").exists()
+    assert every_file(areas) == before
+
+
+def test_stop_with_only_blocked_files_is_refused_too(
+    archiving: Archiving, areas: Areas, camera: Path, archived: Path, watch
+) -> None:
+    write(camera / "PHOTOS" / "a.jpg")
+    write(camera / "b.jpg")
+    write(archived / "PHOTOS", "a file")
+    before = every_file(areas)
+    with pytest.raises(StoppedOnClashes):
+        _agree_and_run(archiving, watch, StopOrSkip.STOP)
+    assert every_file(areas) == before
 
 
 def test_skip_archives_the_rest_and_keeps_the_clashes(
@@ -415,3 +426,29 @@ def test_a_linked_year_is_not_removed(
     _agree_and_run(archiving, watch)
     assert list(elsewhere.iterdir()) == []
     assert (areas.darkroom / "2026").is_dir()
+
+
+@pytest.mark.parametrize(
+    ("fail", "cancel_after", "outcome"),
+    [
+        (False, None, Outcome.DONE),
+        (True, None, Outcome.FAILED),
+        (False, 1, Outcome.STOPPED),
+        (True, 1, Outcome.STOPPED),
+    ],
+)
+def test_the_report_says_how_the_run_ended(
+    archiving: Archiving,
+    camera: Path,
+    watch,
+    transfer: FakeTransfer,
+    fail: bool,
+    cancel_after: int | None,
+    outcome: Outcome,
+) -> None:
+    write(camera / "a.jpg")
+    write(camera / "b.jpg")
+    if fail:
+        transfer.fail["a.jpg"] = "NAS gone"
+    watch.cancel_after = cancel_after
+    assert _agree_and_run(archiving, watch).outcome is outcome

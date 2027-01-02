@@ -17,6 +17,7 @@ from photo_darkroom_manager.core import (
     FolderView,
     NewBatchPreview,
     NewBatchReport,
+    Outcome,
     PublishPreview,
     PublishReport,
     RenamePreview,
@@ -354,9 +355,24 @@ def held_back_text(preview: Preview) -> list[str]:
     return _HELD_BACK_TEXT[type(preview)](preview)
 
 
-def preview_data(action: str, preview: Preview, confirm: Sequence[str] | None) -> Data:
-    """A preview's own fields, with its action and how to run it."""
+def preview_data(
+    action: str,
+    preview: Preview,
+    confirm: Sequence[str] | None,
+    *,
+    no_title: bool = False,
+) -> Data:
+    """A preview's own fields, with its action and how to run it.
+
+    A rename's ``change`` also says as ``drop_title`` whether ``--no-title``
+    asked for it, which the core takes as a blank title.
+    """
     fields: Data = plain(preview)
+    if isinstance(preview, RenamePreview):
+        change: Data = plain(preview.change)
+        if no_title:
+            change["title"] = None
+        fields["change"] = {**change, "drop_title": no_title}
     return {
         "kind": "plan",
         "action": action,
@@ -371,6 +387,12 @@ def preview_data(action: str, preview: Preview, confirm: Sequence[str] | None) -
 # ---------------------------------------------------------------------------
 
 
+def stopped_words(report: object) -> str | None:
+    """Why a run did not reach every file; ``None`` when nobody stopped it."""
+    stopped = getattr(report, "outcome", None) is Outcome.STOPPED
+    return "you stopped it" if stopped else None
+
+
 def _problems(report: Any, skipped: str | None = None) -> list[str]:
     lines: list[str] = []
     failed = getattr(report, "failed", ())
@@ -381,8 +403,8 @@ def _problems(report: Any, skipped: str | None = None) -> list[str]:
         lines.append(f"skipped: {skipped or f'{report.skipped} clash(es)'}")
     if getattr(report, "not_reached", 0):
         lines.append(f"not reached: {report.not_reached} file(s)")
-    if getattr(report, "stopped", None):
-        lines.append(f"stopped: {report.stopped}")
+    if stopped := stopped_words(report):
+        lines.append(f"stopped: {stopped}")
     if getattr(report, "log", None):
         lines.append(f"log: {report.log}")
     return lines
@@ -441,8 +463,13 @@ def report_text(outcome: str, report: Report) -> str:
 
 
 def report_data(action: str, outcome: str, report: Report) -> Data:
-    """A report's own fields, with its action and outcome."""
-    fields: Data = plain(report)
+    """A report's own fields, with its action and outcome; how the core says a
+    run ended is given as why it ``stopped``."""
+    fields: Data = {}
+    for key, value in plain(report).items():
+        if key == "outcome":
+            key, value = "stopped", stopped_words(report)
+        fields[key] = value
     return {"kind": "result", "action": action, "outcome": outcome, **fields}
 
 

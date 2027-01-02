@@ -7,7 +7,6 @@ import {
   batchesOf,
   countWords,
   darkroomTotals,
-  filesToPublish,
   looseWords,
 } from "./folders";
 import { folder, sampleDarkroom } from "./sample-darkroom";
@@ -60,21 +59,6 @@ test("without rename and add device their places are kept", () => {
     "cull",
     "edit",
   ]);
-});
-
-test("publish counts every file in PUBLISH", () => {
-  const device = folder("2026/2026-01/A", "device", {}, [
-    folder("2026/2026-01/A/PUBLISH", "publish", {
-      photos: 1,
-      sidecars: 1,
-      other: 1,
-      files: 4,
-    }),
-  ]);
-
-  expect(filesToPublish(device)).toBe(4);
-  expect(filesToPublish(folder("2026/2026-01", "batch", {}, [device]))).toBe(4);
-  expect(device.total).toMatchObject({ photos: 0, files: 0 });
 });
 
 test("the photos' tooltip names the sidecars that come along", () => {

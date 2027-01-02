@@ -7,6 +7,7 @@ from conftest import link_dir
 
 from photo_darkroom_manager.core.application.starting_batch import (
     NewBatchReport,
+    NoMainDevice,
     StartingBatch,
 )
 from photo_darkroom_manager.core.domain.batch import BatchDate, InvalidName
@@ -269,3 +270,37 @@ def test_devices_are_added_only_to_a_batch_that_is_there(
 ) -> None:
     with pytest.raises(refusal):
         starting.prepare_adding(darkroom_path(path), ["Camera"])
+
+
+def _named(areas: Areas, *names: str) -> StartingBatch:
+    darkroom = Darkroom(areas.darkroom, names)
+    return StartingBatch(darkroom, RunLock(areas.darkroom.parent / "data"))
+
+
+def test_no_device_named_means_the_main_one(areas: Areas) -> None:
+    starting = _named(areas, "Phone", "Camera")
+    preview = starting.prepare(None, DATE, "Walk")
+    assert preview.devices == ("Phone",)
+    report = starting.run(None, DATE, "Walk", preview.fingerprint)
+    assert report.added == ("Phone",)
+    batch = areas.darkroom / "2026" / "2026-10 Walk"
+    assert [p.name for p in batch.iterdir()] == ["Phone"]
+
+
+def test_an_empty_list_of_devices_is_not_the_main_one(areas: Areas) -> None:
+    starting = _named(areas, "Phone")
+    with pytest.raises(InvalidName, match="choose at least one device"):
+        starting.prepare([], DATE)
+    with pytest.raises(InvalidName, match="choose at least one device"):
+        starting.run((), DATE, None, Fingerprint("000000000000"))
+    assert list(areas.darkroom.iterdir()) == []
+
+
+def test_without_a_main_device_none_must_be_named(
+    starting: StartingBatch, areas: Areas, lake: Path
+) -> None:
+    with pytest.raises(NoMainDevice):
+        starting.prepare(None, DATE)
+    with pytest.raises(NoMainDevice):
+        starting.run(None, DATE, None, Fingerprint("000000000000"))
+    assert [p.name for p in (areas.darkroom / "2026").iterdir()] == [lake.name]

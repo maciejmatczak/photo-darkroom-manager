@@ -9,8 +9,8 @@ Promises: ``prepare`` changes nothing, and refuses a path that is not a batch
 or a device folder (``NotABatch``, ``NotADeviceFolder``) or a showroom that is
 not reachable (``AreaUnreachable``). ``run`` holds the run lock, plans again
 under it, and refuses with ``PlanChanged`` before changing anything when the
-plan is not the one agreed; with clashes and ``STOP`` it moves nothing and
-opens no run log. A clash is agreed to with the size and date of both its
+plan is not the one agreed, and with ``StoppedOnClashes`` when it has clashes
+and the choice is ``STOP``. A clash is agreed to with the size and date of both its
 files: a run whose clashing file changed on either side since is refused with
 ``PlanChanged``; one that changes while the run goes on is not replaced, and
 fails (see ``ports/file_transfer.py`` for how far that reaches). Files already
@@ -37,13 +37,14 @@ from photo_darkroom_manager.core.domain.publish_recipe import (
     PublishRecipe,
 )
 from photo_darkroom_manager.core.domain.runs import (
-    STOPPED_BY_USER,
-    STOPPED_ON_CLASHES,
     Failure,
     LeftAlone,
+    Outcome,
     PlanChanged,
+    StoppedOnClashes,
     StopSkipOrReplace,
     exclusive,
+    outcome_of,
 )
 from photo_darkroom_manager.core.domain.settings import (
     require_apart_from_darkroom,
@@ -107,7 +108,7 @@ class PublishReport:
         failed: Files that could not be moved, with why; each stays.
         skipped: Clashes left where they are, as the user chose.
         not_reached: Files the run did not get to.
-        stopped: Why files were not reached; ``None`` when all were.
+        outcome: How the run ended.
         left_alone: The files the preview left alone, again.
         log: This run's record; ``None`` when nothing ran.
         changed: The folders to read again: the folder published.
@@ -120,7 +121,7 @@ class PublishReport:
     failed: tuple[Failure, ...]
     skipped: int
     not_reached: int
-    stopped: str | None
+    outcome: Outcome
     left_alone: tuple[LeftAlone, ...]
     log: Path | None
     changed: tuple[DarkroomPath, ...]
@@ -195,6 +196,7 @@ class Publishing:
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The showroom is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
+            StoppedOnClashes: It has clashes, and *choice* is ``STOP``.
             OSError: The run log cannot be created.
         """
         with exclusive(self.run_lock, ACTION):
@@ -203,7 +205,7 @@ class Publishing:
             if fingerprint(plan) != agreed:
                 raise PlanChanged(path)
             if plan.clashes and choice is StopSkipOrReplace.STOP:
-                return self._report(path, plan, TransferResult(), stopped=True)
+                raise StoppedOnClashes(path)
             moves = list(plan.new + plan.already_there)
             skipped = plan.clashes
             if choice is StopSkipOrReplace.REPLACE:
@@ -261,16 +263,10 @@ class Publishing:
         plan: PublishPlan,
         result: TransferResult,
         *,
-        stopped: bool = False,
         skipped: int = 0,
         log: Path | None = None,
     ) -> PublishReport:
-        if stopped:
-            files = len(plan.new) + len(plan.already_there) + len(plan.clashes)
-            not_reached, why = files, STOPPED_ON_CLASHES
-        else:
-            not_reached = len(result.not_reached)
-            why = STOPPED_BY_USER if result.cancelled else None
+        not_reached = len(result.not_reached)
         id_of = self.darkroom.id_finder()
         return PublishReport(
             path=path,
@@ -282,7 +278,11 @@ class Publishing:
             ),
             skipped=skipped,
             not_reached=not_reached,
-            stopped=why,
+            outcome=outcome_of(
+                cancelled=result.cancelled,
+                not_reached=not_reached,
+                failed=len(result.failed),
+            ),
             left_alone=plan.left_alone,
             log=log,
             changed=(path,),

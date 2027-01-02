@@ -60,6 +60,7 @@ from photo_darkroom_manager.core.application.starting_batch import (
     KnownDevices,
     NewBatchPreview,
     NewBatchReport,
+    NoMainDevice,
 )
 from photo_darkroom_manager.core.application.tidying import (
     TidyPreview,
@@ -124,10 +125,12 @@ from photo_darkroom_manager.core.domain.refusal import (
 from photo_darkroom_manager.core.domain.runs import (
     Failure,
     LeftAlone,
+    Outcome,
     PlanChanged,
     RunGoingOn,
     RunInProgress,
     StopOrSkip,
+    StoppedOnClashes,
     StopSkipOrReplace,
 )
 from photo_darkroom_manager.core.domain.settings import (
@@ -195,12 +198,14 @@ __all__ = [
     "NewBatchPreview",
     "NewBatchReport",
     "NoImageFound",
+    "NoMainDevice",
     "NoSuchFile",
     "NoSuchFolder",
     "NotABatch",
     "NotADeviceFolder",
     "NotConfigured",
     "NotReady",
+    "Outcome",
     "PlanChanged",
     "PublishClash",
     "PublishPreview",
@@ -223,6 +228,7 @@ __all__ = [
     "SetupState",
     "SizeAndDate",
     "StopOrSkip",
+    "StoppedOnClashes",
     "StopSkipOrReplace",
     "TakenTarget",
     "TemplateBroken",

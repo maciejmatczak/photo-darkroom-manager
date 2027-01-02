@@ -53,6 +53,7 @@ Owner: `domain/batch.py`
 | --- | --- |
 | A batch is one event, for all devices: a date and an optional title | Rule |
 | Its name is `YYYY-MM[-DD][ title]`, built and read back in one place | Format |
+| A rename with a blank title removes the title | Policy |
 | A title holds letters of any language, digits, spaces, hyphens and underscores | Policy |
 | A typed title is stored in composed Unicode form, so one title always makes one name | Rule |
 | A device's name must work as a folder's name on every system | Rule |
@@ -69,6 +70,7 @@ Owner: `domain/device_names.py`
 | --- | --- |
 | They are one line of names with commas between them, each there once | Format |
 | The first is the main device | Policy |
+| A new batch with no device named is for the main device (`application/starting_batch.py`) | Policy |
 | A list with a wrong name in it is refused, never partly used | Rule |
 
 Guessing what a wrong list means would turn a device's folder into a project
@@ -132,6 +134,7 @@ Owner: `domain/folder_view.py`
 | --- | --- |
 | What each kind of folder allows (open, tidy, rename, ...) depends on its kind only, never on its state | Rule |
 | How counts add up the tree; `PUBLISH` adds nothing above itself | Rule |
+| The files waiting to be published are those directly in a `PUBLISH`, added up the tree | Rule |
 | An unrecognised folder can only be opened, and has no counts | Policy |
 | A project folder can only be opened and archived. It is one entry, with the counts of all it holds | Policy |
 | Cull and edit are for a device's folder and below, not for a batch: a program opens one folder of photos | Policy |
@@ -149,6 +152,7 @@ These are explained in [changing-files.md](changing-files.md).
 | The plan agreed to is the plan carried out | Rule | `domain/fingerprint.py`, each use case |
 | Which answers to a clash there are | Policy | `domain/runs.py`, chosen by each use case |
 | Changing runs never overlap | Rule | `domain/runs.py` |
+| How a run ended; stopped wins over failed | Policy | `domain/runs.py` |
 | A file is never half-written, lost or silently overwritten | Rule | `ports/file_transfer.py`, kept by every adapter |
 | How a file gets to another drive | Technique | `adapters/builtin_transfer.py` |
 | Every file a run touches is recorded | Rule | `ports/run_log.py`, written by use case and transfer |

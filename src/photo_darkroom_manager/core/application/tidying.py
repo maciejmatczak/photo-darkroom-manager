@@ -7,12 +7,11 @@ chose (stop, or skip them). Tidy never replaces a file.
 
 Promises: ``prepare`` changes nothing. ``run`` holds the run lock, plans
 again under it, and refuses with ``PlanChanged`` before changing anything
-when the plan is not the one agreed; with clashes and ``STOP`` it moves
-nothing and opens no run log. A photo or video is one thing of one or more
+when the plan is not the one agreed, and with ``StoppedOnClashes`` when it has
+clashes and the choice is ``STOP``. A photo or video is one thing of one or more
 files, and previews and reports say which of the two they count. A
 report's files add up: moved, failed and not reached are the preview's
-``files``, and with ``STOP`` on clashes the clashing files are not reached
-too.
+``files``.
 """
 
 from __future__ import annotations
@@ -25,13 +24,14 @@ from photo_darkroom_manager.core.domain.darkroom_path import DarkroomPath
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.runs import (
-    STOPPED_BY_USER,
-    STOPPED_ON_CLASHES,
     Failure,
     LeftAlone,
+    Outcome,
     PlanChanged,
     StopOrSkip,
+    StoppedOnClashes,
     exclusive,
+    outcome_of,
 )
 from photo_darkroom_manager.core.domain.tidy_recipe import (
     TidyClash,
@@ -90,7 +90,7 @@ class TidyReport:
         failed: Files that could not be moved, with why; each stays.
         skipped: Photos and videos left for their clash, as the user chose.
         not_reached: Files the run did not get to.
-        stopped: Why files were not reached; ``None`` when all were.
+        outcome: How the run ended.
         left_alone: What the preview left alone, again.
         log: This run's record; ``None`` when nothing ran.
         changed: The folders to read again: the folder tidied, or the one it
@@ -105,7 +105,7 @@ class TidyReport:
     failed: tuple[Failure, ...]
     skipped: int
     not_reached: int
-    stopped: str | None
+    outcome: Outcome
     left_alone: tuple[LeftAlone, ...]
     log: Path | None
     changed: tuple[DarkroomPath, ...]
@@ -163,6 +163,7 @@ class Tidying:
         Raises:
             RunInProgress: Another changing run is going on.
             PlanChanged: The plan is no longer the one *agreed* to.
+            StoppedOnClashes: It has clashes, and *choice* is ``STOP``.
             OSError: The run log cannot be created.
         """
         with exclusive(self.run_lock, ACTION):
@@ -170,7 +171,7 @@ class Tidying:
             if fingerprint(plan) != agreed:
                 raise PlanChanged(plan.path)
             if plan.clashes and choice is StopOrSkip.STOP:
-                return self._report(plan, TransferResult(), stopped_on_clashes=True)
+                raise StoppedOnClashes(plan.path)
             moves = plan.moves
             if not moves:
                 return self._report(plan, TransferResult(), skipped=len(plan.clashes))
@@ -227,17 +228,10 @@ class Tidying:
         plan: TidyPlan,
         result: TransferResult,
         *,
-        stopped_on_clashes: bool = False,
         skipped: int = 0,
         log: Path | None = None,
     ) -> TidyReport:
-        if stopped_on_clashes:
-            clashing = sum(len(c.files) for c in plan.clashes)
-            not_reached = len(plan.moves) + clashing
-            stopped: str | None = STOPPED_ON_CLASHES
-        else:
-            not_reached = len(result.not_reached)
-            stopped = STOPPED_BY_USER if result.cancelled else None
+        not_reached = len(result.not_reached)
         moved = set(result.moved)
 
         def whole(things: tuple[tuple[Move, ...], ...]) -> int:
@@ -254,7 +248,11 @@ class Tidying:
             ),
             skipped=skipped,
             not_reached=not_reached,
-            stopped=stopped,
+            outcome=outcome_of(
+                cancelled=result.cancelled,
+                not_reached=not_reached,
+                failed=len(result.failed),
+            ),
             left_alone=plan.left_alone,
             log=log,
             changed=(self._changed_by(plan),),

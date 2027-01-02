@@ -62,7 +62,7 @@ test("a run that left something says what and leads to both folders", () => {
     sampleArchiveRun({
       archived: 4,
       not_reached: 2,
-      stopped: "you stopped it",
+      outcome: "stopped",
       kept_folders: [`${WALK}/PHOTOS`],
     }),
   );

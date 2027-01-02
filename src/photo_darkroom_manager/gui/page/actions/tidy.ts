@@ -118,7 +118,7 @@ export function resultWords(run: TidyRunReply): ResultWords {
   }
   if (not_reached) {
     const count = files(not_reached);
-    const why = report.stopped === "you stopped it" ? "you stopped it" : "";
+    const why = report.outcome === "stopped" ? "you stopped it" : "";
     lines.push(
       `${count} not reached${why && `, as ${why}`}. Tidy again to finish.`,
     );

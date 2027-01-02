@@ -6,7 +6,8 @@ Starting a batch, or adding devices to one. Module:
 ## Steps
 
 1. The user gives a date, maybe a title, and one device or more. Or they choose
-   a batch that exists, and the devices to add.
+   a batch that exists, and the devices to add. With no device named, it is the
+   main device; an empty choice of devices is none, and refused.
 2. Build [the batch's name](../knowledge.md#batch) and its place, `YEAR/BATCH`.
 3. Refuse a name that cannot be a folder's, no device at all, a file where a
    folder must go, and a place that a link leads out of the darkroom.

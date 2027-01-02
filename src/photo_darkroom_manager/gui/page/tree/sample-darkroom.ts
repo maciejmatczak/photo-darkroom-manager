@@ -50,8 +50,10 @@ export function folder(
     : null;
   const total = here && { ...here };
   let untidyTotal = untidy;
+  let toPublish = 0;
   for (const child of children) {
     untidyTotal += child.untidy_total;
+    toPublish += child.to_publish;
     // PUBLISH holds exports of photos already counted.
     if (total && child.total && child.kind !== "publish") {
       total.photos += child.total.photos;
@@ -70,6 +72,7 @@ export function folder(
     total,
     untidy_here: untidy,
     untidy_total: untidyTotal,
+    to_publish: kind === "publish" ? files : toPublish,
     children,
     actions: ACTIONS[kind],
   };

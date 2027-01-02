@@ -174,3 +174,22 @@ def test_files_directly_in_a_batch_are_counted_but_not_untidy(
     assert walk.here == Counts(photos=1, files=1)
     assert walk.total is not None and walk.total.photos == 2
     assert walk.untidy_total == 0
+
+
+def test_files_waiting_to_be_published_are_counted_up_the_tree(
+    overview: Overview, tree: Areas
+) -> None:
+    write(tree.darkroom / CAMERA / "PUBLISH" / "sub" / "deeper.jpg")
+    batch = darkroom_path("2026/2026-10 Walk")
+    write(tree.darkroom / batch / "PUBLISH" / "misplaced.jpg")
+    paths = [
+        CAMERA / "PUBLISH",
+        CAMERA,
+        batch,
+        darkroom_path("2026"),
+        darkroom_path(""),
+    ]
+    views = [overview.folder(p) for p in paths]
+    assert [view.to_publish for view in views] == [1] * 5
+    assert overview.folder(batch / "PUBLISH").to_publish == 0
+    assert overview.folder(CAMERA / "PUBLISH" / "sub").to_publish == 0

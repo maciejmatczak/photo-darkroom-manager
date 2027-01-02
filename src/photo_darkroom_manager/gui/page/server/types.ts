@@ -5,6 +5,10 @@
  */
 export type Action = "open" | "new_batch" | "rename" | "add_device" | "tidy" | "cull" | "edit" | "publish" | "archive";
 /**
+ * How a run that moves files ended.
+ */
+export type Outcome = "done" | "stopped" | "failed";
+/**
  * The user's answer to clashes when nothing may be replaced.
  */
 export type StopOrSkip = "stop" | "skip";
@@ -67,7 +71,7 @@ export interface ArchiveReport {
   failed: Failure[];
   skipped: number;
   not_reached: number;
-  stopped: string | null;
+  outcome: Outcome;
   left_alone: LeftAlone[];
   kept_folders: string[];
   log: string | null;
@@ -146,6 +150,7 @@ export interface FolderWithActions {
   total: Counts | null;
   untidy_here: number;
   untidy_total: number;
+  to_publish: number;
   children: FolderWithActions[];
   name: string;
   title: string;
@@ -236,7 +241,7 @@ export interface PublishReport {
   failed: Failure[];
   skipped: number;
   not_reached: number;
-  stopped: string | null;
+  outcome: Outcome;
   left_alone: LeftAlone[];
   log: string | null;
   changed: string[];
@@ -320,7 +325,7 @@ export interface TidyReport {
   failed: Failure[];
   skipped: number;
   not_reached: number;
-  stopped: string | null;
+  outcome: Outcome;
   left_alone: LeftAlone[];
   log: string | null;
   changed: string[];

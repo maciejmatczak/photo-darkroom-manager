@@ -4,7 +4,7 @@
 import type { FolderKind, FolderWithActions } from "$server/types";
 
 import type { ShownFolder } from "./device-view";
-import { filesToPublish, listed, looseWords } from "./folders";
+import { listed, looseWords } from "./folders";
 import { whyUnknown, type Whereabouts } from "./whereabouts";
 
 const files = (count: number) => `${count} ${count === 1 ? "file" : "files"}`;
@@ -63,7 +63,7 @@ export function showroomLine(
   batch: ShownFolder,
   where: Whereabouts,
 ): string {
-  const waiting = filesToPublish(batch);
+  const waiting = batch.to_publish;
   const line = waiting ? `${files(waiting)} in PUBLISH` : "Nothing in PUBLISH";
   const unknown = whyUnknown(
     where,
@@ -85,7 +85,7 @@ export function archiveLine(
   batch: ShownFolder,
   where: Whereabouts,
 ): string {
-  const waiting = filesToPublish(batch);
+  const waiting = batch.to_publish;
   const unpublished = `PUBLISH still holds ${files(waiting)}, not published yet`;
   // That other devices stay is said in any case.
   const line = !waiting

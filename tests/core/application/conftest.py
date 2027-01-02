@@ -133,3 +133,12 @@ def write(path: Path, content: str = "x") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     return path
+
+
+def every_file(areas: Areas) -> dict[Path, bytes | None]:
+    """Every file and folder of all areas, files with their content."""
+    return {
+        path: path.read_bytes() if path.is_file() else None
+        for root in (areas.darkroom, areas.showroom, areas.archive)
+        for path in root.rglob("*")
+    }

@@ -8,12 +8,14 @@ import hashlib
 from collections import Counter
 from pathlib import Path
 
+import pytest
 from conftest import PhotoSetup
 
 from photo_darkroom_manager.core import (
     Core,
     DarkroomPath,
     StopOrSkip,
+    StoppedOnClashes,
     StopSkipOrReplace,
     darkroom_path,
 )
@@ -112,8 +114,8 @@ def test_clashes_when_stopping_leave_disk_unchanged(photo_setup: PhotoSetup) -> 
     before = _snapshot(photo_setup)
     preview = photo_setup.core.archiving.prepare(_path(ARCHIVE_CONFLICT))
     assert preview.clashes
-    report = _run(photo_setup.core, "archiving", ARCHIVE_CONFLICT)
-    assert report.archived == 0
+    with pytest.raises(StoppedOnClashes):
+        _run(photo_setup.core, "archiving", ARCHIVE_CONFLICT)
     assert _snapshot(photo_setup) == before
 
 

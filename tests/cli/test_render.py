@@ -25,6 +25,7 @@ from photo_darkroom_manager.core import (
     NameChange,
     NewBatchPreview,
     NewBatchReport,
+    Outcome,
     PublishPreview,
     PublishReport,
     RenamePreview,
@@ -219,7 +220,7 @@ def test_an_archive_report_in_text_and_json() -> None:
         failed=(Failure(DarkroomPath(CAMERA / "b.jpg"), "locked"),),
         skipped=2,
         not_reached=3,
-        stopped=None,
+        outcome=Outcome.FAILED,
         left_alone=(),
         kept_folders=(),
         log=Path("/logs/x.log"),
@@ -241,8 +242,10 @@ def test_an_archive_report_in_text_and_json() -> None:
 
 
 def test_each_report_speaks_its_own_terms() -> None:
-    tidy = TidyReport(CAMERA, 2, 1, 5, (), 0, 0, None, (), None, ())
-    publish = PublishReport(CAMERA, Path("/show"), 2, 1, (), 0, 0, None, (), None, ())
+    tidy = TidyReport(CAMERA, 2, 1, 5, (), 0, 0, Outcome.DONE, (), None, ())
+    publish = PublishReport(
+        CAMERA, Path("/show"), 2, 1, (), 0, 0, Outcome.DONE, (), None, ()
+    )
     rename = RenameReport(WALK, DarkroomPath(WALK.parent / "x"), ())
     unchanged = RenameReport(WALK, WALK, ())
     created = NewBatchReport(WALK, True, ("Camera",), (), ())
@@ -311,7 +314,7 @@ def test_a_tidy_clash_shows_the_photo_s_files_and_what_is_taken() -> None:
     ],
 )
 def test_a_tidy_report_says_what_was_skipped(skipped: int, line: str) -> None:
-    report = TidyReport(CAMERA, 2, 1, 5, (), skipped, 0, None, (), None, ())
+    report = TidyReport(CAMERA, 2, 1, 5, (), skipped, 0, Outcome.DONE, (), None, ())
     assert line in _render.report_text("ok", report).splitlines()
 
 

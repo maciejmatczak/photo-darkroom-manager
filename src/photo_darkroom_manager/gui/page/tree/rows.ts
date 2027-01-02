@@ -5,7 +5,6 @@
 import type { FolderKind } from "$server/types";
 
 import type { ShownFolder } from "./device-view";
-import { filesToPublish } from "./folders";
 import { isOpen } from "./open-folders";
 
 export type Filter = "untidy" | "publish" | "odd";
@@ -27,7 +26,7 @@ export interface Row {
 
 const MATCHES: Record<Filter, (folder: ShownFolder) => boolean> = {
   untidy: (folder) => folder.kind === "device" && folder.untidy_total > 0,
-  publish: (folder) => folder.kind === "device" && filesToPublish(folder) > 0,
+  publish: (folder) => folder.kind === "device" && folder.to_publish > 0,
   odd: (folder) => folder.kind === "unrecognised",
 };
 

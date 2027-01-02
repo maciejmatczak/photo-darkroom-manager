@@ -107,7 +107,7 @@ test("a stopped run says what was not reached", () => {
     photos_moved: 2,
     files_moved: 2,
     not_reached: 29,
-    stopped: "you stopped it",
+    outcome: "stopped",
   });
 
   expect(words.title).toBe("Stopped: 2 photos tidied");

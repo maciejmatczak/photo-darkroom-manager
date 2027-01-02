@@ -112,3 +112,9 @@ test("the devices to choose from are the known ones, then those found", () => {
     "Phone",
   ]);
 });
+
+test("the waiting files are those of the folders shown", () => {
+  expect(sampleDarkroom.to_publish).toBe(14);
+  expect(deviceView(sampleDarkroom, "Camera").darkroom.to_publish).toBe(9);
+  expect(deviceView(sampleDarkroom, "Phone").darkroom.to_publish).toBe(5);
+});

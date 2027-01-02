@@ -79,7 +79,7 @@ def test_a_publish_preview_holds_both_sides_of_a_clash(client, clash, roots):
 
 @pytest.mark.parametrize(
     ("choice", "published", "replaced", "skipped"),
-    [("skip", 1, 0, 1), ("replace", 1, 1, 0), ("stop", 0, 0, 0)],
+    [("skip", 1, 0, 1), ("replace", 1, 1, 0)],
 )
 def test_a_publish_run(client, clash, roots, choice, published, replaced, skipped):
     client.get("/api/darkroom")
@@ -100,6 +100,20 @@ def test_a_publish_run(client, clash, roots, choice, published, replaced, skippe
         assert clash.read_text(encoding="utf-8") == "export a"
     assert contents(roots) == before
     assert kept_equals_fresh(client)
+
+
+def test_stopping_on_a_clash_is_refused_at_start(client, clash, roots):
+    shown = preview(client, "publish").json()
+    before = contents(roots)
+
+    answer = client.post(
+        "/api/publish/start",
+        {"path": CAMERA, "fingerprint": shown["fingerprint"], "choice": "stop"},
+    )
+
+    assert (answer.status, answer.json()["kind"]) == (409, "StoppedOnClashes")
+    assert run_of(client) is None
+    assert contents(roots) == before
 
 
 def test_a_clash_that_changed_is_refused_at_start(client, clash, roots):

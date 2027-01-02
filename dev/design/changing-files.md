@@ -44,11 +44,17 @@ message says why in words for the user. A **failure** happens during the work:
 it is in the report, with the file and the reason, and the file stays where it
 was. One failed file does not stop the others.
 
+The report of a run that moves files says how it ended, as a value
+(`Outcome`): done, stopped (the user stopped it and files were not reached), or
+failed (some files could not be moved). Stopped wins over failed. Frontends put
+it in their own words.
+
 ## Clashes
 
 A clash is a file whose name is taken at the target by other content. Names are
 compared by the [same-name rule](knowledge.md#facts-about-operating-systems).
-One choice covers all clashes of a run.
+One choice covers all clashes of a run. With Stop, a run that has clashes, or
+for archive blockers, is refused (`StoppedOnClashes`).
 
 | Choice | Tidy | Publish | Archive |
 | --- | --- | --- | --- |

@@ -85,8 +85,11 @@ def test_a_new_year_moves_the_batch_and_creates_the_year(
     )
 
 
-def test_the_title_can_be_dropped(renaming: Renaming, batch: Path) -> None:
-    preview = renaming.prepare(BATCH, NameChange(drop_title=True))
+@pytest.mark.parametrize("title", ["", "   "])
+def test_a_blank_title_removes_the_title(
+    renaming: Renaming, batch: Path, title: str
+) -> None:
+    preview = renaming.prepare(BATCH, NameChange(title=title))
     assert preview.new_path == darkroom_path("2026/2026-10")
 
 

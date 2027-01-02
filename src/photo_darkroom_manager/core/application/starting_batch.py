@@ -1,6 +1,7 @@
 """Starting a batch: making its folder, with a folder for each device.
 
-What the user asked for is a date, maybe a title, and one device or more. The
+What the user asked for is a date, maybe a title, and one device or more; with
+no device named it is their main one. The
 folders that are missing are made: for a batch that is not there yet the batch
 and every device's folder, for one that is there only the new devices'. So
 adding a device to a batch is the same request; a batch that is there can also be
@@ -14,7 +15,8 @@ the client has ``SettingUp`` store it. The user is asked too before a batch
 that exists gets a device: the name may have been taken for a free one.
 
 Promises: ``prepare`` changes nothing; it refuses a name that cannot be
-a batch's or a device's, or no device at all (``InvalidName``), and a file
+a batch's or a device's, or an empty list of devices (``InvalidName``), no
+device named while there is no main one (``NoMainDevice``), and a file
 where a folder must go (``NameTaken``), names compared ignoring case.
 ``run`` holds the run lock, plans again under it, and refuses with
 ``PlanChanged`` before changing anything when the plan is not the one
@@ -39,17 +41,31 @@ from photo_darkroom_manager.core.domain.darkroom import Darkroom, NameTaken
 from photo_darkroom_manager.core.domain.darkroom_path import DARKROOM, DarkroomPath
 from photo_darkroom_manager.core.domain.device_names import DeviceNames
 from photo_darkroom_manager.core.domain.fingerprint import Fingerprint, fingerprint
+from photo_darkroom_manager.core.domain.refusal import Refusal
 from photo_darkroom_manager.core.domain.runs import PlanChanged, exclusive
 from photo_darkroom_manager.core.filesystem import folders
 from photo_darkroom_manager.core.filesystem.names import find_same_name, name_key
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-__all__ = ["KnownDevices", "NewBatchPreview", "NewBatchReport", "StartingBatch"]
+__all__ = [
+    "KnownDevices",
+    "NewBatchPreview",
+    "NewBatchReport",
+    "NoMainDevice",
+    "StartingBatch",
+]
 
 log = structlog.get_logger(__name__)
 
 ACTION = "new_batch"
 """The name of a new batch run, in the run lock."""
+
+
+class NoMainDevice(Refusal):
+    """No device was named, and the user has no main one."""
+
+    def __init__(self) -> None:
+        super().__init__("no device is named, and there is no main device")
 
 
 @dataclass(frozen=True)
@@ -146,20 +162,28 @@ class StartingBatch:
         return KnownDevices(tuple(sorted(found.values(), key=name_key)), None)
 
     def prepare(
-        self, devices: Sequence[str], date: BatchDate, title: str | None = None
+        self,
+        devices: Sequence[str] | None,
+        date: BatchDate,
+        title: str | None = None,
     ) -> NewBatchPreview:
         """What a batch on *date* for *devices* would need made; nothing
-        changes.
+        changes. ``None`` for *devices* means the main device.
 
         Raises:
+            NoMainDevice: *devices* is ``None`` and no main device is named.
             InvalidName: A device or the title cannot be part of a path, a
                 device has the name of a darkroom folder or one that cannot
-                join the settings, or no device is given.
+                join the settings, or *devices* is empty.
             NameTaken: A file is where the year, the batch or a device's
                 folder must go.
             LinkedOutside: A folder on the way is a link leading out of the
                 darkroom.
         """
+        if devices is None:
+            if not self.darkroom.devices:
+                raise NoMainDevice
+            devices = self.darkroom.devices[:1]
         batch = Batch.new(date, title)
         path = self.darkroom.spelled_as_on_disk(self.darkroom.path_for(batch))
         return self._preview(batch, path, devices)
@@ -221,7 +245,7 @@ class StartingBatch:
 
     def run(
         self,
-        devices: Sequence[str],
+        devices: Sequence[str] | None,
         date: BatchDate,
         title: str | None,
         agreed: Fingerprint,
@@ -230,7 +254,8 @@ class StartingBatch:
 
         Raises:
             RunInProgress: Another changing run is going on.
-            InvalidName, NameTaken, LinkedOutside: As ``prepare``.
+            NoMainDevice, InvalidName, NameTaken, LinkedOutside: As
+                ``prepare``.
             PlanChanged: The plan is no longer the one *agreed* to.
             OSError: A folder could not be created.
         """

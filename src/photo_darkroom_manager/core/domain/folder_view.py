@@ -1,18 +1,19 @@
 """The folder view: the darkroom tree as a client shows it, and its sums.
 
 Owns what each kind of folder allows (``FolderKind.allows``), and how
-counts of what folders hold, the untidy too, add up the tree.
+counts of what folders hold, the untidy and those waiting to be published too,
+add up the tree.
 
 Promises: a view is immutable; its ``total`` is always its own counts plus
 its children's totals, and ``untidy_total`` its own ``untidy_here`` plus
-theirs, however the tree was assembled. A batch's own counts are its loose
-files, which have no device; they count in its total and are never untidy.
-A device folder's ``PUBLISH`` holds
-exports of photos already counted, so it adds nothing to the totals above
-it; its own view has its counts. A project folder counts all it
-holds, and nothing in it is untidy. An unrecognised folder has no counts and
-nothing untidy, and adds nothing to its parent. Nothing here reads the
-disk.
+theirs, however the tree was assembled. ``to_publish`` is the files directly in
+a ``PUBLISH`` folder, and for any other folder the sum of its children's.
+A batch's own counts are its loose files, which have no device; they count in
+its total and are never untidy. A device folder's ``PUBLISH`` holds exports of
+photos already counted, so it adds nothing to the totals above it; its own view
+has its counts. A project folder counts all it holds, and nothing in it is
+untidy. An unrecognised folder has no counts and nothing untidy, and adds
+nothing to its parent. Nothing here reads the disk.
 """
 
 from __future__ import annotations
@@ -117,8 +118,8 @@ class Counts:
 class FolderView:
     """One folder of the tree, with everything below it.
 
-    Build one with ``of``, which works out ``total`` and
-    ``untidy_total``; ``replaced`` swaps in a part read again.
+    Build one with ``of``, which works out ``total``, ``untidy_total`` and
+    ``to_publish``; ``replaced`` swaps in a part read again.
 
     Args:
         path: The folder's id in the darkroom.
@@ -130,6 +131,7 @@ class FolderView:
         untidy_here: Photos and videos directly in it that are not where
             they belong.
         untidy_total: Such photos and videos in it and below.
+        to_publish: Files waiting to be published, in it and below.
         children: The folders directly in it, by name; a project folder's are
             not told apart.
     """
@@ -140,6 +142,7 @@ class FolderView:
     total: Counts | None
     untidy_here: int
     untidy_total: int
+    to_publish: int
     children: tuple[FolderView, ...] = ()
 
     @classmethod
@@ -159,7 +162,13 @@ class FolderView:
                 if child.kind is not FolderKind.PUBLISH and child.total is not None:
                     total += child.total
         untidy_total = untidy_here + sum(c.untidy_total for c in children)
-        return cls(path, kind, here, total, untidy_here, untidy_total, children)
+        if kind is FolderKind.PUBLISH and here is not None:
+            to_publish = here.files
+        else:
+            to_publish = sum(c.to_publish for c in children)
+        return cls(
+            path, kind, here, total, untidy_here, untidy_total, to_publish, children
+        )
 
     @property
     def name(self) -> str:

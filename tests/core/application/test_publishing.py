@@ -17,10 +17,11 @@ from photo_darkroom_manager.core.domain.darkroom import (
 from photo_darkroom_manager.core.domain.darkroom_path import darkroom_path
 from photo_darkroom_manager.core.domain.publish_recipe import PublishRecipe
 from photo_darkroom_manager.core.domain.runs import (
-    STOPPED_ON_CLASHES,
     Failure,
+    Outcome,
     PlanChanged,
     RunInProgress,
+    StoppedOnClashes,
     StopSkipOrReplace,
 )
 from photo_darkroom_manager.core.domain.settings import (
@@ -30,7 +31,7 @@ from photo_darkroom_manager.core.domain.settings import (
 from photo_darkroom_manager.core.domain.showroom import Showroom
 from photo_darkroom_manager.core.filesystem.run_lock import RunLock
 
-from .conftest import Areas, FakeRunLog, FakeTransfer, write
+from .conftest import Areas, FakeRunLog, FakeTransfer, every_file, write
 
 CAMERA = darkroom_path("2026/2026-10 Walk/Camera")
 STOP, SKIP, REPLACE = StopSkipOrReplace
@@ -159,18 +160,20 @@ def test_a_clash_holds_both_sides(
     assert preview.new == 1
 
 
-def test_stop_on_clashes_moves_nothing(
+def test_stop_on_clashes_is_refused_and_changes_nothing(
     publishing: Publishing,
+    areas: Areas,
     publish: Path,
     target: Path,
     watch,
     fake_run_log: FakeRunLog,
 ) -> None:
     _with_a_clash(publish, target)
-    report = _agree_and_run(publishing, watch, STOP)
-    assert (report.stopped, report.not_reached) == (STOPPED_ON_CLASHES, 2)
+    before = every_file(areas)
+    with pytest.raises(StoppedOnClashes):
+        _agree_and_run(publishing, watch, STOP)
     assert fake_run_log.started == []
-    assert (publish / "b.jpg").exists()
+    assert every_file(areas) == before
 
 
 def test_skip_leaves_the_clash(
@@ -395,3 +398,29 @@ def test_a_whole_batch_is_published_as_one_run(
     assert (walk / "Phone" / "PUBLISH" / "same.jpg").read_text() == "2"
     assert report.changed == (WALK,)
     assert len(fake_run_log.started) == 1
+
+
+@pytest.mark.parametrize(
+    ("fail", "cancel_after", "outcome"),
+    [
+        (False, None, Outcome.DONE),
+        (True, None, Outcome.FAILED),
+        (False, 1, Outcome.STOPPED),
+        (True, 1, Outcome.STOPPED),
+    ],
+)
+def test_the_report_says_how_the_run_ended(
+    publishing: Publishing,
+    publish: Path,
+    watch,
+    transfer: FakeTransfer,
+    fail: bool,
+    cancel_after: int | None,
+    outcome: Outcome,
+) -> None:
+    write(publish / "a.jpg")
+    write(publish / "b.jpg")
+    if fail:
+        transfer.fail["a.jpg"] = "NAS gone"
+    watch.cancel_after = cancel_after
+    assert _agree_and_run(publishing, watch).outcome is outcome

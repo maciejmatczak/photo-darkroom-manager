@@ -41,8 +41,10 @@ from photo_darkroom_manager.core import (
     Fingerprint,
     NameChange,
     NewBatchReport,
+    NoMainDevice,
     NoSuchFolder,
     NotReady,
+    Outcome,
     PlanChanged,
     Refusal,
     RunInProgress,
@@ -50,6 +52,7 @@ from photo_darkroom_manager.core import (
     SettingsUnreadable,
     SettingUp,
     StopOrSkip,
+    StoppedOnClashes,
     StopSkipOrReplace,
     TransferKind,
     build_core,
@@ -504,7 +507,8 @@ class _Request:
 
     path: DarkroomPath = DARKROOM
     change: NameChange = NameChange()
-    devices: tuple[str, ...] = ()
+    devices: tuple[str, ...] | None = None
+    """``None``: none was named."""
     date: BatchDate | None = None
     title: str | None = None
 
@@ -565,23 +569,11 @@ _PLANNED: dict[str, _Planned] = {
 }
 
 
-def _main_device(ctx: _Context) -> str:
-    main = ctx.core().starting_batch.known_devices().main
-    if main is None:
-        raise CliError(
-            EXIT_USAGE,
-            "usage",
-            "new-batch: name a device, or your devices in the settings",
-            f'{PROG} config set devices "Camera, Phone"',
-        )
-    return main
-
-
 def _request(ctx: _Context) -> _Request:
     args = ctx.args
     if args.command == "new-batch":
         return _Request(
-            devices=tuple(args.devices) or (_main_device(ctx),),
+            devices=tuple(args.devices) or None,
             date=BatchDate.parse(args.date),
             title=args.title,
         )
@@ -589,7 +581,7 @@ def _request(ctx: _Context) -> _Request:
     change = NameChange()
     if args.command == "rename":
         date = BatchDate.parse(args.date) if args.date else None
-        change = NameChange(date, args.title, args.no_title)
+        change = NameChange(date, "" if args.no_title else args.title)
     return _Request(path=path, change=change)
 
 
@@ -666,7 +658,10 @@ def _planned(ctx: _Context) -> Reply:
     preview = spec.prepare(core, request)
     confirm = _confirm_argv(args, preview)
     asks = preview.needs_confirmation
-    data = _render.preview_data(args.command, preview, confirm if asks else None)
+    no_title = getattr(args, "no_title", False)
+    data = _render.preview_data(
+        args.command, preview, confirm if asks else None, no_title=no_title
+    )
     if args.confirm is not None:
         agreed = Fingerprint(args.confirm)
     elif asks and not args.yes:
@@ -682,6 +677,15 @@ def _planned(ctx: _Context) -> Reply:
             report = spec.run(core, request, agreed, choice, watch)
         if isinstance(report, NewBatchReport) and report.joins_settings:
             ctx.setup.add_devices(report.joins_settings)
+    except StoppedOnClashes:
+        assert spec.choices is not None
+        allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
+        return _refused(
+            data,
+            "stopped: clashes, as chosen",
+            f"choose with --on-conflict {allowed}",
+            _render.held_back_text(preview),
+        )
     except PlanChanged:
         return _refused(
             data,
@@ -694,40 +698,26 @@ def _planned(ctx: _Context) -> Reply:
         log.exception("run_failed", command=args.command)
         return Reply(
             EXIT_FAILED,
-            _render.preview_data(args.command, preview, None),
+            _render.preview_data(args.command, preview, None, no_title=no_title),
             "",
             {"kind": "failed", "message": f"{type(error).__name__}: {error}"},
         )
-    return _report_reply(args, spec, preview, data, report, watch)
+    return _report_reply(args.command, report)
 
 
-def _report_reply(
-    args: argparse.Namespace,
-    spec: _Planned,
-    preview: Any,
-    plan_data: _render.Data,
-    report: Any,
-    watch: ConsoleWatch,
-) -> Reply:
-    command = args.command
-    stopped = getattr(report, "stopped", None)
-    if watch.stopped:
+def _report_reply(command: str, report: Any) -> Reply:
+    # A rename or a new batch is one step, done once it reports.
+    ended = getattr(report, "outcome", Outcome.DONE)
+    if ended is Outcome.STOPPED:
         outcome, code = "cancelled", EXIT_CANCELLED
-    elif getattr(report, "failed", ()):
+    elif ended is Outcome.FAILED:
         outcome, code = "failed", EXIT_FAILED
-    elif stopped and spec.choices is not None:
-        allowed = "|".join(c.value for c in spec.choices if c.value != "stop")
-        return _refused(
-            plan_data,
-            f"stopped: {stopped}",
-            f"choose with --on-conflict {allowed}",
-            _render.held_back_text(preview),
-        )
     else:
         outcome, code = "ok", EXIT_OK
     error: dict[str, object] | None = None
     if code != EXIT_OK:
-        error = {"kind": outcome, "message": stopped or "some files failed"}
+        message = _render.stopped_words(report) or "some files failed"
+        error = {"kind": outcome, "message": message}
     return Reply(
         code,
         _render.report_data(command, outcome, report),
@@ -759,6 +749,13 @@ def _as_cli_error(error: Exception) -> CliError | None:
             return _not_ready(f"the settings are not ready: {error}", key)
         case SettingsUnreadable():
             return _not_ready(f"the settings cannot be read: {error}", "file")
+        case NoMainDevice():
+            return CliError(
+                EXIT_USAGE,
+                "usage",
+                "new-batch: name a device, or your devices in the settings",
+                f'{PROG} config set devices "Camera, Phone"',
+            )
         case NoSuchFolder():
             return CliError(
                 EXIT_NOT_FOUND,

@@ -189,7 +189,7 @@ def test_stopping(client, walk, gate):
     report = ended(client)["report"]
     assert report["files_moved"] + report["not_reached"] == 3
     assert report["not_reached"] >= 1
-    assert report["stopped"] == "you stopped it"
+    assert report["outcome"] == "stopped"
 
 
 def test_dismissing(client, walk):

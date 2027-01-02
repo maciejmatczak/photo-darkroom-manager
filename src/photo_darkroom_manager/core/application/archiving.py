@@ -22,9 +22,9 @@ Promises: ``prepare`` changes nothing and creates no folder in the archive; it
 refuses a path that is not a batch or in one (``NotABatch``,
 ``NotADeviceFolder``) or an unreachable archive (``AreaUnreachable``). ``run``
 holds the run lock, plans again under it, and refuses with ``PlanChanged``
-before changing anything when the plan is not the one agreed; with clashes or
-blockers and ``STOP`` it moves nothing and opens no run log. A report's counts
-add up to the preview's files.
+before changing anything when the plan is not the one agreed, and with
+``StoppedOnClashes`` when it has clashes or blockers and the choice is
+``STOP``. A report's counts add up to the preview's files.
 """
 
 from __future__ import annotations
@@ -44,13 +44,14 @@ from photo_darkroom_manager.core.domain.folder_view import FolderKind
 from photo_darkroom_manager.core.domain.move import Move
 from photo_darkroom_manager.core.domain.no_device import without_device
 from photo_darkroom_manager.core.domain.runs import (
-    STOPPED_BY_USER,
-    STOPPED_ON_CLASHES,
     Failure,
     LeftAlone,
+    Outcome,
     PlanChanged,
     StopOrSkip,
+    StoppedOnClashes,
     exclusive,
+    outcome_of,
 )
 from photo_darkroom_manager.core.domain.settings import (
     require_apart_from_darkroom,
@@ -181,7 +182,7 @@ class ArchiveReport:
         failed: Files that could not be moved, with why; each stays.
         skipped: Clashing and blocked files, left where they are.
         not_reached: Files the run did not get to.
-        stopped: Why files were not reached; ``None`` when all were.
+        outcome: How the run ended.
         left_alone: What the preview left alone, again.
         kept_folders: Folders emptied but not removed, held open elsewhere.
         log: This run's record; ``None`` when nothing ran.
@@ -195,7 +196,7 @@ class ArchiveReport:
     failed: tuple[Failure, ...]
     skipped: int
     not_reached: int
-    stopped: str | None
+    outcome: Outcome
     left_alone: tuple[LeftAlone, ...]
     kept_folders: tuple[Path, ...]
     log: Path | None
@@ -271,6 +272,8 @@ class Archiving:
             NoSuchFolder: There is no folder at *path*.
             AreaUnreachable: The archive is not reachable.
             PlanChanged: The plan is no longer the one *agreed* to.
+            StoppedOnClashes: It has clashes or blockers, and *choice* is
+                ``STOP``.
             OSError: The folder cannot be read, or the run log created.
         """
         with exclusive(self.run_lock, ACTION):
@@ -279,7 +282,7 @@ class Archiving:
                 raise PlanChanged(plan.path)
             held_back = bool(plan.clashes or plan.blockers)
             if held_back and choice is StopOrSkip.STOP:
-                return self._report(plan, TransferResult(), stopped=True)
+                raise StoppedOnClashes(plan.path)
             moves = plan.moves + plan.already_there
             if not moves:
                 return self._report(plan, TransferResult())
@@ -401,17 +404,11 @@ class Archiving:
         plan: ArchivePlan,
         result: TransferResult,
         *,
-        stopped: bool = False,
         kept: tuple[Path, ...] = (),
         log: Path | None = None,
     ) -> ArchiveReport:
         held_back = len(plan.clashes) + sum(b.holds_back for b in plan.blockers)
-        if stopped:
-            files = len(plan.moves) + len(plan.already_there) + held_back
-            not_reached, skipped, why = files, 0, STOPPED_ON_CLASHES
-        else:
-            not_reached, skipped = len(result.not_reached), held_back
-            why = STOPPED_BY_USER if result.cancelled else None
+        not_reached = len(result.not_reached)
         id_of = self.darkroom.id_finder()
         return ArchiveReport(
             path=plan.path,
@@ -420,9 +417,13 @@ class Archiving:
             failed=tuple(
                 Failure(id_of(f.move.source), f.reason) for f in result.failed
             ),
-            skipped=skipped,
+            skipped=held_back,
             not_reached=not_reached,
-            stopped=why,
+            outcome=outcome_of(
+                cancelled=result.cancelled,
+                not_reached=not_reached,
+                failed=len(result.failed),
+            ),
             left_alone=plan.left_alone,
             kept_folders=kept,
             log=log,

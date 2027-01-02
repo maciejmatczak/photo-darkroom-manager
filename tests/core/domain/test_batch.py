@@ -104,7 +104,6 @@ def test_a_rename_keeps_what_it_does_not_change() -> None:
     batch = Batch(BatchDate(2026, 10), "Walk")
     assert batch.renamed(NameChange(title="Hike")).name == "2026-10 Hike"
     assert batch.renamed(NameChange(BatchDate(2025, 1, 3))).name == "2025-01-03 Walk"
-    assert batch.renamed(NameChange(drop_title=True)).name == "2026-10"
     assert batch.renamed(NameChange()) == batch
 
 
@@ -133,9 +132,10 @@ def test_a_typed_title_is_composed_and_a_folders_is_kept() -> None:
     assert on_disk.renamed(NameChange(title=composed)) == on_disk
 
 
-def test_a_title_cannot_be_given_and_dropped() -> None:
-    with pytest.raises(ValueError, match="dropped"):
-        NameChange(title="x", drop_title=True)
+@pytest.mark.parametrize("title", ["", " ", "    "])
+def test_a_blank_title_removes_the_title(title: str) -> None:
+    batch = Batch(BatchDate(2026, 10), "Walk")
+    assert batch.renamed(NameChange(title=title)).name == "2026-10"
 
 
 @pytest.mark.parametrize(

@@ -5,8 +5,8 @@ Changing a batch's date or title, for all its devices at once. Module:
 
 ## Steps
 
-1. The user gives a new date, a new title, or asks to drop the title. What is
-   not given stays.
+1. The user gives a new date, a new title, or asks to drop the title, which a
+   blank title does. What is not given stays.
 2. Build the new name, and its place in the year folder of its date.
 3. Refuse a name that is not valid, or that another folder or file has.
 4. Show the old and the new path.
