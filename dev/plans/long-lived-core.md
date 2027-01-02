@@ -1,8 +1,8 @@
 # Plan: one long-lived core
 
-Status: the design is chosen, nothing is built. The work is listed in
-[todo.md](../todo.md). Delete this file once it is built, and move what lasts to
-[design/](../design/README.md).
+Status: the design is chosen; how far it is built is in [Progress](#progress).
+The work is listed in [todo.md](../todo.md). Delete this file once it is built,
+and move what lasts to [design/](../design/README.md).
 
 ## Intent
 
@@ -16,6 +16,24 @@ lives in a daemon that all frontends reach over HTTP.
 There is no session and no second object around it. What it remembers is the
 same for every client. What belongs to one client, such as open folders or a
 result put away, that client remembers.
+
+## Progress
+
+Updated whenever a step is committed. What each step means is in
+[Steps](#steps).
+
+| Step | Status | Commit | Notes |
+| --- | --- | --- | --- |
+| 1. The small ones | In progress | | |
+| 2. Settings storage below the use cases | To do | | |
+| 3. Changes and jobs | To do | | |
+| 4. One `Core` | To do | | |
+| 5. Device filter and crawl | To do | | |
+| 6. Closing question and folder dialog | To do | | |
+| 7. The daemon | To do | | |
+| 8. The command line uses it | To do | | |
+| Full review | To do | | |
+| Pull request, tests on Windows | To do | | |
 
 ## Words
 
@@ -46,8 +64,8 @@ A sketch, not the final signatures:
 ```python
 core.state()                         # a version, ready or not, the job
 core.wait(seen, timeout)             # answers when there is a newer state
-core.tree(path)
-core.refresh()
+core.tree(path, device)              # what is known, for one device or all
+core.refresh(path)                   # read again: one folder, or everything
 core.preview(Tidy(path, on_clash))
 core.start(Tidy(path, on_clash), agreed)  # the job, or a refusal
 core.stop(job_id)
@@ -113,7 +131,7 @@ Found by reading `core/`, `server/`, `cli/_app.py` and the page.
 | 7 | `server/current_run.py` follows the run; `SettingUp` and `RunStatus` both answer whether one goes on | 3 |
 | 8 | A `Core` never notices new settings; `open_setup` makes a second object beside it; `server/current_core.py` and `current_tree.py` remember the rest | 4 |
 | 9 | `server/api.py` reads changed folders again, and keeps a save and a run apart | 3, 4 |
-| 10 | The page builds the view of one device and its totals (`tree/device-view.ts`) | 5 |
+| 10 | The page filters by device and adds up the totals (`tree/device-view.ts`) | 5 |
 | 11 | The server asks the window to close and to show the folder dialog, by calling into it | 6 |
 
 ### Faults found on the way
@@ -135,8 +153,10 @@ The app works after every one.
    both use them.
 4. **One `Core`**, also before the app is set up, holding the settings and the
    tree. An import rule keeps it the only way in.
-5. **The view of one device** from the core, counts that can be unknown, and a
-   crawl in the background, all in memory. The window updates only when
+5. **The device filter** is part of asking the core for the tree: it hides
+   batches without the device, joins each batch with the device's folder, and
+   adds up the totals. Counts can be unknown, shown as a dash with the reason.
+   A crawl runs in the background, all in memory. The window updates only when
    something changed, and never waits for a reading to end.
 6. **The closing question and the folder dialog** move into the window.
 7. **The daemon**, used by the window.
@@ -184,17 +204,51 @@ Nothing else is built for it ahead of time.
 - To try early, on Windows and Linux: starting it without a console, and whether
   programs it opens appear in front.
 
-## To decide
+### Found, started and ended
 
-One at a time, when its step comes. Nothing was measured yet: how long the
-daemon takes to start, and whether a command is faster through a warm one.
+- **One daemon for each app folder, and any number of clients**, windows and
+  commands alike. All see the same darkroom and the same job.
+- **A lock of the system, held while it lives, keeps it the only one.** The
+  system gives it back when the process dies, however it dies, so it cannot stay
+  behind. Two frontends that start at once may both start a daemon: the second
+  one finds the lock taken and ends, and its frontend uses the first.
+- **A file says where it listens and holds the key**, readable by the user
+  alone. A file left by a crash is noticed, as nobody holds the lock, and
+  written again.
+- **A daemon that holds the lock and does not answer** is hanging. The frontend
+  says so and offers to end it and start a new one.
+- It listens on `127.0.0.1`, not on a socket in the file system: the window
+  shows a web page, and that can only reach HTTP.
+- **Another version** than the frontend's: the frontend asks it to finish its
+  job and quit, then starts its own. Updating needs `darkroom quit` first in any
+  case; [install.md](../../docs/install.md) says so, and an installer may do it
+  one day.
+- A window that is gone without asking leaves the job running; the next frontend
+  shows it.
 
-| Step | Question | Recommended |
-| --- | --- | --- |
-| 5 | May the view of one device leave the page? It overturns [change scenario 5](../design/change-scenarios.md) | Yes |
-| 5 | What starts a crawl: a timer, or the system telling of changes? | To be tried; network drives may not tell |
-| 7 | How do frontends find the daemon and get its key, with two starting at once? | Open |
-| 7 | What happens to a daemon older than the frontend? | Open |
+## When the darkroom is read
+
+- All of it when the core starts, and on Refresh.
+- One folder whenever it has to be fresh, as after a job that changed it.
+- No timer and no watching of folders.
+
+## Measured
+
+On the development computer, Linux, with 600 batches and 16,200 files: a full
+read takes 1.1 s, `darkroom status` 0.47 s, a Python with only what a thin
+command needs 0.05 s, and loading and starting the server 1.4 s.
+
+## How it is built
+
+- One branch and one worktree, and one pull request when all of it is done.
+  GitHub tests on Windows only from then on, so what Windows does differently
+  (the lock, starting the daemon, the window) may still need work after it.
+- One coordinator: it writes the brief of each step, reviews and tests the
+  result, tries to break it in the real app, and commits. It stops only for a
+  big decision.
+- The developers are subagents on Sonnet 5.6, at medium or high effort as the
+  step needs, one at a time. Small reviews are by Sonnet 5.6, and one full
+  review at the end by Opus 5.6 at medium effort.
 
 ## Rules this will change
 

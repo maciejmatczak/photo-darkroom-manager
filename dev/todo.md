@@ -40,7 +40,7 @@ plan, when it is done: Git keeps the history.
         line both use them. A rename's preview names its darkroom.
   - [ ] One `Core` with the settings and the tree; the server becomes only its
         HTTP surface.
-  - [ ] The view of one device from the core, and a crawl in the background:
+  - [ ] The device filter from the core, and a crawl in the background:
         only a real change updates the window, and a folder that cannot be read
         is unknown, not empty.
   - [ ] Move the closing question and the folder dialog into the window.
