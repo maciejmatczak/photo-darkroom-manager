@@ -29,8 +29,8 @@ Updated whenever a step is committed. What each step means is in
 | 3. Changes and jobs | Done | `d0a6925`, `3cbea64` | A publish preview had the same fault as a rename's, and is fixed too |
 | 4. One `Core` | Done | `90fde64`, `fa5ade6` | Reading in the background came with it, as the new routes need it |
 | 5. Device filter and crawl | Done | `b43b17c` | A publish could miss files of a folder it could not read, and is now refused |
-| 6. Closing question and folder dialog | In progress | | |
-| 7. The daemon | To do | | |
+| 6. Closing question and folder dialog | Done | `7589d39` | The line on what stays after an archive could go missing, and now comes from the core |
+| 7. The daemon | In progress | | |
 | 8. The command line uses it | To do | | |
 | Full review | To do | | |
 | Pull request | Draft | | [#23](https://github.com/maciejmatczak/photo-darkroom-manager/pull/23), pushed to after each step |
