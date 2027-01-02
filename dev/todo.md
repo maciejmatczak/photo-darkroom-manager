@@ -34,22 +34,27 @@ plan, when it is done: Git keeps the history.
       [long-lived-core.md](plans/long-lived-core.md). In this order:
   - [ ] The small ones: the outcome of a run, the main device, a blank title and
         the files to publish are decided in the core.
-  - [ ] Make `Core` long-lived, with jobs; the server becomes only its HTTP
-        surface. This also fixes a fault: a new batch can be made without its
-        device being stored in the settings.
-  - [ ] Give the view of one device from the core.
-  - [ ] Cache the darkroom tree: the window shows it at once, a worker crawls
-        the folders, and only a real change updates the window.
-  - [ ] Run the core as a daemon: started by the window, and ending by itself
-        some minutes after the last use.
-  - [ ] Let the command line use the daemon too.
+  - [ ] Move settings storage below the use cases. This fixes a fault: a new
+        batch can be made without its device being stored in the settings.
+  - [ ] Jobs in the core, given changes as values; the server and the command
+        line both use them. A rename's preview names its darkroom.
+  - [ ] One `Core` with the settings and the tree; the server becomes only its
+        HTTP surface.
+  - [ ] The view of one device from the core, and a crawl in the background:
+        only a real change updates the window, and a folder that cannot be read
+        is unknown, not empty.
+  - [ ] Move the closing question and the folder dialog into the window.
+  - [ ] Run the core as a daemon: started by the window, ended by
+        `darkroom quit` or some minutes after the last use.
+  - [ ] Let the command line use the daemon.
+- [ ] **A database of what is in the three areas**, after the long-lived core:
+      the window shows it at once, and indexing at each start checks it against
+      the folders. It also holds album names, to offer them again. It needs its
+      own design.
 - [ ] **Archived events in New batch**: when photos arrive after their event
       was archived, offer its name instead of having it typed from memory.
       Typing it again works until then. The archive can be slow or away, so
-      this could use the stored tree above, extended to known batches and
-      filled by scanning the areas. To decide then: whether it is worth having,
-      and when it is scanned again. It must be safe to delete and rebuild: the
-      folders stay the truth.
+      this waits for the database above, which knows the archive's batches.
 
 ## Small improvements
 

@@ -1,122 +1,200 @@
 # Plan: one long-lived core
 
-Status: the direction is chosen, the details are not designed yet. The work is
-listed in [todo.md](../todo.md). Delete this file once it is built, and move
-what lasts to [design/](../design/README.md).
+Status: the design is chosen, nothing is built. The work is listed in
+[todo.md](../todo.md). Delete this file once it is built, and move what lasts to
+[design/](../design/README.md).
 
 ## Intent
 
 There is one object, `Core`. It is opened once, lives as long as its program,
-and is the only way into the system: it does every operation, keeps the
-settings, knows the darkroom, and knows what is running. Every frontend uses it
-in the same way and decides nothing
-([core or frontend](../design/architecture.md#core-or-frontend)). In the end
-the program it lives in is a daemon that all frontends share.
+and is the only way into the system. It always has the settings, the whole tree
+and the current job, and answers from them. Every frontend uses it in the same
+way and decides nothing
+([core or frontend](../design/architecture.md#core-or-frontend)). In the end it
+lives in a daemon that all frontends reach over HTTP.
 
-The core always has the whole tree, the settings and the current job, and
-answers from them. `CurrentCore`, `CurrentRun` and `CurrentTree` in `server/`
-exist only because the core was designed to remember nothing between calls; all
-three go. Until the tree is stored (step 4), the core reads it when it is first
-asked for, so a short command that needs no tree does not wait for one.
-
-There is no session and no second object around it. Nothing it remembers belongs
-to one client: the settings, the darkroom and the jobs are the same for all.
-What does belong to one client, such as open folders or a result put away, that
-client remembers.
+There is no session and no second object around it. What it remembers is the
+same for every client. What belongs to one client, such as open folders or a
+result put away, that client remembers.
 
 ## Words
 
 | Word | Means |
 | --- | --- |
-| Core | The whole system behind one object |
-| Job | One change under way or just ended: its folder, progress, outcome and report |
+| Change | What is asked for, as a value: `Tidy`, `Publish`, `Archive`, `Rename`, `NewBatch`, `AddDevices` |
+| Job | One change under way or just ended |
 | Server | The HTTP surface of the core, and nothing else |
-| Frontend | The window's page or the command line |
-| Daemon | Later: the program that holds the core and the server |
+| Daemon | The program that holds the core and the server |
 
 ## Who owns what
 
-| Part | Owns |
-| --- | --- |
-| `Core` | The one way in; putting the parts together; using new settings as soon as they are saved |
-| Use cases, in `application/` | One activity each: its plan, the agreement, doing it, what it changed |
-| Jobs, in the core | One change at a time, progress, stop, outcome, the last report |
-| Settings, in the core | Reading, checking and storing them, whoever asks: the form, a command, or a new batch |
-| The known darkroom, in the core | The tree as last read, and reading again what a job changed |
-| Ports and adapters | The outside: moving files, the settings file, run logs, other programs, later the database |
-| `server/` | Requests, JSON, events, the access key |
-| `cli/` | Arguments, typed targets, text output, exit codes |
-| `gui/` | The window and its dialogs, screens, words, what is open or searched for |
+| Part | Owns | Must not know |
+| --- | --- | --- |
+| `Core` | The one way in; putting the parts together; which settings hold now | HTTP, who asks |
+| Use cases | What a change means: its plan, and doing exactly that | Threads, turns, the kept tree |
+| Jobs | Taking turns, the agreement, progress, stop, the last result | What a change does |
+| Known darkroom | The tree, crawling, reading again, whether anything changed | Who changed it |
+| Settings | The file and its checks, also before the app is set up | Who uses them |
+| `server/` | Routes, JSON, events, the access key | Any rule |
+| Daemon | Starting, being found, ending when idle | Any rule |
+| `cli/`, `gui/` | Asking and showing | Any rule |
 
-A use case hands its work to the jobs, as it takes the run lock today. So taking
-turns, following, and reading again what changed are written once, behind a
-small interface, and no use case or frontend can forget them.
+## The way in
+
+A sketch, not the final signatures:
+
+```python
+core.state()                         # a version, ready or not, the job
+core.wait(seen, timeout)             # answers when there is a newer state
+core.tree(path)
+core.refresh()
+core.preview(Tidy(path, on_clash))
+core.start(Tidy(path, on_clash), agreed)  # the job, or a refusal
+core.stop(job_id)
+core.settings()
+core.change_settings(edit)
+```
+
+Opening folders and looking up an album or archive folder are given by the
+existing services as they are: wrapping them would add nothing.
+
+- **Changes are values**, so that the core picks the settings that hold *after*
+  the job has its turn. A use case that a frontend holds on to could run with
+  settings that were replaced. It also leaves HTTP two routes for all changes.
+- **A client waits for a newer state** and reads what it needs. There is no list
+  of events to catch up with.
+- **Before the app is set up** it is the same `Core`: everything but the
+  settings and the state refuses.
+
+## How a change runs
+
+1. Take the turn. Another job going on is a refusal at once.
+2. Read the settings file again if it changed, as it may be edited by hand.
+3. Plan again. The job shows as *checking* and can be stopped: on a network
+   drive, files of the same name and size are compared whole.
+4. Compare with what was agreed. A changed plan, or clashes when told to stop,
+   is a refusal, and the last result stays.
+5. Do it, as *working*, in the background. `start` has answered.
+6. Read again what changed; everything after an unexpected error, or when the
+   devices changed, as that can change what other folders are.
+7. Give the turn back, then show the job as *ended*, with its outcome as a
+   value. In this order, or a client that reacts at once would be refused.
+
+The use case gives one thing for steps 3 to 5, its preview together with the
+function that does exactly that plan:
+
+```python
+@dataclass(frozen=True)
+class Planned[P, R]:
+    preview: P                    # carries the fingerprint
+    do: Callable[[RunWatch], R]
+```
+
+So comparing the fingerprint is written once, and a use case is tested without
+threads. Jobs does not know the tree: the core gives it what to do after a
+change.
+
+A new batch stores its new devices first and makes the folders after, in one
+turn. A crash in between leaves a spare name, not a device's folder that shows
+as a project folder.
 
 ## What is in the wrong place today
 
 Found by reading `core/`, `server/`, `cli/_app.py` and the page.
 
-| # | Today | Then |
+| # | Today | Step |
 | --- | --- | --- |
-| 1 | `build_core` makes a `Core` for one set of settings, which never notices a save; `open_setup` makes a second object beside it | One `Core`, also before the app is set up; what depends on the settings is replaced inside it |
-| 2 | `server/current_core.py`, `current_run.py` and `current_tree.py` remember the core, the run and the tree | Inside the core; the server keeps no state about the darkroom |
-| 3 | `server/api.py` reads changed folders again, and keeps a save and a run apart | Inside the core |
-| 4 | The server and the command line each store the devices of a new batch in the settings, after the batch is made and under a second lock | Starting a batch does it, by the same operation as editing the settings, in the same job |
-| 5 | Both `SettingUp` and `RunStatus` answer whether something runs | The jobs answer |
-| 6 | How a run ended is worked out by the command line, the server and the page, which compares the text "you stopped it" in three files | The report says the outcome as a value |
-| 7 | The command line picks the main device; the server decides what a blank title means | Starting a batch, and `NameChange` |
-| 8 | The page counts the files waiting to be published (`tree/folders.ts`) | `FolderView` |
-| 9 | The page builds the view of one device and adds up its totals (`tree/device-view.ts`) | `Overview` |
+| 1 | How a run ended is worked out by the command line, the server and the page, which compares the text "you stopped it" in three files | 1 |
+| 2 | Clashes when told to stop give a report of nothing moved, which the command line turns into a refusal | 1 |
+| 3 | The command line picks the main device; the server decides what a blank title means | 1 |
+| 4 | The page counts the files waiting to be published (`tree/folders.ts`) | 1 |
+| 5 | The server and the command line each store a new batch's devices, after the batch is made and under a second lock | 2 |
+| 6 | Every use case and `SettingUp` take the lock; the use cases compare the fingerprint themselves | 3 |
+| 7 | `server/current_run.py` follows the run; `SettingUp` and `RunStatus` both answer whether one goes on | 3 |
+| 8 | A `Core` never notices new settings; `open_setup` makes a second object beside it; `server/current_core.py` and `current_tree.py` remember the rest | 4 |
+| 9 | `server/api.py` reads changed folders again, and keeps a save and a run apart | 3, 4 |
+| 10 | The page builds the view of one device and its totals (`tree/device-view.ts`) | 5 |
+| 11 | The server asks the window to close and to show the folder dialog, by calling into it | 6 |
 
-Number 4 is also a fault: when another program takes the lock in between, the
-batch is made, its device is not stored, and the answer is that something else
-is running. The device's folder then shows as a project folder.
+### Faults found on the way
 
-## The daemon
-
-- The first frontend starts it, the window or a command. A later one finds it
-  warm.
-- A window closes at once when nothing runs. During a job it asks the user to
-  wait or to stop, as today.
-- It ends by itself when no frontend has been connected and nothing has run for
-  a while, say five minutes. It uses the time to tidy up after itself.
-- It is the only one that crawls and writes the database. The database is safe
-  to delete and rebuild, and every change is still planned from the disk.
-- The same knowledge later covers the showroom and archive, so that an existing
-  album name can be offered instead of typed.
+| Fault | Step |
+| --- | --- |
+| Another program takes the lock between making a batch and storing its device: the batch is there, the device is not stored, and the answer is that something else runs | 2 |
+| A rename's fingerprint leaves out the darkroom, so a preview made for one is accepted in another that has the same batch. A new batch's leaves it out too | 3 |
+| A folder that cannot be read counts as empty. It should be unknown, and a crawl should keep what was known | 5 |
 
 ## Steps
 
-Each is useful alone, and the app works after every one.
+The app works after every one.
 
-1. **The small ones**: 6, 7 and 8.
-2. **The long-lived core**: 1 to 5. The server and the command line both open
-   one `Core` and nothing else, and an import rule keeps it so. Apart from the
-   fault in 4, the user sees no change.
-3. **The view of one device**: 9.
-4. **The cached tree**: a store behind a port, a crawler, and an event when
-   something changed.
-5. **The daemon**: the server as a program of its own, found and started by the
-   window.
-6. **The command line uses the daemon**, in the same way.
-7. **Albums and archived events** in the same store.
+1. **The small ones**: rows 1 to 4.
+2. **Settings storage moves below the use cases**, with a way to change them
+   inside a turn already taken. Starting a batch uses it.
+3. **Changes, `Planned` and Jobs** in the core. The server and the command line
+   both use them.
+4. **One `Core`**, also before the app is set up, holding the settings and the
+   tree. An import rule keeps it the only way in.
+5. **The view of one device** from the core, counts that can be unknown, and a
+   crawl in the background, all in memory. The window updates only when
+   something changed, and never waits for a reading to end.
+6. **The closing question and the folder dialog** move into the window.
+7. **The daemon**, used by the window.
+8. **The command line uses the daemon**, and is then only a way to ask and show.
+   `--config` goes, as the daemon has one set of settings;
+   `PHOTO_DARKROOM_MANAGER_HOME` still gives a separate copy of everything.
+
+## Later: a database
+
+Not part of this plan; it is here because the design must leave room for it.
+Later a database holds what is in the darkroom, showroom and archive. Frontends
+show it at once, and indexing at each start checks it against the folders.
+
+What that asks of the design now:
+
+- **Only the known darkroom knows where the tree comes from.** It is read from
+  the folders and kept in memory now, and could come from a database later,
+  without a change to `Core`, the use cases or a frontend.
+- **Showing the tree and reading the folders are apart.** Frontends get what is
+  known; a crawl finds what differs and says so.
+- **Unknown is not empty**, as an area may be away.
+- **Changes are planned from the folders**, never from what is known.
+
+Nothing else is built for it ahead of time.
+
+## The daemon
+
+- The first frontend starts it. Later ones find it warm.
+- A window closes at once when nothing runs. During a job it asks the user to
+  wait or to stop, as today.
+- It ends by itself when no frontend has been connected and nothing has run for
+  a while, say five minutes.
+- **Without it the app does not run.** When it cannot start, every frontend says
+  so as a critical error, with the reason, all details and the path of the log.
+  There is no second way of working.
+- **Ctrl+C in a command stops its job.** The command tells the daemon to stop
+  it, waits for the file it is on, and shows what was done, as today. Closing
+  the terminal does the same where the system gives the command time to say so.
+  A command that is killed outright cannot, and its job goes on.
+- **`darkroom quit` comes with it**: updating while the app is open breaks the
+  installation ([install.md](../../docs/install.md)), and a daemon has no window
+  to close.
+- It leaves the folder it was started in, or Windows may refuse to rename or
+  remove that batch.
+- To try early, on Windows and Linux: starting it without a console, and whether
+  programs it opens appear in front.
 
 ## To decide
 
-One at a time, when its step comes.
+One at a time, when its step comes. Nothing was measured yet: how long the
+daemon takes to start, and whether a command is faster through a warm one.
 
-| Step | Question |
-| --- | --- |
-| 2 | How does a use case hand its work to the jobs, and when does a job count as started? A run with an outdated preview takes the lock today and is refused after |
-| 2 | How does a frontend follow a job: by asking, or by being told? |
-| 2 | How are the settings replaced while something is still reading with the old ones? |
-| 3 | It overturns [change scenario 5](../design/change-scenarios.md), which has the view of one device in the page |
-| 4 | What stores it, and what starts a crawl: a timer, or the system telling of changes? Network drives may not tell |
-| 5 | How does a frontend find the daemon and get its key, with two starting at once? |
-| 5 | What happens to a daemon that is older than the frontend, after an update? On Windows, can the app be updated while it runs? |
-| 5 | Is there one daemon for each settings folder (`--config`), or one for all? |
-| 6 | What does a command do when the daemon does not start: work directly, or fail? |
-| 6 | Is a command faster through a warm daemon? Measure before building it |
+| Step | Question | Recommended |
+| --- | --- | --- |
+| 5 | May the view of one device leave the page? It overturns [change scenario 5](../design/change-scenarios.md) | Yes |
+| 5 | What starts a crawl: a timer, or the system telling of changes? | To be tried; network drives may not tell |
+| 7 | How do frontends find the daemon and get its key, with two starting at once? | Open |
+| 7 | What happens to a daemon older than the frontend? | Open |
 
 ## Rules this will change
 
@@ -125,4 +203,4 @@ One at a time, when its step comes.
 - "`Core` holds no state of its own", in
   [architecture.md](../design/architecture.md#composition-root).
 - R10 in [architecture.md](../design/architecture.md#the-rules), that the
-  command line does not know the server, once there is a daemon.
+  command line does not know the server, once it uses the daemon.
