@@ -26,7 +26,7 @@ Updated whenever a step is committed. What each step means is in
 | --- | --- | --- | --- |
 | 1. The small ones | Done | `38ea154` | Ctrl+C that comes too late to stop anything no longer counts as stopped |
 | 2. Settings storage below the use cases | Done | `f565292` | |
-| 3. Changes and jobs | In progress | | Built in two parts: first the core and the command line, then the API and the page |
+| 3. Changes and jobs | In progress | `d0a6925` | In two parts: the core and the command line are done, the API and the page are next. A publish preview had the same fault as a rename's, and is fixed too |
 | 4. One `Core` | To do | | |
 | 5. Device filter and crawl | To do | | |
 | 6. Closing question and folder dialog | To do | | |
